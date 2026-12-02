@@ -5,3 +5,7 @@
 - Fichiers privés : bucket `designs`, chemin `<user_id>/<design_id>/…`, servis par liens signés.
 - Inscription directe sans e-mail de confirmation via `/api/inscription` (clé service côté serveur).
 - Tout encodage DST/EXP suit pyembroidery ; vérifier toute modification avec `scripts/engine-check.ts` puis une relecture pyembroidery.
+- Catalogue : `catalogue_items` (public si `published`), plans dans `catalogue_sources` (admin) ou `src/lib/catalogue-seed.server.ts` (modèles de lancement). Achat = `buy_item` (atomique, idempotent). Téléchargement = plan renvoyé par `planModele` après vérification d'achat, fichier fabriqué dans le navigateur à la largeur choisie.
+- Paiement : packs de crédits (`credit_packs`), commandes `orders`, Chariow comme MY FSS (`src/lib/payments/`) ; crédits ajoutés seulement par `processVerifiedSale` après relecture de la vente.
+- Admin : `src/lib/admin.functions.ts` vérifie `has_role(admin)` avant le client service. Le compte `app_settings.admin_email` devient admin à l'inscription.
+- Ne publier au catalogue que des créations originales ou autorisées (pas de copies de modèles trouvés en ligne).

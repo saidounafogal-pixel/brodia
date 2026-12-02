@@ -28,7 +28,7 @@ function Auth() {
       const { error } = await supabase.auth.signInWithPassword({ email: f.email.trim().toLowerCase(), password: f.password });
       if (error) throw new Error("E-mail ou mot de passe incorrect.");
       toast.success(mode === "signup" ? "Bienvenue sur BrodIA ! 3 crédits offerts." : "Content de vous revoir !");
-      await nav({ to: "/numeriser" });
+      await nav({ to: "/catalogue" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erreur");
     } finally { setBusy(false); }

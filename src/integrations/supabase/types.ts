@@ -34,6 +34,54 @@ export type Database = {
         Update: { atelier?: string | null; city?: string | null; created_at?: string; credits?: number; full_name?: string | null; id?: string; phone?: string | null; updated_at?: string }
         Relationships: []
       }
+      catalogue_items: {
+        Row: { id: string; slug: string; title: string; description: string | null; category: string; tags: string[]; price_credits: number; width_mm: number | null; height_mm: number | null; points: number | null; threads: Json | null; stats: Json | null; fabric: string | null; preview_path: string | null; dst_path: string | null; exp_path: string | null; published: boolean; featured: boolean; sort_order: number; sales_count: number; source_design_id: string | null; created_by: string | null; created_at: string; updated_at: string }
+        Insert: { id?: string; slug: string; title: string; description?: string | null; category?: string; tags?: string[]; price_credits?: number; width_mm?: number | null; height_mm?: number | null; points?: number | null; threads?: Json | null; stats?: Json | null; fabric?: string | null; preview_path?: string | null; dst_path?: string | null; exp_path?: string | null; published?: boolean; featured?: boolean; sort_order?: number; sales_count?: number; source_design_id?: string | null; created_by?: string | null; created_at?: string; updated_at?: string }
+        Update: { id?: string; slug?: string; title?: string; description?: string | null; category?: string; tags?: string[]; price_credits?: number; width_mm?: number | null; height_mm?: number | null; points?: number | null; threads?: Json | null; stats?: Json | null; fabric?: string | null; preview_path?: string | null; dst_path?: string | null; exp_path?: string | null; published?: boolean; featured?: boolean; sort_order?: number; sales_count?: number; source_design_id?: string | null; created_by?: string | null; created_at?: string; updated_at?: string }
+        Relationships: []
+      }
+      catalogue_sources: {
+        Row: { item_id: string; plan: Json; width_mm: number }
+        Insert: { item_id: string; plan: Json; width_mm: number }
+        Update: { item_id?: string; plan?: Json; width_mm?: number }
+        Relationships: []
+      }
+      purchases: {
+        Row: { id: string; user_id: string; item_id: string; price_credits: number; created_at: string }
+        Insert: { id?: string; user_id: string; item_id: string; price_credits: number; created_at?: string }
+        Update: { id?: string; user_id?: string; item_id?: string; price_credits?: number; created_at?: string }
+        Relationships: []
+      }
+      credit_packs: {
+        Row: { code: string; name: string; credits: number; price_xof: number; chariow_product_id: string | null; highlight: boolean; active: boolean; sort_order: number }
+        Insert: { code: string; name: string; credits: number; price_xof: number; chariow_product_id?: string | null; highlight?: boolean; active?: boolean; sort_order?: number }
+        Update: { code?: string; name?: string; credits?: number; price_xof?: number; chariow_product_id?: string | null; highlight?: boolean; active?: boolean; sort_order?: number }
+        Relationships: []
+      }
+      orders: {
+        Row: { id: string; user_id: string; pack_code: string; credits: number; amount_xof: number; customer_email: string | null; status: string; chariow_sale_id: string | null; paid_amount_xof: number | null; note: string | null; created_at: string; updated_at: string }
+        Insert: { id?: string; user_id: string; pack_code: string; credits: number; amount_xof: number; customer_email?: string | null; status?: string; chariow_sale_id?: string | null; paid_amount_xof?: number | null; note?: string | null; created_at?: string; updated_at?: string }
+        Update: { id?: string; user_id?: string; pack_code?: string; credits?: number; amount_xof?: number; customer_email?: string | null; status?: string; chariow_sale_id?: string | null; paid_amount_xof?: number | null; note?: string | null; created_at?: string; updated_at?: string }
+        Relationships: []
+      }
+      processed_sales: {
+        Row: { chariow_sale_id: string; outcome: string; created_at: string }
+        Insert: { chariow_sale_id: string; outcome: string; created_at?: string }
+        Update: { chariow_sale_id?: string; outcome?: string; created_at?: string }
+        Relationships: []
+      }
+      payments: {
+        Row: { id: string; provider: string; provider_ref: string; user_id: string | null; order_id: string | null; amount_xof: number; credits: number; status: string; created_at: string }
+        Insert: { id?: string; provider: string; provider_ref: string; user_id?: string | null; order_id?: string | null; amount_xof: number; credits: number; status?: string; created_at?: string }
+        Update: { id?: string; provider?: string; provider_ref?: string; user_id?: string | null; order_id?: string | null; amount_xof?: number; credits?: number; status?: string; created_at?: string }
+        Relationships: []
+      }
+      webhook_raw_logs: {
+        Row: { id: string; source: string; payload: Json | null; extracted_sale_id: string | null; needs_manual_review: boolean; note: string | null; created_at: string }
+        Insert: { id?: string; source: string; payload?: Json | null; extracted_sale_id?: string | null; needs_manual_review?: boolean; note?: string | null; created_at?: string }
+        Update: { id?: string; source?: string; payload?: Json | null; extracted_sale_id?: string | null; needs_manual_review?: boolean; note?: string | null; created_at?: string }
+        Relationships: []
+      }
       user_roles: {
         Row: { id: string; role: Database["public"]["Enums"]["app_role"]; user_id: string }
         Insert: { id?: string; role: Database["public"]["Enums"]["app_role"]; user_id: string }
@@ -45,6 +93,8 @@ export type Database = {
     Functions: {
       has_role: { Args: { _role: Database["public"]["Enums"]["app_role"]; _user_id: string }; Returns: boolean }
       refund_design: { Args: { _design_id: string }; Returns: undefined }
+      buy_item: { Args: { _user_id: string; _item_id: string }; Returns: string }
+      add_credits: { Args: { _user_id: string; _delta: number; _reason: string; _ref: string }; Returns: undefined }
       start_design: { Args: { _title: string; _user_id: string; _width_mm: number }; Returns: string }
     }
     Enums: { app_role: "admin" | "user" }

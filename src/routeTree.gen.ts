@@ -12,12 +12,17 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
-import { Route as AuthenticatedBroderiesRouteImport } from './routes/_authenticated/broderies'
+import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
 import { Route as AuthenticatedCompteRouteImport } from './routes/_authenticated/compte'
+import { Route as AuthenticatedFichiersRouteImport } from './routes/_authenticated/fichiers'
 import { Route as AuthenticatedNumeriserRouteImport } from './routes/_authenticated/numeriser'
+import { Route as AuthenticatedPaiementRouteImport } from './routes/_authenticated/paiement'
 import { Route as ApiBroderieRouteImport } from './routes/api/broderie'
 import { Route as ApiIaRouteImport } from './routes/api/ia'
 import { Route as ApiInscriptionRouteImport } from './routes/api/inscription'
+import { Route as CatalogueIndexRouteImport } from './routes/catalogue.index'
+import { Route as CatalogueSlugRouteImport } from './routes/catalogue.$slug'
+import { Route as ApiPublicChariowWebhookRouteImport } from './routes/api/public/chariow/webhook'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -33,9 +38,9 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedBroderiesRoute = AuthenticatedBroderiesRouteImport.update({
-  id: '/broderies',
-  path: '/broderies',
+const AuthenticatedAdminRoute = AuthenticatedAdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedCompteRoute = AuthenticatedCompteRouteImport.update({
@@ -43,9 +48,19 @@ const AuthenticatedCompteRoute = AuthenticatedCompteRouteImport.update({
   path: '/compte',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedFichiersRoute = AuthenticatedFichiersRouteImport.update({
+  id: '/fichiers',
+  path: '/fichiers',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedNumeriserRoute = AuthenticatedNumeriserRouteImport.update({
   id: '/numeriser',
   path: '/numeriser',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPaiementRoute = AuthenticatedPaiementRouteImport.update({
+  id: '/paiement',
+  path: '/paiement',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const ApiBroderieRoute = ApiBroderieRouteImport.update({
@@ -63,71 +78,116 @@ const ApiInscriptionRoute = ApiInscriptionRouteImport.update({
   path: '/api/inscription',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CatalogueIndexRoute = CatalogueIndexRouteImport.update({
+  id: '/catalogue/',
+  path: '/catalogue/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CatalogueSlugRoute = CatalogueSlugRouteImport.update({
+  id: '/catalogue/$slug',
+  path: '/catalogue/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicChariowWebhookRoute = ApiPublicChariowWebhookRouteImport.update({
+  id: '/api/public/chariow/webhook',
+  path: '/api/public/chariow/webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
-  '/broderies': typeof AuthenticatedBroderiesRoute
+  '/admin': typeof AuthenticatedAdminRoute
   '/compte': typeof AuthenticatedCompteRoute
+  '/fichiers': typeof AuthenticatedFichiersRoute
   '/numeriser': typeof AuthenticatedNumeriserRoute
+  '/paiement': typeof AuthenticatedPaiementRoute
   '/api/broderie': typeof ApiBroderieRoute
   '/api/ia': typeof ApiIaRoute
   '/api/inscription': typeof ApiInscriptionRoute
+  '/catalogue/$slug': typeof CatalogueSlugRoute
+  '/catalogue/': typeof CatalogueIndexRoute
+  '/api/public/chariow/webhook': typeof ApiPublicChariowWebhookRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
-  '/broderies': typeof AuthenticatedBroderiesRoute
+  '/admin': typeof AuthenticatedAdminRoute
   '/compte': typeof AuthenticatedCompteRoute
+  '/fichiers': typeof AuthenticatedFichiersRoute
   '/numeriser': typeof AuthenticatedNumeriserRoute
+  '/paiement': typeof AuthenticatedPaiementRoute
   '/api/broderie': typeof ApiBroderieRoute
   '/api/ia': typeof ApiIaRoute
   '/api/inscription': typeof ApiInscriptionRoute
+  '/catalogue/$slug': typeof CatalogueSlugRoute
+  '/catalogue': typeof CatalogueIndexRoute
+  '/api/public/chariow/webhook': typeof ApiPublicChariowWebhookRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
-  '/_authenticated/broderies': typeof AuthenticatedBroderiesRoute
+  '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/compte': typeof AuthenticatedCompteRoute
+  '/_authenticated/fichiers': typeof AuthenticatedFichiersRoute
   '/_authenticated/numeriser': typeof AuthenticatedNumeriserRoute
+  '/_authenticated/paiement': typeof AuthenticatedPaiementRoute
   '/api/broderie': typeof ApiBroderieRoute
   '/api/ia': typeof ApiIaRoute
   '/api/inscription': typeof ApiInscriptionRoute
+  '/catalogue/$slug': typeof CatalogueSlugRoute
+  '/catalogue/': typeof CatalogueIndexRoute
+  '/api/public/chariow/webhook': typeof ApiPublicChariowWebhookRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/auth'
-    | '/broderies'
+    | '/admin'
     | '/compte'
+    | '/fichiers'
     | '/numeriser'
+    | '/paiement'
     | '/api/broderie'
     | '/api/ia'
     | '/api/inscription'
+    | '/catalogue/$slug'
+    | '/catalogue/'
+    | '/api/public/chariow/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/auth'
-    | '/broderies'
+    | '/admin'
     | '/compte'
+    | '/fichiers'
     | '/numeriser'
+    | '/paiement'
     | '/api/broderie'
     | '/api/ia'
     | '/api/inscription'
+    | '/catalogue/$slug'
+    | '/catalogue'
+    | '/api/public/chariow/webhook'
   id:
     | '__root__'
     | '/'
     | '/_authenticated'
     | '/auth'
-    | '/_authenticated/broderies'
+    | '/_authenticated/admin'
     | '/_authenticated/compte'
+    | '/_authenticated/fichiers'
     | '/_authenticated/numeriser'
+    | '/_authenticated/paiement'
     | '/api/broderie'
     | '/api/ia'
     | '/api/inscription'
+    | '/catalogue/$slug'
+    | '/catalogue/'
+    | '/api/public/chariow/webhook'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -137,6 +197,9 @@ export interface RootRouteChildren {
   ApiBroderieRoute: typeof ApiBroderieRoute
   ApiIaRoute: typeof ApiIaRoute
   ApiInscriptionRoute: typeof ApiInscriptionRoute
+  CatalogueSlugRoute: typeof CatalogueSlugRoute
+  CatalogueIndexRoute: typeof CatalogueIndexRoute
+  ApiPublicChariowWebhookRoute: typeof ApiPublicChariowWebhookRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -162,11 +225,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/broderies': {
-      id: '/_authenticated/broderies'
-      path: '/broderies'
-      fullPath: '/broderies'
-      preLoaderRoute: typeof AuthenticatedBroderiesRouteImport
+    '/_authenticated/admin': {
+      id: '/_authenticated/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AuthenticatedAdminRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/compte': {
@@ -176,11 +239,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCompteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/fichiers': {
+      id: '/_authenticated/fichiers'
+      path: '/fichiers'
+      fullPath: '/fichiers'
+      preLoaderRoute: typeof AuthenticatedFichiersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/numeriser': {
       id: '/_authenticated/numeriser'
       path: '/numeriser'
       fullPath: '/numeriser'
       preLoaderRoute: typeof AuthenticatedNumeriserRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/paiement': {
+      id: '/_authenticated/paiement'
+      path: '/paiement'
+      fullPath: '/paiement'
+      preLoaderRoute: typeof AuthenticatedPaiementRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/api/broderie': {
@@ -204,19 +281,44 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiInscriptionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/catalogue/': {
+      id: '/catalogue/'
+      path: '/catalogue'
+      fullPath: '/catalogue/'
+      preLoaderRoute: typeof CatalogueIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/catalogue/$slug': {
+      id: '/catalogue/$slug'
+      path: '/catalogue/$slug'
+      fullPath: '/catalogue/$slug'
+      preLoaderRoute: typeof CatalogueSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/chariow/webhook': {
+      id: '/api/public/chariow/webhook'
+      path: '/api/public/chariow/webhook'
+      fullPath: '/api/public/chariow/webhook'
+      preLoaderRoute: typeof ApiPublicChariowWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 interface AuthenticatedRouteRouteChildren {
-  AuthenticatedBroderiesRoute: typeof AuthenticatedBroderiesRoute
+  AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedCompteRoute: typeof AuthenticatedCompteRoute
+  AuthenticatedFichiersRoute: typeof AuthenticatedFichiersRoute
   AuthenticatedNumeriserRoute: typeof AuthenticatedNumeriserRoute
+  AuthenticatedPaiementRoute: typeof AuthenticatedPaiementRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
-  AuthenticatedBroderiesRoute: AuthenticatedBroderiesRoute,
+  AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedCompteRoute: AuthenticatedCompteRoute,
+  AuthenticatedFichiersRoute: AuthenticatedFichiersRoute,
   AuthenticatedNumeriserRoute: AuthenticatedNumeriserRoute,
+  AuthenticatedPaiementRoute: AuthenticatedPaiementRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
@@ -229,6 +331,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiBroderieRoute: ApiBroderieRoute,
   ApiIaRoute: ApiIaRoute,
   ApiInscriptionRoute: ApiInscriptionRoute,
+  CatalogueSlugRoute: CatalogueSlugRoute,
+  CatalogueIndexRoute: CatalogueIndexRoute,
+  ApiPublicChariowWebhookRoute: ApiPublicChariowWebhookRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

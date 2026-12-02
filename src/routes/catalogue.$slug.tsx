@@ -1,0 +1,149 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { toast } from "sonner";
+import { ArrowLeft, Download, Ruler, ShieldCheck, Clock, Layers, Check, Loader2 } from "lucide-react";
+import { AppShell } from "@/components/AppShell";
+import { Prix, Fils, Stat, nomFichier } from "@/components/ui-brodia";
+import { supabase } from "@/integrations/supabase/client";
+import { useAchats, apercuUrl, dureeMin, type Modele } from "@/lib/catalogue";
+import { useProfile } from "@/lib/profile";
+import { useSession } from "@/hooks/use-session";
+import { acheterModele, planModele } from "@/lib/catalogue.functions";
+import { sanitize, buildDesign } from "@/lib/broderie/plan";
+import { writeDST, writeEXP } from "@/lib/broderie/formats";
+import { telecharger } from "@/lib/broderie/numeriser";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+
+export const Route = createFileRoute("/catalogue/$slug")({ component: () => <AppShell><Fiche /></AppShell> });
+
+const CAT: Record<string, string> = { plastron: "Plastron", motif: "Motif", col: "Col", bordure: "Bordure", manche: "Manche", ensemble: "Ensemble" };
+
+function Fiche() {
+  const { slug } = Route.useParams();
+  const session = useSession();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const { data: profile } = useProfile();
+  const { data: achats } = useAchats(!!session);
+  const { data: m, isLoading } = useQuery({
+    queryKey: ["modele", slug],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("catalogue_items").select("*").eq("slug", slug).maybeSingle();
+      if (error) throw error;
+      return data as unknown as Modele | null;
+    },
+  });
+  const [largeur, setLargeur] = useState<number | null>(null);
+  const [confirmer, setConfirmer] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  if (isLoading) return <div className="skeleton-or aspect-[4/5] rounded-3xl" />;
+  if (!m) return <p className="py-16 text-center text-muted-foreground">Modèle introuvable.</p>;
+
+  const base = Math.round(Number(m.width_mm ?? 100)) / 10;
+  const L = largeur ?? base;
+  const ratio = L / base;
+  const possede = (achats ?? []).some((a) => a.item_id === m.id);
+  const fils = (m.threads ?? []) as string[];
+
+  async function acheter() {
+    setBusy("achat");
+    try {
+      const r = await acheterModele({ data: { itemId: m!.id } });
+      if (!r.ok) {
+        toast.error(r.message);
+        if (r.code === "credits") await nav({ to: "/compte" });
+        return;
+      }
+      toast.success("Modèle acheté ! Il est dans « Mes fichiers ».");
+      setConfirmer(false);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["achats"] }), qc.invalidateQueries({ queryKey: ["profil"] })]);
+    } finally { setBusy(null); }
+  }
+
+  async function fichier(format: "dst" | "exp") {
+    setBusy(format);
+    try {
+      const src = await planModele({ data: { itemId: m!.id } });
+      const p = buildDesign(sanitize(JSON.parse(src.plan)), L * 10, src.slug.slice(0, 16)).build();
+      const bytes = format === "dst" ? writeDST(p) : writeEXP(p);
+      telecharger(new Blob([bytes as BlobPart]), `${nomFichier(m!.title)}_${L}cm.${format}`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Téléchargement impossible.");
+    } finally { setBusy(null); }
+  }
+
+  return (
+    <div className="space-y-5 animate-float-in">
+      <Link to="/catalogue" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground"><ArrowLeft className="h-4 w-4" />Catalogue</Link>
+      <div className="overflow-hidden rounded-[1.8rem] border border-white/10 shadow-2xl shadow-black/40">
+        <img src={apercuUrl(m)} alt={m.title} className="aspect-[4/5] w-full object-cover" />
+      </div>
+      <div>
+        <p className="eyebrow">{CAT[m.category] ?? "Modèle"}{m.featured ? " · Coup de cœur" : ""}</p>
+        <h1 className="mt-1 font-display text-[2.1rem] font-bold leading-tight">{m.title}</h1>
+        {m.description && <p className="mt-2 leading-relaxed text-muted-foreground">{m.description}</p>}
+        <div className="mt-3 flex flex-wrap gap-2">{m.tags.map((t) => <span key={t} className="chip text-xs">{t}</span>)}</div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2.5">
+        <Stat label="Taille" value={`${L.toFixed(1)} × ${((Number(m.height_mm ?? 0) / 10) * ratio).toFixed(1)} cm`} />
+        <Stat label="Points" value={m.points ? `≈ ${Math.round(m.points * ratio * ratio).toLocaleString("fr-FR")}` : "—"} />
+        <Stat label="Durée machine" value={m.points ? `≈ ${dureeMin(Math.round(m.points * ratio * ratio))} min` : "—"} />
+        <Stat label="Fils" value={String(fils.length)} />
+      </div>
+
+      <div className="card-atelier p-5">
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-2 text-sm font-bold"><Ruler className="h-4 w-4 text-primary" />Largeur souhaitée</span>
+          <span className="rounded-lg bg-primary/15 px-2.5 py-1 font-display text-lg font-bold text-primary">{L.toFixed(1)} cm</span>
+        </div>
+        <input type="range" min={Math.max(3, +(base * 0.75).toFixed(1))} max={+(base * 1.25).toFixed(1)} step={0.5} value={L}
+          onChange={(e) => setLargeur(Number(e.target.value))} className="mt-4 w-full accent-[var(--gold)]" />
+        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Le fichier est recalculé à la taille choisie (densité des points conservée), pas simplement agrandi.</p>
+      </div>
+
+      {fils.length > 0 && <Fils fils={fils} />}
+
+      <div className="sticky bottom-[6.2rem] z-20 -mx-4 bg-gradient-to-t from-[oklch(0.17_0.035_272)] via-[oklch(0.17_0.035_272/0.96)] to-transparent px-4 pb-3 pt-6">
+        {!session ? (
+          <Link to="/auth" search={{ mode: "signup" }} className="btn-or w-full py-4 text-lg">Créer un compte pour acheter</Link>
+        ) : possede ? (
+          <div className="space-y-2">
+            <button onClick={() => fichier("dst")} disabled={!!busy} className="btn-or w-full py-4 text-lg">
+              {busy === "dst" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />} Télécharger le .DST
+            </button>
+            <button onClick={() => fichier("exp")} disabled={!!busy} className="btn-ligne w-full bg-[oklch(0.22_0.04_272)] py-3">{busy === "exp" ? "Préparation…" : "Format .EXP (Melco)"}</button>
+          </div>
+        ) : (
+          <button onClick={() => setConfirmer(true)} className="btn-or w-full py-4 text-lg">Acheter · <Prix n={m.price_credits} /></button>
+        )}
+      </div>
+
+      <div className="space-y-2 pb-2 text-sm text-muted-foreground">
+        <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0 text-primary" />Achat définitif : retéléchargez le fichier quand vous voulez, à la taille voulue.</p>
+        <p className="flex gap-2"><Layers className="h-4 w-4 shrink-0 text-primary" />DST pour Tajima et la plupart des brodeuses chinoises, EXP pour Melco.</p>
+        <p className="flex gap-2"><Clock className="h-4 w-4 shrink-0 text-primary" />Faites un essai sur une chute du même tissu avec un entoilage adapté.</p>
+      </div>
+
+      <Dialog open={confirmer} onOpenChange={setConfirmer}>
+        <DialogContent className="max-w-sm rounded-3xl border-white/10 bg-[oklch(0.22_0.04_272)]">
+          <DialogHeader>
+            <DialogTitle className="font-display text-2xl">Acheter « {m.title} » ?</DialogTitle>
+            <DialogDescription>
+              {m.price_credits} crédit{m.price_credits > 1 ? "s" : ""} seront utilisés. Il vous en reste {profile?.credits ?? "…"}.
+            </DialogDescription>
+          </DialogHeader>
+          {profile && profile.credits < m.price_credits ? (
+            <Link to="/compte" className="btn-or w-full py-3.5">Recharger mes crédits</Link>
+          ) : (
+            <button onClick={acheter} disabled={busy === "achat"} className="btn-or w-full py-3.5">
+              {busy === "achat" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />} Confirmer l'achat
+            </button>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

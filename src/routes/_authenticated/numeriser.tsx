@@ -7,6 +7,7 @@ import { Recadrage } from "@/components/Recadrage";
 import { useProfile } from "@/lib/profile";
 import { numeriser, telecharger, type Resultat, type Etape } from "@/lib/broderie/numeriser";
 import { toCanvas } from "@/lib/broderie/render";
+import { PageTitle, Stat, Fils, nomFichier } from "@/components/ui-brodia";
 
 export const Route = createFileRoute("/_authenticated/numeriser")({ component: Numeriser });
 
@@ -51,27 +52,24 @@ function Numeriser() {
 
   return (
     <div className="space-y-4 animate-float-in">
-      <div>
-        <h1 className="font-display text-[1.9rem] font-bold leading-tight">Numériser une broderie</h1>
-        <p className="mt-1 text-muted-foreground">Une photo nette, recadrée sur le motif, donne le meilleur fichier.</p>
-      </div>
+      <PageTitle eyebrow="Sur mesure par l'IA" title="Numériser une broderie" sub="Une photo nette, de face, recadrée sur le motif : c'est la clé d'un fichier parfait." />
 
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => choisir(e.target.files?.[0])} />
       {!src ? (
-        <button onClick={() => input.current?.click()} className="group relative w-full overflow-hidden rounded-3xl dashed-gold bg-card/60 px-6 py-12 text-center transition active:scale-[0.99]">
+        <button onClick={() => input.current?.click()} className="group relative w-full overflow-hidden rounded-[1.8rem] dashed-gold bg-white/[0.03] px-6 py-12 text-center transition active:scale-[0.99]">
           <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-primary/15 blur-3xl" />
-          <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/30"><Camera className="h-7 w-7" /></div>
+          <div className="btn-or mx-auto h-16 w-16 !rounded-2xl"><Camera className="h-7 w-7" /></div>
           <p className="mt-4 font-display text-xl font-semibold">Choisir ou prendre une photo</p>
           <p className="mt-1 text-sm text-muted-foreground">Capture Pinterest, boubou, chemise… JPG ou PNG</p>
         </button>
       ) : (
         <div className="space-y-3">
           <Recadrage src={src} onReady={(g) => { getCanvas.current = g; }} />
-          <button onClick={() => input.current?.click()} className="flex w-full items-center justify-center gap-2 rounded-2xl border border-border py-3 text-sm font-semibold"><RotateCcw className="h-4 w-4" />Changer de photo</button>
+          <button onClick={() => input.current?.click()} className="btn-ligne w-full py-3 text-sm"><RotateCcw className="h-4 w-4" />Changer de photo</button>
         </div>
       )}
 
-      <div className="space-y-4 rounded-3xl border border-border bg-card p-5">
+      <div className="card-atelier space-y-4 p-5">
         <label className="block">
           <span className="text-sm font-semibold">Nom de la broderie</span>
           <input className="field mt-2" placeholder="Ex. Boubou mariage Moussa" value={titre} onChange={(e) => setTitre(e.target.value)} maxLength={80} />
@@ -86,13 +84,23 @@ function Numeriser() {
         </div>
       </div>
 
-      <button disabled={!src} onClick={lancer} className="relative flex w-full items-center justify-center gap-2 overflow-hidden rounded-2xl bg-primary py-4 text-lg font-bold text-primary-foreground shadow-xl shadow-primary/25 transition active:scale-[0.99] disabled:opacity-40">
+      <button disabled={!src} onClick={lancer} className="btn-or w-full py-4 text-lg">
         <Wand2 className="h-5 w-5" /> Numériser · 1 crédit
       </button>
       {profile && profile.credits < 1 && (
-        <p className="text-center text-sm text-destructive">Plus de crédits. <Link to="/compte" className="underline">Recharger</Link></p>
+        <p className="text-center text-sm text-destructive">Plus de crédits. <Link to="/compte" className="font-bold underline">Recharger</Link></p>
       )}
-      <p className="pb-4 text-center text-xs text-muted-foreground">Si l'IA échoue, le crédit est rendu automatiquement.</p>
+      <p className="text-center text-xs text-muted-foreground">Si l'IA échoue, le crédit est rendu automatiquement.</p>
+      {!src && (
+        <div className="card-atelier p-5">
+          <p className="font-display text-lg font-semibold">Pour un fichier parfait</p>
+          <ul className="mt-3 space-y-2.5 text-sm text-muted-foreground">
+            {["Photo de face, sans angle ni pli sur le motif", "Bonne lumière, sans reflet ni flou", "Recadrez au plus près de la broderie", "Indiquez la largeur réelle voulue sur le vêtement"].map((t) => (
+              <li key={t} className="flex gap-2.5"><span className="mt-1.5 h-1.5 w-3 shrink-0 rounded-full bg-primary" />{t}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -117,14 +125,14 @@ function EnCours({ etape }: { etape: Etape }) {
 
 function ResultatVue({ res, titre, onAutre }: { res: Resultat; titre: string; onAutre: () => void }) {
   const s = res.stats;
-  const nom = titre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w\-]+/g, "_").slice(0, 40) || "broderie";
+  const nom = nomFichier(titre);
   return (
     <div className="space-y-4 animate-float-in">
       <div>
-        <p className="text-sm font-bold uppercase tracking-wider text-primary">Fichier prêt</p>
+        <p className="eyebrow">Fichier prêt</p>
         <h1 className="font-display text-[1.9rem] font-bold leading-tight">{titre}</h1>
       </div>
-      <div className="overflow-hidden rounded-3xl border border-border bg-card p-3">
+      <div className="card-atelier overflow-hidden p-3">
         <img src={res.apercuUrl} alt="Aperçu simulé" className="mx-auto max-h-[60vh] rounded-2xl" />
         <p className="mt-2 text-center text-xs text-muted-foreground">Simulation point par point, calculée à partir du fichier machine</p>
       </div>
@@ -135,37 +143,13 @@ function ResultatVue({ res, titre, onAutre }: { res: Resultat; titre: string; on
         <Stat label="Changements de fil" value={String(s.changements_couleur)} />
       </div>
       <Fils fils={s.fils} ordre={s.ordre_aiguilles} />
-      <button onClick={() => telecharger(res.dst, `${nom}.dst`)} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-4 text-lg font-bold text-primary-foreground shadow-xl shadow-primary/25">
+      <button onClick={() => telecharger(res.dst, `${nom}.dst`)} className="btn-or w-full py-4 text-lg">
         <Download className="h-5 w-5" /> Télécharger le .DST
       </button>
-      <button onClick={() => telecharger(res.exp, `${nom}.exp`)} className="w-full rounded-2xl border border-border py-3 font-semibold">Format .EXP (Melco)</button>
+      <button onClick={() => telecharger(res.exp, `${nom}.exp`)} className="btn-ligne w-full py-3">Format .EXP (Melco)</button>
       <p className="text-center text-xs leading-relaxed text-muted-foreground">Faites toujours un essai sur une chute du même tissu, avec un entoilage adapté.</p>
       <button onClick={onAutre} className="w-full rounded-2xl py-3 font-semibold text-primary">Numériser une autre broderie</button>
     </div>
   );
 }
 
-export function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card px-4 py-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="font-display text-lg font-semibold">{value}</p>
-    </div>
-  );
-}
-
-export function Fils({ fils, ordre }: { fils: string[]; ordre: string[] }) {
-  return (
-    <div className="rounded-2xl border border-border bg-card p-4">
-      <p className="text-sm font-semibold">{fils.length} fil{fils.length > 1 ? "s" : ""} · aiguilles</p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {fils.map((c, i) => (
-          <span key={c} className="flex items-center gap-2 rounded-full bg-secondary py-1 pl-1 pr-3 text-xs font-semibold">
-            <i className="h-6 w-6 rounded-full border border-white/20" style={{ background: c }} />Aiguille {i + 1}
-          </span>
-        ))}
-      </div>
-      <p className="mt-3 text-xs leading-relaxed text-muted-foreground">Ordre de passage : {ordre.map((c) => fils.indexOf(c) + 1).join(" → ")}</p>
-    </div>
-  );
-}
