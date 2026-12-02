@@ -1,0 +1,125 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { SYSTEM, analysePrompt, CORRECTION_PROMPT, extractJson } from "@/lib/broderie/prompts";
+
+type Img = { label: string; data: string };
+type Body = { kind: "analyse" | "correction"; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown };
+
+const MAX_PAYLOAD = 8 * 1024 * 1024;
+
+/** Relais vers Claude, en flux continu (évite la coupure des requêtes longues par Cloudflare).
+ *  Analyse : débite 1 crédit et crée la broderie. Correction : limitée par broderie.
+ *  Chaque appel est journalisé (jetons consommés) pour connaître le coût réel. */
+export const Route = createFileRoute("/api/ia")({
+  server: {
+    handlers: {
+      POST: async ({ request }) => {
+        const apiKey = process.env["ANTHROPIC_API_KEY"];
+        if (!apiKey) return Response.json({ error: "L'IA n'est pas encore configurée sur le serveur." }, { status: 503 });
+        const { getUserFromRequest } = await import("@/lib/auth.server");
+        const user = await getUserFromRequest(request);
+        if (!user) return Response.json({ error: "Connecte-toi pour numériser." }, { status: 401 });
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+        const text = await request.text();
+        if (text.length > MAX_PAYLOAD) return Response.json({ error: "Images trop lourdes." }, { status: 413 });
+        let body: Body;
+        try { body = JSON.parse(text) as Body; } catch { return Response.json({ error: "Requête invalide." }, { status: 400 }); }
+        const images = (body.images ?? []).filter((i) => typeof i?.data === "string" && i.data.length > 100).slice(0, 4);
+        if (!images.length) return Response.json({ error: "Image manquante." }, { status: 400 });
+
+        let designId = body.designId ?? "";
+        if (body.kind === "analyse") {
+          const width = Math.max(3, Math.min(40, Number(body.widthCm) || 15));
+          const { data, error } = await supabaseAdmin.rpc("start_design", { _user_id: user.userId, _title: String(body.title ?? "Broderie").slice(0, 80), _width_mm: width * 10 });
+          if (error) {
+            const out = /CREDITS_EPUISES/.test(error.message);
+            return Response.json({ error: out ? "Tu n'as plus de crédits. Recharge ton compte pour continuer." : "Impossible de démarrer." }, { status: out ? 402 : 500 });
+          }
+          designId = data as string;
+        } else if (body.kind === "correction") {
+          const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,status,corrections").eq("id", designId).maybeSingle();
+          if (!d || d.user_id !== user.userId || d.status !== "analyse") return Response.json({ error: "Broderie introuvable." }, { status: 404 });
+          const { data: s } = await supabaseAdmin.from("app_settings").select("value").eq("key", "passes_correction").maybeSingle();
+          const max = Number(s?.value ?? 2);
+          if (d.corrections >= max) return Response.json({ error: "Nombre de corrections atteint." }, { status: 429 });
+          await supabaseAdmin.from("designs").update({ corrections: d.corrections + 1 }).eq("id", designId);
+        } else return Response.json({ error: "Type inconnu." }, { status: 400 });
+
+        const content: unknown[] = [];
+        for (const im of images) {
+          content.push({ type: "text", text: String(im.label).slice(0, 200) });
+          content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: im.data } });
+        }
+        content.push({
+          type: "text",
+          text: body.kind === "analyse"
+            ? analysePrompt(Number(body.W) || 0, Number(body.H) || 0, Number(body.widthCm) || 15)
+            : CORRECTION_PROMPT + "\n\nPlan actuel :\n" + JSON.stringify(body.plan ?? {}).slice(0, 200_000),
+        });
+
+        const model = process.env["CLAUDE_MODEL"] || "claude-sonnet-5-5";
+        const t0 = Date.now();
+        const upstream = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+          body: JSON.stringify({ model, max_tokens: 16000, stream: true, system: SYSTEM, messages: [{ role: "user", content }] }),
+        });
+
+        const log = async (inTok: number, outTok: number, ok: boolean, err?: string) => {
+          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: body.kind, model, input_tokens: inTok, output_tokens: outTok, ok, error: err ?? null, duration_ms: Date.now() - t0 });
+          if (!ok && body.kind === "analyse") await supabaseAdmin.rpc("refund_design", { _design_id: designId });
+        };
+
+        if (!upstream.ok || !upstream.body) {
+          const msg = await upstream.text().catch(() => "");
+          await log(0, 0, false, `${upstream.status} ${msg.slice(0, 300)}`);
+          const busy = upstream.status === 429 || upstream.status === 529;
+          return Response.json({ error: busy ? "L'IA est très demandée, réessaie dans un instant (crédit rendu)." : "Erreur de l'IA (crédit rendu)." }, { status: 502 });
+        }
+
+        const enc = new TextEncoder();
+        const stream = new ReadableStream({
+          async start(controller) {
+            const reader = upstream.body!.getReader();
+            const dec = new TextDecoder();
+            let buf = "", inTok = 0, outTok = 0, failed = "", full = "";
+            try {
+              for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                buf += dec.decode(value, { stream: true });
+                let i;
+                while ((i = buf.indexOf("\n\n")) >= 0) {
+                  const frame = buf.slice(0, i); buf = buf.slice(i + 2);
+                  const data = frame.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("");
+                  if (!data) continue;
+                  let ev: any;
+                  try { ev = JSON.parse(data); } catch { continue; }
+                  if (ev.type === "message_start") inTok = ev.message?.usage?.input_tokens ?? 0;
+                  else if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta") { full += ev.delta.text; controller.enqueue(enc.encode(ev.delta.text)); }
+                  else if (ev.type === "message_delta") outTok = ev.usage?.output_tokens ?? outTok;
+                  else if (ev.type === "error") failed = ev.error?.message ?? "erreur";
+                }
+              }
+            } catch (e) {
+              failed = e instanceof Error ? e.message : "flux interrompu";
+            }
+            // Analyse inutilisable (pas de JSON avec des formes) : le serveur rend le crédit lui-même.
+            if (!failed && body.kind === "analyse") {
+              try {
+                const j = extractJson(full) as { elements?: unknown[] };
+                if (!Array.isArray(j.elements) || !j.elements.length) failed = "plan vide";
+              } catch { failed = "réponse illisible"; }
+            }
+            await log(inTok, outTok, !failed, failed || undefined);
+            if (failed) controller.enqueue(enc.encode(`\n[[ERREUR_IA]]`));
+            controller.close();
+          },
+        });
+        return new Response(stream, {
+          headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-design-id": designId },
+        });
+      },
+    },
+  },
+});
