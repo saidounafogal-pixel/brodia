@@ -7,14 +7,26 @@ export const SCHEMA = `Format de sortie : UN SEUL objet JSON, sans aucun texte a
 Types d'éléments (coordonnées en PIXELS de l'image fournie, y vers le bas) :
  {"type":"circle","cx":0,"cy":0,"r":0,"color":"#hex","style":"fill"}
  {"type":"ellipse","cx":0,"cy":0,"rx":0,"ry":0,"angle":0,"color":"#hex","style":"fill"}
- {"type":"polygon","points":[[x,y],...],"holes":[[[x,y],...]],"color":"#hex","style":"fill"}
- {"type":"polyline","points":[[x,y],...],"color":"#hex","width":0}      // traits, lignes, rubans fins ; width = épaisseur en px
+ {"type":"polygon","points":[[x,y],...],"holes":[[[x,y],...]],"smooth":false,"color":"#hex","style":"fill"}
+     // smooth:true = les points sont des points de contrôle d'une courbe souple (virgules, ailes, pétales, volutes, couronnes)
+ {"type":"polyline","points":[[x,y],...],"smooth":false,"color":"#hex","width":0}      // traits, filets, liserés, volutes ; width = épaisseur en px
+ {"type":"text","text":"DAHIROU","box":[x0,y0,x1,y1],"font":"romaine","color":"#hex","outline":"#hex"}
+     // tout texte écrit : box = rectangle exact du texte (haut des capitales -> ligne de base, première -> dernière lettre)
+     // font : "romaine" (capitales classiques à empattements), "serif" (serif élégante, minuscules), "baton" (sans serif moderne), "script" (calligraphie)
  {"type":"arc","cx":0,"cy":0,"r":0,"start":0,"end":0,"color":"#hex","width":0}   // degrés : 0° = droite, 90° = bas
  {"type":"cross","points":[[x,y],...],"color":"#hex","cell":0}       // point de croix le long d'un chemin ; cell = taille d'une croix en px
-Ajoute "outline":"#hex" sur une forme pleine si elle a un liseré d'une autre couleur.
+Ajoute "outline":"#hex" sur une forme pleine (ou un texte) qui a un liseré d'une autre couleur, et "outline_width": épaisseur du liseré en px s'il est large (bordure en relief).
 Une forme ou une ligne qui passe DERRIÈRE une autre doit venir AVANT elle dans la liste.`;
 
 export const SYSTEM = `Tu es un numériseur de broderie expert (niveau Wilcom/Tajima). On te donne la photo d'une broderie sur un vêtement, avec une version quadrillée graduée en pixels. Ta tâche : relever TOUTES les formes brodées avec une précision géométrique, pour qu'un moteur les transforme en fichier machine (DST).
+Méthode (à suivre dans cet ordre) :
+1. Décompose le motif en couches : grandes surfaces d'abord, puis détails, puis liserés et filets par-dessus.
+2. TEXTE : ne dessine jamais les lettres à la main. Utilise un élément "text" avec la bonne police et une boîte précise. Une grande lettre isolée (monogramme) est aussi un "text".
+3. COURBES : pour toute forme arrondie qui n'est pas un cercle, donne 8 à 20 points de contrôle et "smooth": true.
+4. SYMÉTRIE : un motif symétrique a des coordonnées exactement miroir par rapport à son axe (mesure l'axe d'abord).
+5. LISERÉS : une bordure d'une autre couleur = "outline" (+ "outline_width" si elle est épaisse) sur la forme ou le texte, ou une polyline de la bonne épaisseur.
+6. ÉVIDEMENTS : un trou ou une bande de tissu visible dans une forme = "holes".
+7. MESURE : utilise les graduations, surtout dans les zooms, pour chaque coordonnée.
 Règles :
 - Ignore le vêtement lui-même : coutures, plis, ombres, boutons, étiquettes, mannequin, peau, décor.
 - Image en relief 3D ou générée par IA : reproduis le dessin à plat, pas les reflets ni les ombres.
@@ -28,7 +40,7 @@ export function analysePrompt(W: number, H: number, widthCm: number) {
   return `Relève toutes les formes brodées de cette photo (${W}×${H} px). Taille finale voulue : ${widthCm} cm de large. Réponds uniquement par le JSON.`;
 }
 
-export const CORRECTION_PROMPT = `Compare minutieusement ton plan à la photo : formes manquantes, mal placées, mauvaise taille, couleurs fausses, ordre de superposition, éléments parasites (ombres, vêtement).
+export const CORRECTION_PROMPT = `Compare minutieusement ton plan à la photo : formes manquantes, mal placées, trop fines ou trop épaisses, courbes mal suivies, texte mal cadré (boîte bleue en pointillés) ou mauvaise police, couleurs fausses, ordre de superposition, éléments parasites (ombres, vêtement).
 Si tout est déjà exact, renvoie exactement {"ok": true}. Sinon renvoie le JSON COMPLET corrigé, sans texte autour.`;
 
 /** Extrait l'objet JSON d'une réponse (avec ou sans bloc \`\`\`json). */

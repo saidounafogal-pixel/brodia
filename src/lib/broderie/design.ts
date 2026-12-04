@@ -18,10 +18,14 @@ export class Design {
     if (op.blocks.length) this.ops.push(op);
   }
 
-  fill(color: string, poly: Poly, angle = 45, outline?: string, label = "remplissage") {
+  fill(color: string, poly: Poly, angle = 45, outline?: string, label = "remplissage", outlineWidth = 0) {
     const { ul, blocks } = tatami(poly, angle);
     this.add({ color, label, blocks: [...ul, ...blocks], poly, ulCount: ul.length });
-    if (outline) this.add({ color: outline, label: label + "-contour", blocks: [running([...poly.outer, poly.outer[0]!], 1.6, true)], ulCount: 0 });
+    if (!outline) return;
+    const rings = [poly.outer, ...poly.holes].map((r) => [...r, r[0]!]);
+    // liseré : satin si une épaisseur est donnée (bordure brodée en relief), sinon point triple
+    const b = outlineWidth > 0.8 ? rings.map((r) => satin(r, Math.min(7, outlineWidth))) : rings.map((r) => running(r, 1.6, true));
+    this.add({ color: outline, label: label + "-contour", blocks: b, ulCount: 0 });
   }
 
   line(color: string, path: Pt[], width = 1.2, label = "ligne") {

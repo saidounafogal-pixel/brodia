@@ -1,6 +1,6 @@
 /** Rendu (navigateur) : simulation de la broderie point par point, quadrillage et superposition pour l'IA. */
 import { type Pattern, STITCH, COLOR_CHANGE } from "./design";
-import { type Plan, planBounds } from "./plan";
+import { type Plan, planBounds, lisser } from "./plan";
 import { circle, ellipse, arcPts, type Pt } from "./geom";
 
 function hexRgb(h: string): [number, number, number] {
@@ -96,6 +96,33 @@ export function gridded(src: HTMLCanvasElement): HTMLCanvasElement {
   return cv;
 }
 
+/** Zoom sur une zone de la photo, quadrillage gradué en coordonnées de la photo entière
+ *  (l'IA mesure les détails fins comme lors d'une numérisation manuelle). */
+export function zoomGradue(src: HTMLCanvasElement, x0: number, y0: number, x1: number, y1: number, cible = 1100): HTMLCanvasElement {
+  const w = x1 - x0, h = y1 - y0;
+  const s = cible / Math.max(w, h);
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(w * s); cv.height = Math.round(h * s);
+  const g = cv.getContext("2d")!;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(src, x0, y0, w, h, 0, 0, cv.width, cv.height);
+  const step = Math.max(w, h) > 400 ? 20 : 10;
+  g.font = "bold 12px sans-serif";
+  for (let x = Math.ceil(x0 / step) * step; x < x1; x += step) {
+    const X = (x - x0) * s + 0.5, major = x % (step * 5) === 0;
+    g.strokeStyle = major ? "rgba(255,0,255,0.5)" : "rgba(0,200,255,0.28)";
+    g.beginPath(); g.moveTo(X, 0); g.lineTo(X, cv.height); g.stroke();
+    if (major) { g.fillStyle = "#ff0000"; g.fillText(String(x), X + 2, 12); }
+  }
+  for (let y = Math.ceil(y0 / step) * step; y < y1; y += step) {
+    const Y = (y - y0) * s + 0.5, major = y % (step * 5) === 0;
+    g.strokeStyle = major ? "rgba(255,0,255,0.5)" : "rgba(0,200,255,0.28)";
+    g.beginPath(); g.moveTo(0, Y); g.lineTo(cv.width, Y); g.stroke();
+    if (major) { g.fillStyle = "#ff0000"; g.fillText(String(y), 2, Y + 13); }
+  }
+  return cv;
+}
+
 /** Le plan de l'IA dessiné par-dessus la photo (magenta = surfaces, vert = traits). */
 export function overlay(src: HTMLCanvasElement, plan: Plan): HTMLCanvasElement {
   const cv = gridded(src);
@@ -111,9 +138,13 @@ export function overlay(src: HTMLCanvasElement, plan: Plan): HTMLCanvasElement {
   for (const el of plan.elements) {
     if (el.type === "circle") draw(circle(el.cx, el.cy, el.r, 90), true, "#ff00ff");
     else if (el.type === "ellipse") draw(ellipse(el.cx, el.cy, el.rx, el.ry, el.angle ?? 0), true, "#ff00ff");
-    else if (el.type === "polygon") draw(el.points, true, "#ff00ff");
+    else if (el.type === "polygon") draw(el.smooth ? lisser(el.points, true) : el.points, true, "#ff00ff");
     else if (el.type === "arc") draw(arcPts(el.cx, el.cy, el.r, el.start, el.end, 2), false, "#00d000");
-    else draw(el.points, false, "#00d000");
+    else if (el.type === "text") {
+      const [x0, y0, x1, y1] = el.box;
+      g.strokeStyle = "#00b4ff"; g.setLineDash([6, 4]); g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]);
+      g.fillStyle = "#00b4ff"; g.font = "bold 13px sans-serif"; g.fillText(`texte « ${el.text} » (${el.font ?? "romaine"})`, x0, Math.max(12, y0 - 4));
+    } else draw(el.type === "polyline" && el.smooth ? lisser(el.points, false) : el.points, false, "#00d000");
   }
   return cv;
 }

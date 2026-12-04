@@ -10,7 +10,8 @@ import { useAchats, apercuUrl, dureeMin, type Modele } from "@/lib/catalogue";
 import { useProfile } from "@/lib/profile";
 import { useSession } from "@/hooks/use-session";
 import { acheterModele, planModele } from "@/lib/catalogue.functions";
-import { sanitize, buildDesign } from "@/lib/broderie/plan";
+import { sanitize, buildDesign, policesDuPlan } from "@/lib/broderie/plan";
+import { chargerPolices } from "@/lib/broderie/fonts";
 import { writeDST, writeEXP } from "@/lib/broderie/formats";
 import { telecharger } from "@/lib/broderie/numeriser";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -66,7 +67,9 @@ function Fiche() {
     setBusy(format);
     try {
       const src = await planModele({ data: { itemId: m!.id } });
-      const p = buildDesign(sanitize(JSON.parse(src.plan)), L * 10, src.slug.slice(0, 16)).build();
+      const plan = sanitize(JSON.parse(src.plan));
+      await chargerPolices(policesDuPlan(plan));
+      const p = buildDesign(plan, L * 10, src.slug.slice(0, 16)).build();
       const bytes = format === "dst" ? writeDST(p) : writeEXP(p);
       telecharger(new Blob([bytes as BlobPart]), `${nomFichier(m!.title)}_${L}cm.${format}`);
     } catch (e) {

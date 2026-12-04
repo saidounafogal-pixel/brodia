@@ -1,10 +1,11 @@
 /** Orchestration côté navigateur : photo -> IA (analyse + auto-correction) -> points -> DST/EXP -> enregistrement. */
 import { supabase } from "@/integrations/supabase/client";
 import { extractJson } from "./prompts";
-import { sanitize, buildDesign, type Plan } from "./plan";
+import { sanitize, buildDesign, policesDuPlan, type Plan } from "./plan";
+import { chargerPolices } from "./fonts";
 import { stats, type Pattern } from "./design";
 import { writeDST, writeEXP } from "./formats";
-import { renderPattern, gridded, overlay, jpegBase64 } from "./render";
+import { renderPattern, gridded, overlay, jpegBase64, zoomGradue } from "./render";
 
 export type Etape = { message: string; progression: number };
 export type Resultat = {
@@ -44,7 +45,8 @@ async function appelIA(body: object, onText?: (n: number) => void): Promise<{ te
   return { text, designId };
 }
 
-function fabriquer(plan: Plan, largeurCm: number, titre: string) {
+async function fabriquer(plan: Plan, largeurCm: number, titre: string) {
+  await chargerPolices(policesDuPlan(plan));
   const pattern = buildDesign(plan, largeurCm * 10, titre).build();
   const cv = renderPattern(pattern, 4);
   return { pattern, cv };
@@ -52,6 +54,18 @@ function fabriquer(plan: Plan, largeurCm: number, titre: string) {
 
 const blob = (cv: HTMLCanvasElement, type = "image/png", q?: number) =>
   new Promise<Blob>((r) => cv.toBlob((b) => r(b!), type, q));
+
+/** Deux zooms gradués (moitiés haute/basse ou gauche/droite) pour mesurer les détails fins. */
+function zooms(photo: HTMLCanvasElement) {
+  const W = photo.width, H = photo.height, m = 0.06;
+  const parts: [number, number, number, number, string][] = H >= W
+    ? [[0, 0, W, Math.round(H * (0.5 + m)), "moitié haute"], [0, Math.round(H * (0.5 - m)), W, H, "moitié basse"]]
+    : [[0, 0, Math.round(W * (0.5 + m)), H, "moitié gauche"], [Math.round(W * (0.5 - m)), 0, W, H, "moitié droite"]];
+  return parts.map(([x0, y0, x1, y1, nom]) => ({
+    label: `Zoom sur la ${nom} (graduations = coordonnées de la photo entière) :`,
+    data: jpegBase64(zoomGradue(photo, x0, y0, x1, y1), 0.85),
+  }));
+}
 
 export async function numeriser(photo: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void): Promise<Resultat> {
   const W = photo.width, H = photo.height;
@@ -63,12 +77,13 @@ export async function numeriser(photo: HTMLCanvasElement, largeurCm: number, tit
     { kind: "analyse", title: titre, widthCm: largeurCm, W, H, images: [
       { label: `Photo originale (${W}×${H} px) :`, data: photo64 },
       { label: "Même photo avec quadrillage gradué en pixels :", data: grille64 },
+      ...zooms(photo),
     ] },
     (n) => onEtape({ message: "L'IA relève les formes et les couleurs…", progression: Math.min(0.45, 0.1 + n / 40000) }),
   );
   const designId = a.designId;
   let plan = sanitize(extractJson(a.text));
-  let { pattern, cv } = fabriquer(plan, largeurCm, titre);
+  let { pattern, cv } = await fabriquer(plan, largeurCm, titre);
 
   for (let i = 0; i < PASSES; i++) {
     onEtape({ message: `Auto-correction ${i + 1}/${PASSES} : l'IA vérifie son travail…`, progression: 0.5 + i * 0.2 });
@@ -80,7 +95,7 @@ export async function numeriser(photo: HTMLCanvasElement, largeurCm: number, tit
       ] });
       if (/"ok"\s*:\s*true/.test(c.text) && !c.text.includes('"elements"')) break;
       const corrige = sanitize(extractJson(c.text));
-      const r = fabriquer(corrige, largeurCm, titre);
+      const r = await fabriquer(corrige, largeurCm, titre);
       plan = corrige; pattern = r.pattern; cv = r.cv;
     } catch {
       break; // une correction ratée n'annule pas le travail : on garde le dernier plan valide

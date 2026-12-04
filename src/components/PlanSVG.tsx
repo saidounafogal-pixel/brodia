@@ -9,13 +9,14 @@ export function PlanSVG({ plan, className = "", animate = true, delay = 0 }: { p
     const m = Math.max(x1 - x0, y1 - y0) * 0.06;
     const d = (pts: Pt[], close: boolean) => "M" + pts.map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join("L") + (close ? "Z" : "");
     const len = (pts: Pt[]) => pts.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - pts[i - 1]![0], p[1] - pts[i - 1]![1]) : 0), 0);
-    const items = plan.elements.map((el) => {
+    const items = plan.elements.filter((el) => el.type !== "text").map((el) => {
       let pts: Pt[]; let fill = false; let w = 1.2;
       if (el.type === "circle") { pts = circle(el.cx, el.cy, el.r, 96); fill = (el.style ?? "fill") === "fill"; }
       else if (el.type === "ellipse") { pts = ellipse(el.cx, el.cy, el.rx, el.ry, el.angle ?? 0); fill = (el.style ?? "fill") === "fill"; }
       else if (el.type === "polygon") { pts = el.points; fill = (el.style ?? "fill") === "fill"; }
       else if (el.type === "arc") { pts = arcPts(el.cx, el.cy, el.r, el.start, el.end, 1); w = el.width ?? 1.2; }
-      else { pts = el.points; w = el.type === "polyline" ? el.width ?? 1.2 : 1.6; }
+      else if (el.type === "polyline" || el.type === "cross") { pts = el.points; w = el.type === "polyline" ? el.width ?? 1.2 : 1.6; }
+      else { pts = []; }
       const closed = fill;
       return { d: d(pts, closed), fill, color: el.color, w, len: Math.ceil(len(closed ? [...pts, pts[0]!] : pts)) + 2, dash: el.type === "cross" };
     });

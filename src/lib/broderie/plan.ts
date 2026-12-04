@@ -1,12 +1,14 @@
 /** Plan de broderie (JSON produit par l'IA, coordonnées en pixels de la photo) -> Design en mm. */
 import { type Pt, type Poly, circle, ellipse, arcPts, bbox, polyArea, pathLen } from "./geom";
 import { Design } from "./design";
+import { texteEnPolygones, policeValide, type Police } from "./fonts";
 
 export type El =
-  | { type: "circle"; cx: number; cy: number; r: number; color: string; style?: "fill" | "line"; width?: number; outline?: string }
-  | { type: "ellipse"; cx: number; cy: number; rx: number; ry: number; angle?: number; color: string; style?: "fill" | "line"; width?: number; outline?: string }
-  | { type: "polygon"; points: Pt[]; holes?: Pt[][]; color: string; style?: "fill" | "line"; width?: number; outline?: string }
-  | { type: "polyline"; points: Pt[]; color: string; width?: number }
+  | { type: "circle"; cx: number; cy: number; r: number; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
+  | { type: "ellipse"; cx: number; cy: number; rx: number; ry: number; angle?: number; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
+  | { type: "polygon"; points: Pt[]; holes?: Pt[][]; smooth?: boolean; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
+  | { type: "polyline"; points: Pt[]; smooth?: boolean; color: string; width?: number }
+  | { type: "text"; text: string; box: [number, number, number, number]; font?: Police; color: string; outline?: string; outline_width?: number }
   | { type: "arc"; cx: number; cy: number; r: number; start: number; end: number; color: string; width?: number }
   | { type: "cross"; points: Pt[]; color: string; cell?: number };
 
@@ -15,17 +17,37 @@ export type Plan = { fabric?: string; elements: El[] };
 const FILL_ANGLES = [45, 135, 0, 90, 30, 120];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
+/** Lissage de Chaikin : quelques points de contrôle -> courbe souple (volutes, virgules, ailes). */
+export function lisser(pts: Pt[], ferme: boolean, iterations = 3): Pt[] {
+  let p = pts.slice();
+  if (ferme && p.length > 2) { const a = p[0]!, b = p[p.length - 1]!; if (a[0] === b[0] && a[1] === b[1]) p.pop(); }
+  for (let k = 0; k < iterations; k++) {
+    const q: Pt[] = [];
+    const P = ferme ? [...p, p[0]!] : p;
+    if (!ferme) q.push(P[0]!);
+    for (let i = 0; i + 1 < P.length; i++) {
+      const a = P[i]!, b = P[i + 1]!;
+      q.push([0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1]], [0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1]]);
+    }
+    if (!ferme) q.push(P[P.length - 1]!);
+    p = q;
+  }
+  return p;
+}
+
 function ring(el: El): Pt[] | null {
   switch (el.type) {
     case "circle": return circle(el.cx, el.cy, el.r, 180);
     case "ellipse": return ellipse(el.cx, el.cy, el.rx, el.ry, el.angle ?? 0);
-    case "polygon": return el.points;
+    case "polygon": return el.smooth ? lisser(el.points, true) : el.points;
     default: return null;
   }
 }
 
 function path(el: El): Pt[] {
-  if (el.type === "polyline" || el.type === "cross") return el.points;
+  if (el.type === "text") return [[el.box[0], el.box[1]], [el.box[2], el.box[3]]];
+  if (el.type === "polyline") return el.smooth ? lisser(el.points, false) : el.points;
+  if (el.type === "cross") return el.points;
   if (el.type === "arc") return arcPts(el.cx, el.cy, el.r, el.start, el.end, Math.max(0.5, el.r / 200));
   const r = ring(el);
   return r ? [...r, r[0]!] : [];
@@ -45,6 +67,13 @@ export function sanitize(raw: unknown): Plan {
       case "polygon": return okPts(e.points) && e.points.length >= 3;
       case "polyline": case "cross": return okPts(e.points);
       case "arc": return ok(e.cx) && ok(e.cy) && ok(e.r) && ok(e.start) && ok(e.end);
+      case "text": {
+        const b = e.box;
+        if (typeof e.text !== "string" || !e.text.trim() || e.text.length > 60) return false;
+        if (!Array.isArray(b) || b.length !== 4 || !b.every(ok) || b[2] <= b[0] || b[3] <= b[1]) return false;
+        if (!policeValide(e.font)) e.font = "romaine";
+        return true;
+      }
       default: return false;
     }
   });
@@ -69,16 +98,26 @@ export function buildDesign(plan: Plan, widthMm: number, name = "BrodIA"): Desig
     const color = el.color.toLowerCase();
     const style = "style" in el && el.style ? el.style : (el.type === "circle" || el.type === "ellipse" || el.type === "polygon") ? "fill" : "line";
     const wMm = Math.max(0.7, Math.min(7, ("width" in el && el.width ? el.width : 1.5) * k));
-    if (el.type === "cross") {
+    if (el.type === "text") {
+      const polys = texteEnPolygones(el.text.trim(), el.font ?? "romaine", el.box).map((p) => ({ outer: p.outer.map(T), holes: p.holes.map((h) => h.map(T)) }));
+      const angle = FILL_ANGLES[fi++ % FILL_ANGLES.length];
+      const ow = (el.outline_width ?? 0) * k;
+      for (const poly of polys) if (polyArea(poly) >= 0.5) d.fill(color, poly, angle, el.outline?.toLowerCase(), "texte", ow);
+    } else if (el.type === "cross") {
       d.cross(color, path(el).map(T), Math.max(2.2, Math.min(4, (el.cell ?? 3 / k) * k)));
     } else if (style === "fill" && (el.type === "circle" || el.type === "ellipse" || el.type === "polygon")) {
-      const poly: Poly = { outer: ring(el)!.map(T), holes: el.type === "polygon" ? (el.holes ?? []).filter((h) => h.length >= 3).map((h) => h.map(T)) : [] };
+      const poly: Poly = { outer: ring(el)!.map(T), holes: el.type === "polygon" ? (el.holes ?? []).filter((h) => h.length >= 3).map((h) => (el.smooth ? lisser(h, true) : h).map(T)) : [] };
       if (polyArea(poly) < 1) continue;
-      d.fill(color, poly, FILL_ANGLES[fi++ % FILL_ANGLES.length], "outline" in el ? el.outline?.toLowerCase() : undefined);
+      d.fill(color, poly, FILL_ANGLES[fi++ % FILL_ANGLES.length], "outline" in el ? el.outline?.toLowerCase() : undefined, el.type, ((el as { outline_width?: number }).outline_width ?? 0) * k);
     } else {
       const p = path(el).map(T);
       if (pathLen(p) >= 0.8) d.line(color, p, wMm);
     }
   }
   return d;
+}
+
+/** Polices à charger avant de construire le plan. */
+export function policesDuPlan(plan: Plan): Police[] {
+  return [...new Set(plan.elements.flatMap((e) => (e.type === "text" ? [e.font ?? "romaine"] : [])))] as Police[];
 }
