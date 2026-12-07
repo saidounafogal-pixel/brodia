@@ -30,7 +30,7 @@ Même architecture que MY FSS : **TanStack Start (React) → Worker Cloudflare**
 ## Mise en ligne — gestes manuels restants
 1. **GitHub** : créer le dépôt vide `brodia` (privé), puis pousser ce dossier (`git push -u origin main`).
 2. **Cloudflare** → Workers & Pages → Create → *Import a repository* → `brodia`
-   - Build command : `bun run build` · Deploy command : `npx wrangler deploy`
+   - Build command : `npm run build` · Deploy command : `npx wrangler deploy`
    - Settings → Variables and Secrets :
      | Nom | Type | Valeur |
      |---|---|---|
