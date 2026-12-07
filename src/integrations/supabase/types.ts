@@ -29,9 +29,9 @@ export type Database = {
         Relationships: []
       }
       profiles: {
-        Row: { atelier: string | null; city: string | null; created_at: string; credits: number; full_name: string | null; id: string; phone: string | null; updated_at: string }
-        Insert: { atelier?: string | null; city?: string | null; created_at?: string; credits?: number; full_name?: string | null; id: string; phone?: string | null; updated_at?: string }
-        Update: { atelier?: string | null; city?: string | null; created_at?: string; credits?: number; full_name?: string | null; id?: string; phone?: string | null; updated_at?: string }
+        Row: { atelier: string | null; country: string | null; first_name: string | null; last_name: string | null; city: string | null; created_at: string; credits: number; full_name: string | null; id: string; phone: string | null; updated_at: string }
+        Insert: { atelier?: string | null; country?: string | null; first_name?: string | null; last_name?: string | null; city?: string | null; created_at?: string; credits?: number; full_name?: string | null; id: string; phone?: string | null; updated_at?: string }
+        Update: { atelier?: string | null; country?: string | null; first_name?: string | null; last_name?: string | null; city?: string | null; created_at?: string; credits?: number; full_name?: string | null; id?: string; phone?: string | null; updated_at?: string }
         Relationships: []
       }
       catalogue_items: {

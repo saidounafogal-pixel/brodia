@@ -7,6 +7,9 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw redirect({ to: "/auth", search: { mode: "login" } });
+    // compte créé avec Google : profil (prénom, nom, WhatsApp) à compléter une fois
+    const { data: p } = await supabase.from("profiles").select("first_name,last_name,phone").eq("id", data.session.user.id).maybeSingle();
+    if (p && !(p.first_name && p.last_name && p.phone)) throw redirect({ to: "/bienvenue" });
   },
   component: () => <AppShell><Outlet /></AppShell>,
 });

@@ -1,62 +1,117 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Mail, Lock, User, Store, Gift, ShieldCheck, Zap } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Logo } from "@/components/Logo";
+import { AuthCadre, AsideMarque, Champ, ChampMotDePasse, ChampWhatsApp, BoutonGoogle, Separateur, BoutonPrincipal, whatsappComplet } from "@/components/auth-ui";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (s: Record<string, unknown>) => ({ mode: s["mode"] === "signup" ? ("signup" as const) : ("login" as const) }),
+  head: () => ({ meta: [{ title: "Connexion · BrodIA" }] }),
   component: Auth,
 });
 
+export async function continuerAvecGoogle() {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: `${window.location.origin}/bienvenue`, queryParams: { prompt: "select_account" } },
+  });
+  if (error) toast.error("Connexion Google indisponible pour le moment. Utilisez votre e-mail.");
+}
+
 function Auth() {
   const { mode } = Route.useSearch();
+  const inscription = mode === "signup";
   const nav = useNavigate();
   const [busy, setBusy] = useState(false);
-  const [f, setF] = useState({ email: "", password: "", full_name: "", atelier: "", phone: "" });
+  const [f, setF] = useState({ first_name: "", last_name: "", atelier: "", email: "", password: "" });
+  const [pays, setPays] = useState("NE");
+  const [numero, setNumero] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     try {
-      if (mode === "signup") {
-        const r = await fetch("/api/inscription", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(f) });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.error);
+      if (inscription) {
+        const phone = whatsappComplet(pays, numero);
+        if (!phone) throw new Error("Numéro WhatsApp invalide.");
+        const r = await fetch("/api/inscription", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...f, phone, country: pays }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error ?? "Inscription impossible pour le moment.");
       }
       const { error } = await supabase.auth.signInWithPassword({ email: f.email.trim().toLowerCase(), password: f.password });
       if (error) throw new Error("E-mail ou mot de passe incorrect.");
-      toast.success(mode === "signup" ? "Bienvenue sur BrodIA ! 3 crédits offerts." : "Content de vous revoir !");
+      toast.success(inscription ? "Bienvenue sur BrodIA ! 3 crédits offerts." : "Content de vous revoir !");
       await nav({ to: "/catalogue" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erreur");
     } finally { setBusy(false); }
   }
 
+  async function google() { setBusy(true); await continuerAvecGoogle(); setBusy(false); }
+
   return (
-    <div className="mx-auto min-h-screen max-w-md px-5 pt-8">
-      <Link to="/"><Logo /></Link>
-      <h1 className="mt-10 font-display text-3xl font-bold">{mode === "signup" ? "Créer mon compte" : "Connexion"}</h1>
-      <p className="mt-2 text-muted-foreground">{mode === "signup" ? "30 secondes, sans e-mail de confirmation." : "Retrouvez vos broderies et vos crédits."}</p>
-      <form onSubmit={submit} className="mt-7 space-y-3">
-        {mode === "signup" && (<>
-          <input className="field" placeholder="Votre nom" value={f.full_name} onChange={set("full_name")} required />
-          <input className="field" placeholder="Nom de l'atelier (facultatif)" value={f.atelier} onChange={set("atelier")} />
-          <input className="field" placeholder="Téléphone / WhatsApp" value={f.phone} onChange={set("phone")} inputMode="tel" />
-        </>)}
-        <input className="field" type="email" placeholder="Adresse e-mail" value={f.email} onChange={set("email")} required autoComplete="email" />
-        <input className="field" type="password" placeholder="Mot de passe (6 caractères min.)" value={f.password} onChange={set("password")} required minLength={6} autoComplete={mode === "signup" ? "new-password" : "current-password"} />
-        <button disabled={busy} className="mt-2 w-full rounded-2xl bg-primary py-4 text-lg font-bold text-primary-foreground disabled:opacity-60">
-          {busy ? "Un instant…" : mode === "signup" ? "Créer mon compte" : "Se connecter"}
-        </button>
-      </form>
-      <p className="mt-6 text-center text-sm text-muted-foreground">
-        {mode === "signup" ? "Déjà inscrit ? " : "Pas encore de compte ? "}
-        <Link to="/auth" search={{ mode: mode === "signup" ? "login" : "signup" }} className="font-semibold text-primary">
-          {mode === "signup" ? "Se connecter" : "Créer un compte"}
-        </Link>
-      </p>
-    </div>
+    <AuthCadre aside={<AsideMarque />}>
+      <Link to="/" className="lg:hidden"><Logo /></Link>
+
+      <div className="mt-8 animate-float-in lg:mt-0">
+        <h1 className="font-display text-[2rem] font-bold leading-tight">{inscription ? "Créez votre atelier" : "Bon retour parmi nous"}</h1>
+        <p className="mt-2 text-muted-foreground">{inscription ? "Sans e-mail de confirmation. Vous brodez dans une minute." : "Retrouvez vos broderies, vos fichiers et vos crédits."}</p>
+      </div>
+
+      <div className="mt-6 grid grid-cols-2 rounded-2xl bg-secondary p-1" role="tablist">
+        {(["login", "signup"] as const).map((m) => (
+          <Link key={m} to="/auth" search={{ mode: m }} replace role="tab" aria-selected={mode === m}
+            className={`rounded-xl py-2.5 text-center text-sm font-bold transition ${mode === m ? "bg-background text-foreground shadow" : "text-muted-foreground"}`}>
+            {m === "login" ? "Connexion" : "Inscription"}
+          </Link>
+        ))}
+      </div>
+
+      <div className="card-atelier mt-5 rounded-3xl p-5 sm:p-6">
+        <BoutonGoogle onClick={google} busy={busy} />
+        <Separateur />
+
+        <form onSubmit={submit} className="space-y-4">
+          {inscription && (<>
+            <div className="grid grid-cols-2 gap-3">
+              <Champ label="Prénom" icon={<User />} value={f.first_name} onChange={set("first_name")} required autoComplete="given-name" placeholder="Aïcha" />
+              <Champ label="Nom" value={f.last_name} onChange={set("last_name")} required autoComplete="family-name" placeholder="Moussa" />
+            </div>
+            <ChampWhatsApp pays={pays} setPays={setPays} numero={numero} setNumero={setNumero} />
+            <Champ label="Nom de l'atelier (facultatif)" icon={<Store />} value={f.atelier} onChange={set("atelier")} placeholder="Atelier Couture Élégance" />
+          </>)}
+          <Champ label="Adresse e-mail" icon={<Mail />} type="email" value={f.email} onChange={set("email")} required autoComplete="email" placeholder="vous@exemple.com" />
+          <ChampMotDePasse label="Mot de passe" icon={<Lock />} value={f.password} onChange={set("password")} required minLength={6}
+            autoComplete={inscription ? "new-password" : "current-password"} placeholder={inscription ? "6 caractères minimum" : "Votre mot de passe"} />
+          <BoutonPrincipal busy={busy}>{busy ? "Un instant…" : inscription ? "Créer mon compte" : "Se connecter"}</BoutonPrincipal>
+        </form>
+      </div>
+
+      {inscription ? (
+        <div className="mt-6 grid grid-cols-3 gap-2 text-center text-xs text-muted-foreground">
+          <span className="flex flex-col items-center gap-1.5"><Gift className="h-5 w-5 text-primary" />3 crédits offerts</span>
+          <span className="flex flex-col items-center gap-1.5"><Zap className="h-5 w-5 text-primary" />Sans confirmation</span>
+          <span className="flex flex-col items-center gap-1.5"><ShieldCheck className="h-5 w-5 text-primary" />Données protégées</span>
+        </div>
+      ) : (
+        <p className="mt-6 text-center text-sm text-muted-foreground">
+          Mot de passe oublié ? <OubliWhatsApp />
+        </p>
+      )}
+    </AuthCadre>
   );
+}
+
+function OubliWhatsApp() {
+  const [num, setNum] = useState<string | null>(null);
+  useEffect(() => {
+    supabase.from("app_settings").select("value").eq("key", "whatsapp_support").maybeSingle()
+      .then(({ data }) => setNum(String(data?.value ?? "").replace(/\D/g, "") || null));
+  }, []);
+  if (!num) return <span>Contactez le support.</span>;
+  const msg = encodeURIComponent("Bonjour, j'ai oublié mon mot de passe BrodIA.");
+  return <a href={`https://wa.me/${num}?text=${msg}`} target="_blank" rel="noreferrer" className="font-semibold text-primary">Écrivez-nous sur WhatsApp</a>;
 }
