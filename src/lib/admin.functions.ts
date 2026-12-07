@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import type { Json } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 async function adminClient(userId: string) {
@@ -7,6 +8,11 @@ async function adminClient(userId: string) {
   const { data } = await supabaseAdmin.rpc("has_role", { _user_id: userId, _role: "admin" });
   if (data !== true) throw new Error("Accès réservé à l'administrateur.");
   return supabaseAdmin;
+}
+
+type Db = Awaited<ReturnType<typeof adminClient>>;
+async function journal(db: Db, adminId: string, action: string, cible: string | null, details?: unknown) {
+  await db.from("admin_logs").insert({ admin_id: adminId, action, cible, details: (details ?? null) as Json });
 }
 
 const since = (days: number) => new Date(Date.now() - days * 86400_000).toISOString();
@@ -84,6 +90,7 @@ export const adminMajModele = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({
     id: z.string().uuid(), title: z.string().min(2).max(80).optional(), description: z.string().max(400).optional(),
     price_credits: z.number().int().min(0).max(100).optional(), published: z.boolean().optional(), featured: z.boolean().optional(),
+    sort_order: z.number().int().min(0).max(10000).optional(), tags: z.array(z.string().max(30)).max(12).optional(),
     category: z.enum(["col", "plastron", "motif", "bordure", "manche", "ensemble"]).optional(),
   }).parse(i))
   .handler(async ({ data, context }) => {
@@ -92,6 +99,7 @@ export const adminMajModele = createServerFn({ method: "POST" })
     const champs = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
     const { error } = await db.from("catalogue_items").update({ ...champs, updated_at: new Date().toISOString() }).eq("id", id);
     if (error) throw new Error("Mise à jour impossible.");
+    await journal(db, context.userId, "modele_modifie", id, champs);
     return { ok: true };
   });
 
@@ -124,6 +132,7 @@ export const adminPublierNumerisation = createServerFn({ method: "POST" })
     }).select("id").single();
     if (error || !item) throw new Error("Publication impossible.");
     await db.from("catalogue_sources").insert({ item_id: item.id, plan: d.plan, width_mm: d.width_mm ?? 150 });
+    await journal(db, context.userId, "modele_publie_depuis_numerisation", item.id, { designId: d.id, title: data.title });
     return { ok: true, id: item.id };
   });
 
@@ -142,7 +151,9 @@ export const adminAjouterCredits = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({ userId: z.string().uuid(), delta: z.number().int().min(-500).max(500), motif: z.string().max(80).default("geste_admin") }).parse(i))
   .handler(async ({ data, context }) => {
     const db = await adminClient(context.userId);
-    await db.rpc("add_credits", { _user_id: data.userId, _delta: data.delta, _reason: data.motif || "geste_admin", _ref: `admin:${context.userId}:${Date.now()}` });
+    const { error } = await db.rpc("add_credits", { _user_id: data.userId, _delta: data.delta, _reason: data.motif || "geste_admin", _ref: `admin:${context.userId}:${Date.now()}` });
+    if (error) throw new Error("Crédits non modifiés.");
+    await journal(db, context.userId, "credits", data.userId, { delta: data.delta, motif: data.motif });
     return { ok: true };
   });
 
@@ -167,6 +178,7 @@ export const adminMajPack = createServerFn({ method: "POST" })
     const db = await adminClient(context.userId);
     const { error } = await db.from("credit_packs").update({ ...data, chariow_product_id: data.chariow_product_id || null }).eq("code", data.code);
     if (error) throw new Error("Mise à jour impossible.");
+    await journal(db, context.userId, "pack_modifie", data.code, data);
     return { ok: true };
   });
 
@@ -178,6 +190,7 @@ export const adminMajReglage = createServerFn({ method: "POST" })
     const db = await adminClient(context.userId);
     const { error } = await db.from("app_settings").upsert({ key: data.key, value: data.value, updated_at: new Date().toISOString() });
     if (error) throw new Error("Réglage non enregistré.");
+    await journal(db, context.userId, "reglage", data.key, { value: data.value });
     return { ok: true };
   });
 
@@ -187,4 +200,212 @@ export const estAdmin = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data } = await supabaseAdmin.rpc("has_role", { _user_id: context.userId, _role: "admin" });
     return { admin: data === true };
+  });
+
+// ---------------------------------------------------------------------------
+// Pilotage complet
+// ---------------------------------------------------------------------------
+
+/** Toutes les statistiques (argent, utilisateurs, numérisations, catalogue, IA, crédits, séries par jour). */
+export const adminStats = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ jours: z.number().int().min(1).max(3650) }).parse(i))
+  .handler(async ({ data, context }) => {
+    const db = await adminClient(context.userId);
+    const { data: s, error } = await db.rpc("admin_stats", { p_days: data.jours });
+    if (error) throw new Error("Statistiques indisponibles.");
+    return JSON.stringify(s);
+  });
+
+/** Liste enrichie des utilisateurs : contact, crédits, dépenses, activité, statut. */
+export const adminClients = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = await adminClient(context.userId);
+    const [{ data: profils }, auth, { data: roles }, { data: des }, { data: ach }, { data: pay }, { data: act }] = await Promise.all([
+      db.from("profiles").select("*").order("created_at", { ascending: false }).limit(5000),
+      db.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+      db.from("user_roles").select("user_id,role").eq("role", "admin"),
+      db.from("designs").select("user_id").eq("status", "pret").limit(50000),
+      db.from("purchases").select("user_id").limit(50000),
+      db.from("payments").select("user_id,amount_xof").eq("status", "succeeded").limit(50000),
+      db.from("activity_days").select("user_id,day").order("day", { ascending: false }).limit(50000),
+    ]);
+    const compte = <T extends { user_id: string | null }>(rows: T[] | null, val?: (r: T) => number) => {
+      const m = new Map<string, number>();
+      for (const r of rows ?? []) if (r.user_id) m.set(r.user_id, (m.get(r.user_id) ?? 0) + (val ? val(r) : 1));
+      return m;
+    };
+    const nbDes = compte(des), nbAch = compte(ach), paye = compte(pay, (r) => r.amount_xof);
+    const derniere = new Map<string, string>();
+    for (const a of act ?? []) if (!derniere.has(a.user_id)) derniere.set(a.user_id, a.day);
+    const admins = new Set((roles ?? []).map((r) => r.user_id));
+    const users = new Map((auth.data?.users ?? []).map((u) => [u.id, u]));
+    return (profils ?? []).map((p) => {
+      const u = users.get(p.id);
+      return {
+        id: p.id, prenom: p.first_name, nom: p.last_name, full_name: p.full_name, atelier: p.atelier, phone: p.phone, pays: p.country,
+        credits: p.credits, created_at: p.created_at, email: u?.email ?? "", fournisseur: (u?.app_metadata?.["provider"] as string) ?? "email",
+        derniere_connexion: u?.last_sign_in_at ?? null, derniere_activite: derniere.get(p.id) ?? null,
+        suspendu: !!(u?.banned_until && new Date(u.banned_until) > new Date()), admin: admins.has(p.id),
+        numerisations: nbDes.get(p.id) ?? 0, achats: nbAch.get(p.id) ?? 0, paye_xof: paye.get(p.id) ?? 0,
+      };
+    });
+  });
+
+/** Fiche complète d'un utilisateur : mouvements de crédits, numérisations, achats, commandes. */
+export const adminFicheClient = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ userId: z.string().uuid() }).parse(i))
+  .handler(async ({ data, context }) => {
+    const db = await adminClient(context.userId);
+    const [{ data: ledger }, { data: designs }, { data: achats }, { data: commandes }] = await Promise.all([
+      db.from("credit_ledger").select("delta,reason,created_at").eq("user_id", data.userId).order("created_at", { ascending: false }).limit(100),
+      db.from("designs").select("id,title,status,points,width_mm,height_mm,credit_refunded,created_at").eq("user_id", data.userId).order("created_at", { ascending: false }).limit(50),
+      db.from("purchases").select("price_credits,created_at,catalogue_items(title)").eq("user_id", data.userId).order("created_at", { ascending: false }).limit(50),
+      db.from("orders").select("pack_code,credits,amount_xof,status,created_at").eq("user_id", data.userId).order("created_at", { ascending: false }).limit(50),
+    ]);
+    return { ledger: ledger ?? [], designs: designs ?? [], achats: achats ?? [], commandes: commandes ?? [] };
+  });
+
+export const adminSuspendre = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ userId: z.string().uuid(), suspendre: z.boolean() }).parse(i))
+  .handler(async ({ data, context }) => {
+    if (data.userId === context.userId) throw new Error("Impossible de vous suspendre vous-même.");
+    const db = await adminClient(context.userId);
+    const { error } = await db.auth.admin.updateUserById(data.userId, { ban_duration: data.suspendre ? "876000h" : "none" });
+    if (error) throw new Error("Action impossible.");
+    await journal(db, context.userId, data.suspendre ? "compte_suspendu" : "compte_reactive", data.userId);
+    return { ok: true };
+  });
+
+export const adminRole = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ userId: z.string().uuid(), admin: z.boolean() }).parse(i))
+  .handler(async ({ data, context }) => {
+    if (data.userId === context.userId && !data.admin) throw new Error("Vous ne pouvez pas retirer vos propres droits.");
+    const db = await adminClient(context.userId);
+    const { error } = data.admin
+      ? await db.from("user_roles").insert({ user_id: data.userId, role: "admin" })
+      : await db.from("user_roles").delete().eq("user_id", data.userId).eq("role", "admin");
+    if (error && !/duplicate/i.test(error.message)) throw new Error("Action impossible.");
+    await journal(db, context.userId, data.admin ? "admin_ajoute" : "admin_retire", data.userId);
+    return { ok: true };
+  });
+
+/** Commandes et paiements (toutes, avec le client). */
+export const adminCommandes = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = await adminClient(context.userId);
+    const { data: o } = await db.from("orders").select("*").order("created_at", { ascending: false }).limit(1000);
+    const ids = [...new Set((o ?? []).map((x) => x.user_id))];
+    const { data: p } = ids.length ? await db.from("profiles").select("id,full_name,phone").in("id", ids) : { data: [] };
+    const noms = new Map((p ?? []).map((x) => [x.id, x]));
+    return (o ?? []).map((x) => ({ ...x, client: noms.get(x.user_id)?.full_name ?? null, phone: noms.get(x.user_id)?.phone ?? null }));
+  });
+
+/** Valider à la main une commande payée (ex. paiement reçu hors Chariow) : crédite une seule fois. */
+export const adminValiderCommande = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ orderId: z.string().uuid(), note: z.string().max(200).default("") }).parse(i))
+  .handler(async ({ data, context }) => {
+    const db = await adminClient(context.userId);
+    const { data: o } = await db.from("orders").select("*").eq("id", data.orderId).maybeSingle();
+    if (!o) throw new Error("Commande introuvable.");
+    if (o.status === "completed") throw new Error("Commande déjà validée.");
+    const ref = `manuel:${o.id}`;
+    const { error: e1 } = await db.from("payments").insert({ provider: "manuel", provider_ref: ref, user_id: o.user_id, order_id: o.id, amount_xof: o.amount_xof, credits: o.credits, status: "succeeded" });
+    if (e1) throw new Error("Déjà enregistré.");
+    await db.rpc("add_credits", { _user_id: o.user_id, _delta: o.credits, _reason: "achat_pack", _ref: ref });
+    await db.from("orders").update({ status: "completed", paid_amount_xof: o.amount_xof, note: data.note || "Validée manuellement", updated_at: new Date().toISOString() }).eq("id", o.id);
+    await journal(db, context.userId, "commande_validee_manuellement", o.id, { montant: o.amount_xof, credits: o.credits });
+    return { ok: true };
+  });
+
+/** Appels à l'IA (coût, durée, erreurs) pour le suivi technique. */
+export const adminAppelsIA = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = await adminClient(context.userId);
+    const { data } = await db.from("ai_calls").select("*").order("created_at", { ascending: false }).limit(300);
+    return data ?? [];
+  });
+
+/** Journaux : actions admin, webhooks de paiement, ventes traitées. */
+export const adminJournaux = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const db = await adminClient(context.userId);
+    const [{ data: actions }, { data: webhooks }, { data: ventes }] = await Promise.all([
+      db.from("admin_logs").select("*").order("created_at", { ascending: false }).limit(200),
+      db.from("webhook_raw_logs").select("id,source,extracted_sale_id,needs_manual_review,note,created_at").order("created_at", { ascending: false }).limit(200),
+      db.from("processed_sales").select("*").order("created_at", { ascending: false }).limit(200),
+    ]);
+    return JSON.stringify({ actions: actions ?? [], webhooks: webhooks ?? [], ventes: ventes ?? [] });
+  });
+
+export const adminMarquerWebhook = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ id: z.string().uuid() }).parse(i))
+  .handler(async ({ data, context }) => {
+    const db = await adminClient(context.userId);
+    await db.from("webhook_raw_logs").update({ needs_manual_review: false }).eq("id", data.id);
+    await journal(db, context.userId, "webhook_traite", data.id);
+    return { ok: true };
+  });
+
+const CATS = ["col", "plastron", "motif", "bordure", "manche", "ensemble"] as const;
+
+/** Ajoute un modèle à la bibliothèque à partir d'un tracé fait dans le navigateur de l'admin. */
+export const adminCreerModele = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({
+    title: z.string().min(2).max(80), description: z.string().max(400).default(""), category: z.enum(CATS),
+    price_credits: z.number().int().min(0).max(100), published: z.boolean(), featured: z.boolean(),
+    tags: z.array(z.string().max(30)).max(12).default([]),
+    plan: z.string().max(3_000_000), width_mm: z.number().min(20).max(400), height_mm: z.number().min(10).max(400),
+    points: z.number().int().min(0), threads: z.array(z.string().max(9)).max(20), stats: z.record(z.unknown()).default({}),
+    apercuPng: z.string().max(4_000_000),
+  }).parse(i))
+  .handler(async ({ data, context }) => {
+    const db = await adminClient(context.userId);
+    let plan: unknown;
+    try { plan = JSON.parse(data.plan); } catch { throw new Error("Plan invalide."); }
+    const base = data.title.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "modele";
+    const slug = `${base}-${Math.random().toString(36).slice(2, 7)}`;
+    const png = Uint8Array.from(atob(data.apercuPng.replace(/^data:image\/\w+;base64,/, "")), (c) => c.charCodeAt(0));
+    const { error: eu } = await db.storage.from("catalogue").upload(`${slug}.png`, png, { contentType: "image/png", upsert: true });
+    if (eu) throw new Error("Aperçu non enregistré.");
+    const preview = db.storage.from("catalogue").getPublicUrl(`${slug}.png`).data.publicUrl;
+    const { data: max } = await db.from("catalogue_items").select("sort_order").order("sort_order", { ascending: false }).limit(1).maybeSingle();
+    const { data: item, error } = await db.from("catalogue_items").insert({
+      slug, title: data.title, description: data.description, category: data.category, price_credits: data.price_credits,
+      tags: data.tags, width_mm: data.width_mm, height_mm: data.height_mm, points: data.points, threads: data.threads, stats: data.stats as never,
+      preview_path: preview, published: data.published, featured: data.featured, sort_order: (max?.sort_order ?? 0) + 1, created_by: context.userId,
+    }).select("id").single();
+    if (error || !item) throw new Error("Modèle non créé.");
+    const { error: es } = await db.from("catalogue_sources").insert({ item_id: item.id, plan: plan as never, width_mm: data.width_mm });
+    if (es) { await db.from("catalogue_items").delete().eq("id", item.id); throw new Error("Plan non enregistré."); }
+    await journal(db, context.userId, "modele_ajoute", item.id, { title: data.title, price: data.price_credits });
+    return { ok: true, id: item.id, slug };
+  });
+
+/** Supprime un modèle jamais vendu ; un modèle déjà acheté est seulement retiré de la vente. */
+export const adminSupprimerModele = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ id: z.string().uuid() }).parse(i))
+  .handler(async ({ data, context }) => {
+    const db = await adminClient(context.userId);
+    const { count } = await db.from("purchases").select("*", { count: "exact", head: true }).eq("item_id", data.id);
+    if ((count ?? 0) > 0) {
+      await db.from("catalogue_items").update({ published: false, featured: false }).eq("id", data.id);
+      await journal(db, context.userId, "modele_retire", data.id, { raison: "déjà acheté" });
+      return { supprime: false };
+    }
+    await db.from("catalogue_sources").delete().eq("item_id", data.id);
+    await db.from("catalogue_items").delete().eq("id", data.id);
+    await journal(db, context.userId, "modele_supprime", data.id);
+    return { supprime: true };
   });

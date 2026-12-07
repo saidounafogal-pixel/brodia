@@ -136,3 +136,21 @@ export function telecharger(b: Blob, nom: string) {
   a.href = url; a.download = nom; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
+
+// ---------------------------------------------------------------- Admin : ajout direct à la bibliothèque (sans IA, sans crédit)
+export type Analyse = { img: Img; carte: Int16Array; groupes: ReturnType<typeof regrouper>["groupes"]; choix: Choix };
+
+export async function analyserCouleurs(photo: HTMLCanvasElement): Promise<Analyse> {
+  await pause();
+  const img: Img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
+  const { carte, groupes } = regrouper(img);
+  return { img, carte, groupes, choix: choixAuto(groupes) };
+}
+
+export async function tracerModele(a: Analyse, choix: Choix, largeurCm: number, titre: string) {
+  await pause();
+  const plan = tracer(a.img, a.carte, choix, largeurCm * 10);
+  if (!plan.elements.length) throw new Error("Aucune zone brodée : vérifiez les couleurs marquées « tissu ».");
+  const { pattern, cv } = await fabriquer(plan, largeurCm, titre);
+  return { plan, pattern, stats: stats(pattern), cv };
+}

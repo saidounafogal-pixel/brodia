@@ -4,6 +4,18 @@ export type Database = {
   __InternalSupabase: { PostgrestVersion: "17.1" }
   public: {
     Tables: {
+      activity_days: {
+        Row: { day: string; user_id: string }
+        Insert: { day?: string; user_id: string }
+        Update: { day?: string; user_id?: string }
+        Relationships: []
+      }
+      admin_logs: {
+        Row: { action: string; admin_id: string | null; cible: string | null; created_at: string; details: Json | null; id: string }
+        Insert: { action: string; admin_id?: string | null; cible?: string | null; created_at?: string; details?: Json | null; id?: string }
+        Update: { action?: string; admin_id?: string | null; cible?: string | null; created_at?: string; details?: Json | null; id?: string }
+        Relationships: []
+      }
       ai_calls: {
         Row: { created_at: string; design_id: string | null; duration_ms: number | null; error: string | null; id: string; input_tokens: number; kind: string; model: string; ok: boolean; output_tokens: number; user_id: string | null }
         Insert: { created_at?: string; design_id?: string | null; duration_ms?: number | null; error?: string | null; id?: string; input_tokens?: number; kind: string; model: string; ok?: boolean; output_tokens?: number; user_id?: string | null }
@@ -91,6 +103,8 @@ export type Database = {
     }
     Views: { [_ in never]: never }
     Functions: {
+      admin_stats: { Args: { p_days?: number }; Returns: Json }
+      touch_activity: { Args: Record<PropertyKey, never>; Returns: undefined }
       has_role: { Args: { _role: Database["public"]["Enums"]["app_role"]; _user_id: string }; Returns: boolean }
       refund_design: { Args: { _design_id: string }; Returns: undefined }
       buy_item: { Args: { _user_id: string; _item_id: string }; Returns: string }

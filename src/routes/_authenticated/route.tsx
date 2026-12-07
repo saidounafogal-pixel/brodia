@@ -10,6 +10,13 @@ export const Route = createFileRoute("/_authenticated")({
     // compte créé avec Google : profil (prénom, nom, WhatsApp) à compléter une fois
     const { data: p } = await supabase.from("profiles").select("first_name,last_name,phone").eq("id", data.session.user.id).maybeSingle();
     if (p && !(p.first_name && p.last_name && p.phone)) throw redirect({ to: "/bienvenue" });
+    // présence du jour (utilisateurs actifs), une fois par jour et par appareil
+    const jour = new Date().toISOString().slice(0, 10);
+    try {
+      if (localStorage.getItem("brodia-actif") !== jour) {
+        void supabase.rpc("touch_activity").then(({ error }) => { if (!error) localStorage.setItem("brodia-actif", jour); });
+      }
+    } catch { /* stockage indisponible */ }
   },
   component: () => <AppShell><Outlet /></AppShell>,
 });
