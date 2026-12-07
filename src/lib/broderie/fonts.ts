@@ -1,6 +1,6 @@
 /** Polices de broderie : texte -> contours (polygones avec trous) pour le remplissage.
  *  Les polices sont chargées une fois (navigateur : /fonts/*.woff ; tests : fichier local). */
-import opentype from "opentype.js";
+import * as opentype from "opentype.js";
 import type { Poly, Pt } from "./geom";
 import { ringArea } from "./geom";
 

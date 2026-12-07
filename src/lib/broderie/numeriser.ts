@@ -1,19 +1,18 @@
-/** Orchestration côté navigateur : photo -> IA (analyse + auto-correction) -> points -> DST/EXP -> enregistrement. */
+/** Orchestration côté navigateur : photo -> tracé direct (IA pour les fils) -> points -> DST/EXP -> enregistrement. */
 import { supabase } from "@/integrations/supabase/client";
 import { extractJson } from "./prompts";
+import { regrouper, choixAuto, tracer, carteFils, palette, type Img, type Choix } from "./tracer";
 import { sanitize, buildDesign, policesDuPlan, type Plan } from "./plan";
 import { chargerPolices } from "./fonts";
 import { stats, type Pattern } from "./design";
 import { writeDST, writeEXP } from "./formats";
-import { renderPattern, gridded, overlay, jpegBase64, zoomGradue } from "./render";
+import { renderPattern, jpegBase64 } from "./render";
 
 export type Etape = { message: string; progression: number };
 export type Resultat = {
   designId: string; plan: Plan; pattern: Pattern; stats: ReturnType<typeof stats>;
   dst: Blob; exp: Blob; apercu: Blob; apercuUrl: string;
 };
-
-const PASSES = 2;
 
 async function token() {
   const { data } = await supabase.auth.getSession();
@@ -55,52 +54,59 @@ async function fabriquer(plan: Plan, largeurCm: number, titre: string) {
 const blob = (cv: HTMLCanvasElement, type = "image/png", q?: number) =>
   new Promise<Blob>((r) => cv.toBlob((b) => r(b!), type, q));
 
-/** Deux zooms gradués (moitiés haute/basse ou gauche/droite) pour mesurer les détails fins. */
-function zooms(photo: HTMLCanvasElement) {
-  const W = photo.width, H = photo.height, m = 0.06;
-  const parts: [number, number, number, number, string][] = H >= W
-    ? [[0, 0, W, Math.round(H * (0.5 + m)), "moitié haute"], [0, Math.round(H * (0.5 - m)), W, H, "moitié basse"]]
-    : [[0, 0, Math.round(W * (0.5 + m)), H, "moitié gauche"], [Math.round(W * (0.5 - m)), 0, W, H, "moitié droite"]];
-  return parts.map(([x0, y0, x1, y1, nom]) => ({
-    label: `Zoom sur la ${nom} (graduations = coordonnées de la photo entière) :`,
-    data: jpegBase64(zoomGradue(photo, x0, y0, x1, y1), 0.85),
-  }));
+/** Carte des fils proposée, en image (blanc = tissu) : sert de contrôle à l'IA. */
+function imageCarte(img: Img, carte: Int16Array, choix: Choix) {
+  const { fils, carte: m } = carteFils(img, carte, choix);
+  const cv = document.createElement("canvas");
+  cv.width = img.width; cv.height = img.height;
+  const ctx = cv.getContext("2d")!;
+  const id = ctx.createImageData(img.width, img.height);
+  const rgb = fils.map((h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16)));
+  for (let i = 0; i < m.length; i++) {
+    const c = m[i]! < 0 ? [255, 255, 255] : rgb[m[i]!]!;
+    id.data[i * 4] = c[0]!; id.data[i * 4 + 1] = c[1]!; id.data[i * 4 + 2] = c[2]!; id.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(id, 0, 0);
+  return cv;
 }
 
+const pause = () => new Promise((r) => setTimeout(r, 30));
+
+/** Numérisation par tracé direct : la photo est suivie contour par contour (rien n'est redessiné).
+ *  L'IA n'intervient que pour attribuer les fils (tissu, ombres, reflets) et vérifier. */
 export async function numeriser(photo: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void): Promise<Resultat> {
-  const W = photo.width, H = photo.height;
-  const photo64 = jpegBase64(photo, 0.88);
-  const grille64 = jpegBase64(gridded(photo), 0.85);
+  onEtape({ message: "Lecture des couleurs de la photo…", progression: 0.08 });
+  await pause();
+  const img: Img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
+  const { carte, groupes } = regrouper(img);
+  let choix = choixAuto(groupes);
 
-  onEtape({ message: "L'IA étudie votre broderie…", progression: 0.08 });
-  const a = await appelIA(
-    { kind: "analyse", title: titre, widthCm: largeurCm, W, H, images: [
-      { label: `Photo originale (${W}×${H} px) :`, data: photo64 },
-      { label: "Même photo avec quadrillage gradué en pixels :", data: grille64 },
-      ...zooms(photo),
-    ] },
-    (n) => onEtape({ message: "L'IA relève les formes et les couleurs…", progression: Math.min(0.45, 0.1 + n / 40000) }),
-  );
+  onEtape({ message: "L'IA choisit les fils et écarte le tissu…", progression: 0.3 });
+  const a = await appelIA({
+    kind: "fils", title: titre, widthCm: largeurCm, groupes: palette(groupes), proposition: choix,
+    images: [
+      { label: "Photo de la broderie :", data: jpegBase64(photo, 0.85) },
+      { label: "Carte des fils proposée (blanc = tissu) :", data: jpegBase64(imageCarte(img, carte, choix), 0.85) },
+    ],
+  });
   const designId = a.designId;
-  let plan = sanitize(extractJson(a.text));
-  let { pattern, cv } = await fabriquer(plan, largeurCm, titre);
-
-  for (let i = 0; i < PASSES; i++) {
-    onEtape({ message: `Auto-correction ${i + 1}/${PASSES} : l'IA vérifie son travail…`, progression: 0.5 + i * 0.2 });
-    try {
-      const c = await appelIA({ kind: "correction", designId, plan, images: [
-        { label: `Photo originale avec quadrillage (${W}×${H} px) :`, data: grille64 },
-        { label: "Ton plan actuel dessiné sur la photo (magenta = surfaces, vert = traits) :", data: jpegBase64(overlay(photo, plan), 0.85) },
-        { label: "Simulation de la broderie produite par ton plan :", data: jpegBase64(cv, 0.85) },
-      ] });
-      if (/"ok"\s*:\s*true/.test(c.text) && !c.text.includes('"elements"')) break;
-      const corrige = sanitize(extractJson(c.text));
-      const r = await fabriquer(corrige, largeurCm, titre);
-      plan = corrige; pattern = r.pattern; cv = r.cv;
-    } catch {
-      break; // une correction ratée n'annule pas le travail : on garde le dernier plan valide
+  try {
+    const j = extractJson(a.text) as { fils?: Record<string, string> };
+    const ia: Choix = {};
+    for (const g of groupes) {
+      const v = String(j.fils?.[g.index] ?? "").toLowerCase();
+      ia[g.index] = v === "fond" || /^#[0-9a-f]{6}$/.test(v) ? v : choix[g.index]!;
     }
-  }
+    if (Object.values(ia).some((v) => v !== "fond")) choix = ia;
+  } catch { /* réponse IA inexploitable : on garde la proposition automatique */ }
+
+  onEtape({ message: "Tracé des contours, point par point…", progression: 0.55 });
+  await pause();
+  const plan = tracer(img, carte, choix, largeurCm * 10);
+  if (!plan.elements.length) throw new Error("Aucune zone brodée trouvée sur la photo. Recadre au plus près de la broderie.");
+  onEtape({ message: "Calcul des points de broderie…", progression: 0.75 });
+  await pause();
+  const { pattern, cv } = await fabriquer(plan, largeurCm, titre);
 
   onEtape({ message: "Création du fichier machine…", progression: 0.9 });
   const st = stats(pattern);

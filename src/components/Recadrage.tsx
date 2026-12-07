@@ -8,7 +8,7 @@ export function Recadrage({ src, onReady }: { src: string; onReady: (getCanvas: 
   useEffect(() => {
     if (!img.current) return;
     const c = new Cropper(img.current, {
-      viewMode: 1, autoCropArea: 0.85, dragMode: "move", background: false, responsive: true,
+      viewMode: 1, autoCropArea: 1, dragMode: "move", background: false, responsive: true,
       ready: () => onReady(() => c.getCroppedCanvas({ maxWidth: 1600, maxHeight: 1600, imageSmoothingQuality: "high" })),
     });
     (window as unknown as { __cropper?: Cropper }).__cropper = c;

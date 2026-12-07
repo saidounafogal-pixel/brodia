@@ -49,3 +49,17 @@ export function extractJson(text: string): unknown {
   const raw = m ? m[1]! : text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
   return JSON.parse(raw);
 }
+
+/** Tracé direct : l'IA ne dessine rien, elle attribue seulement un fil à chaque groupe de couleur détecté. */
+export const FILS_SYSTEM = `Tu es un numériseur de broderie expert. Un programme a déjà découpé la photo en groupes de couleur et va suivre EXACTEMENT les contours de la photo : tu ne dessines rien. Ton seul rôle : dire, pour chaque groupe, s'il s'agit du tissu (fond, plis, ombres du tissu, reflets) ou d'un fil, et quelle couleur de fil réelle lui donner. Les ombres et les reflets d'un même fil doivent recevoir EXACTEMENT la même couleur hex que ce fil. N'invente pas de fils : en général 1 à 6 fils. Un contour foncé net et voulu (liseré) peut rester un fil séparé.`;
+
+export function filsPrompt(groupes: { i: number; couleur: string; part: number }[], proposition: Record<number, string>) {
+  return `Groupes détectés (index, couleur moyenne, % de l'image) :
+${groupes.map((g) => `- ${g.i} : ${g.couleur} (${g.part} %)`).join("\n")}
+
+Proposition automatique : ${JSON.stringify(proposition)}
+L'image 2 montre la carte obtenue avec cette proposition (blanc = fond).
+
+Corrige si besoin et réponds par UN SEUL objet JSON, sans texte autour :
+{"fils": {"<index>": "fond" | "#rrggbb", ...}, "remarque": "une phrase en français"}`;
+}

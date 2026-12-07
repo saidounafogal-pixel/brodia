@@ -117,7 +117,7 @@ function EnCours({ etape }: { etape: Etape }) {
         <div className="absolute inset-0 grid place-items-center"><Sparkles className="h-10 w-10 text-primary" style={{ animation: "spin-slow 6s linear infinite" }} /></div>
       </div>
       <p className="mt-8 font-display text-2xl font-semibold">{etape.message}</p>
-      <p className="mt-2 max-w-xs text-sm text-muted-foreground">Comptez 1 à 3 minutes. L'IA relève les formes, puis vérifie et corrige elle-même son travail.</p>
+      <p className="mt-2 max-w-xs text-sm text-muted-foreground">Comptez moins d'une minute. Les contours de la photo sont suivis fidèlement, l'IA choisit les fils.</p>
       <div className="stitch-line stitch-run mt-8 w-48 rounded-full" />
     </div>
   );

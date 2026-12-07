@@ -14,13 +14,13 @@ export const Route = createFileRoute("/")({ component: Accueil });
 
 const ETAPES = [
   { icon: Camera, titre: "Une photo", texte: "Capture Pinterest, photo d'un boubou ou d'une chemise : recadrez sur la broderie." },
-  { icon: Sparkles, titre: "L'IA numérise", texte: "Elle relève chaque forme et chaque fil, puis vérifie et corrige son propre travail." },
+  { icon: Sparkles, titre: "Numérisation fidèle", texte: "Chaque contour de votre photo est suivi au pixel près, sans rien redessiner. L'IA choisit les fils et écarte le tissu." },
   { icon: Usb, titre: "Sur la clé USB", texte: "Téléchargez le .DST, branchez la clé sur la brodeuse : elle fait le reste." },
 ];
 
 const FAQ: [string, string][] = [
   ["Quelles machines sont compatibles ?", "Le format DST fonctionne avec les brodeuses Tajima et la grande majorité des machines chinoises multi-têtes. Nous fournissons aussi le format EXP (Melco)."],
-  ["Combien de temps prend une numérisation ?", "Entre 1 et 3 minutes. L'IA analyse la photo, prépare le fichier, puis le compare à la photo et le corrige elle-même."],
+  ["Combien de temps prend une numérisation ?", "Moins d'une minute. Le logiciel suit fidèlement chaque contour de votre photo, comme un logiciel de numérisation professionnel, et l'IA choisit les bons fils."],
   ["Et si le résultat n'est pas bon ?", "Si l'IA n'arrive pas à exploiter la photo, votre crédit est rendu automatiquement. Une photo nette, de face et bien recadrée donne les meilleurs fichiers."],
   ["Puis-je changer la taille d'un modèle ?", "Oui. Les modèles du catalogue sont recalculés à la largeur que vous choisissez : la densité des points reste correcte, contrairement à un simple agrandissement."],
   ["Comment payer ?", "Par Mobile Money ou carte, en achetant un pack de crédits. Les crédits n'expirent pas."],
@@ -108,7 +108,7 @@ function Accueil() {
           <Link to="/numeriser" className="card-atelier seam relative overflow-hidden p-5">
             <ScanLine className="h-7 w-7 text-primary" />
             <p className="mt-3 font-display text-xl font-bold">Sur mesure par l'IA</p>
-            <p className="mt-1 text-sm text-muted-foreground">Vous avez vu un modèle ailleurs ? La photo suffit : fichier prêt en quelques minutes.</p>
+            <p className="mt-1 text-sm text-muted-foreground">Vous avez vu un modèle ailleurs ? La photo suffit : fichier prêt en moins d'une minute.</p>
           </Link>
         </div>
       </section>

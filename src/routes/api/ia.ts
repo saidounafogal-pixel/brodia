@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SYSTEM, analysePrompt, CORRECTION_PROMPT, extractJson } from "@/lib/broderie/prompts";
+import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson } from "@/lib/broderie/prompts";
 
 type Img = { label: string; data: string };
-type Body = { kind: "analyse" | "correction"; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown };
+type Body = { kind: "analyse" | "correction" | "fils"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown };
 
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 
@@ -28,7 +28,8 @@ export const Route = createFileRoute("/api/ia")({
         if (!images.length) return Response.json({ error: "Image manquante." }, { status: 400 });
 
         let designId = body.designId ?? "";
-        if (body.kind === "analyse") {
+        const debite = body.kind === "analyse" || body.kind === "fils";
+        if (debite) {
           const width = Math.max(3, Math.min(40, Number(body.widthCm) || 15));
           const { data, error } = await supabaseAdmin.rpc("start_design", { _user_id: user.userId, _title: String(body.title ?? "Broderie").slice(0, 80), _width_mm: width * 10 });
           if (error) {
@@ -52,7 +53,9 @@ export const Route = createFileRoute("/api/ia")({
         }
         content.push({
           type: "text",
-          text: body.kind === "analyse"
+          text: body.kind === "fils"
+            ? filsPrompt((body.groupes ?? []).slice(0, 16), body.proposition ?? {})
+            : body.kind === "analyse"
             ? analysePrompt(Number(body.W) || 0, Number(body.H) || 0, Number(body.widthCm) || 15)
             : CORRECTION_PROMPT + "\n\nPlan actuel :\n" + JSON.stringify(body.plan ?? {}).slice(0, 200_000),
         });
@@ -62,12 +65,12 @@ export const Route = createFileRoute("/api/ia")({
         const upstream = await fetch("https://api.anthropic.com/v1/messages", {
           method: "POST",
           headers: { "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" },
-          body: JSON.stringify({ model, max_tokens: 16000, stream: true, system: SYSTEM, messages: [{ role: "user", content }] }),
+          body: JSON.stringify({ model, max_tokens: body.kind === "fils" ? 1500 : 16000, stream: true, system: body.kind === "fils" ? FILS_SYSTEM : SYSTEM, messages: [{ role: "user", content }] }),
         });
 
         const log = async (inTok: number, outTok: number, ok: boolean, err?: string) => {
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: body.kind, model, input_tokens: inTok, output_tokens: outTok, ok, error: err ?? null, duration_ms: Date.now() - t0 });
-          if (!ok && body.kind === "analyse") await supabaseAdmin.rpc("refund_design", { _design_id: designId });
+          if (!ok && debite) await supabaseAdmin.rpc("refund_design", { _design_id: designId });
         };
 
         if (!upstream.ok || !upstream.body) {
@@ -105,6 +108,12 @@ export const Route = createFileRoute("/api/ia")({
               failed = e instanceof Error ? e.message : "flux interrompu";
             }
             // Analyse inutilisable (pas de JSON avec des formes) : le serveur rend le crédit lui-même.
+            if (!failed && body.kind === "fils") {
+              try {
+                const j = extractJson(full) as { fils?: Record<string, unknown> };
+                if (!j.fils || typeof j.fils !== "object" || !Object.keys(j.fils).length) failed = "fils absents";
+              } catch { failed = "réponse illisible"; }
+            }
             if (!failed && body.kind === "analyse") {
               try {
                 const j = extractJson(full) as { elements?: unknown[] };
