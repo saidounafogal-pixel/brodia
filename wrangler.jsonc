@@ -1,0 +1,16 @@
+// Cloudflare construit l'app puis la met en ligne avec la seule commande `npx wrangler deploy`.
+{
+  "name": "brodia",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "build": { "command": "npm run build" },
+  "main": ".output/server/index.mjs",
+  "no_bundle": true,
+  "rules": [{ "type": "ESModule", "globs": ["**/*.mjs", "**/*.js"] }],
+  "keep_vars": true,
+  "vars": {
+    "SUPABASE_URL": "https://gpplgftpmrdnuyhkqivk.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_-pmvg58Rp80x7qeejcnMoA_FXjHkxzs"
+  },
+  "assets": { "binding": "ASSETS", "directory": ".output/public" }
+}
