@@ -10,3 +10,4 @@
 - Admin : `src/lib/admin.functions.ts` vérifie `has_role(admin)` avant le client service. Le compte `app_settings.admin_email` devient admin à l'inscription.
 - Ne publier au catalogue que des créations originales ou autorisées (pas de copies de modèles trouvés en ligne).
 - Plan IA : éléments `text` (police embarquée dans `public/fonts`, chargée par `chargerPolices` avant `buildDesign`), `smooth` (courbes de Chaikin), `outline_width` (liseré satin). L'analyse envoie photo + quadrillage + 2 zooms gradués ; méthode détaillée dans `src/lib/broderie/prompts.ts`.
+- Numérisation photo = TRACÉ DIRECT (`src/lib/broderie/tracer.ts`) : k-means Lab, vote majoritaire, contours d3-contour avec trous, tatami par zone. L'IA (`/api/ia` kind `fils`, 1 crédit) ne fait qu'attribuer les fils (tissu/ombres/reflets) ; elle ne redessine jamais. Test hors navigateur : `npx tsx scripts/trace-check.ts photo.jpg sortie 200`.
