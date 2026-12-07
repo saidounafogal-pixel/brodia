@@ -15,7 +15,7 @@ export default defineConfig({
         filename: "sw.js",
         outDir: ".output/public",
         workbox: {
-          globPatterns: ["**/*.{js,css,webmanifest}", "icons/*.png", "favicon.png"],
+          globPatterns: ["**/*.{js,css,webmanifest}", "icons/*.png", "favicon.png", "logo-*.webp"],
           maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
           navigateFallback: null,
           cleanupOutdatedCaches: true,

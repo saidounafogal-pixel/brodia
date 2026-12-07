@@ -1,7 +1,7 @@
 import { useState, type ReactNode, type InputHTMLAttributes } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { PAY_COUNTRIES, DIAL_BY_ISO, normalizePhoneNumber, isPlausiblePhone } from "@/lib/payments/phone";
-import { Logo } from "@/components/Logo";
+import { LogoComplet } from "@/components/Logo";
 
 const DRAPEAU: Record<string, string> = { NE: "🇳🇪", BF: "🇧🇫", BJ: "🇧🇯", CI: "🇨🇮", ML: "🇲🇱", SN: "🇸🇳", TG: "🇹🇬", TD: "🇹🇩", CM: "🇨🇲" };
 
@@ -23,7 +23,7 @@ export function AuthCadre({ children, aside }: { children: ReactNode; aside?: Re
 export function AsideMarque() {
   return (
     <div className="animate-float-in">
-      <Logo />
+      <LogoComplet className="w-64" />
       <h2 className="mt-10 font-display text-5xl font-bold leading-[1.05]">
         De la photo<br />à la <span className="gold-text">machine</span>,<br />en une minute.
       </h2>
