@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Mail, Lock, User, Store, Gift, ShieldCheck, Zap } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Logo } from "@/components/Logo";
-import { AuthCadre, AsideMarque, Champ, ChampMotDePasse, ChampWhatsApp, BoutonGoogle, Separateur, BoutonPrincipal, whatsappComplet } from "@/components/auth-ui";
+import { AuthCadre, AsideMarque, Champ, ChampMotDePasse, ChampWhatsApp, BoutonGoogle, Separateur, BoutonPrincipal, whatsappComplet, useGoogleActif } from "@/components/auth-ui";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (s: Record<string, unknown>) => ({ mode: s["mode"] === "signup" ? ("signup" as const) : ("login" as const) }),
@@ -25,6 +25,7 @@ function Auth() {
   const inscription = mode === "signup";
   const nav = useNavigate();
   const [busy, setBusy] = useState(false);
+  const googleActif = useGoogleActif();
   const [f, setF] = useState({ first_name: "", last_name: "", atelier: "", email: "", password: "" });
   const [pays, setPays] = useState("NE");
   const [numero, setNumero] = useState("");
@@ -71,8 +72,10 @@ function Auth() {
       </div>
 
       <div className="card-atelier mt-5 rounded-3xl p-5 sm:p-6">
-        <BoutonGoogle onClick={google} busy={busy} />
-        <Separateur />
+        {googleActif && (<>
+          <BoutonGoogle onClick={google} busy={busy} />
+          <Separateur />
+        </>)}
 
         <form onSubmit={submit} className="space-y-4">
           {inscription && (<>

@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type InputHTMLAttributes } from "react";
+import { useEffect, useState, type ReactNode, type InputHTMLAttributes } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { PAY_COUNTRIES, DIAL_BY_ISO, normalizePhoneNumber, isPlausiblePhone } from "@/lib/payments/phone";
 import { LogoComplet } from "@/components/Logo";
@@ -115,4 +115,15 @@ export function BoutonPrincipal({ busy, children }: { busy?: boolean; children: 
       {children}
     </button>
   );
+}
+
+/** Le bouton Google n'apparaît que si Google est activé dans Supabase (évite une page d'erreur). */
+export function useGoogleActif() {
+  const [actif, setActif] = useState(false);
+  useEffect(() => {
+    const url = import.meta.env["VITE_SUPABASE_URL"], key = import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"];
+    fetch(`${url}/auth/v1/settings`, { headers: { apikey: key } })
+      .then((r) => r.json()).then((j) => setActif(!!j?.external?.google)).catch(() => setActif(false));
+  }, []);
+  return actif;
 }
