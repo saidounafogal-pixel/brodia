@@ -112,6 +112,59 @@ export const Route = createFileRoute("/api/ia")({
           const consigne = body.plan
             ? CORRECTION_PROMPT + "\n" + VECTORISER_REGLES + "\n\nPlan actuel :\n" + JSON.stringify(body.plan).slice(0, 150_000)
             : analysePrompt(Number(body.W) || 0, Number(body.H) || 0, Number(body.widthCm) || 15) + "\n" + VECTORISER_REGLES;
+          // Claude (via OpenRouter) en priorité : c'est l'œil le plus précis pour les formes et les petits contours.
+          // Réponse envoyée en flux continu (un plan détaillé peut prendre plus d'une minute à écrire).
+          const orKey = process.env["OPENROUTER_API_KEY"];
+          if (orKey) {
+            const orModel = process.env["OPENROUTER_MODEL"] || "anthropic/claude-opus-5.5";
+            const t0 = Date.now();
+            const content: unknown[] = [];
+            for (const im of images) { content.push({ type: "text", text: String(im.label).slice(0, 300) }); content.push({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${im.data}` } }); }
+            content.push({ type: "text", text: consigne });
+            const up = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+              method: "POST",
+              headers: { authorization: `Bearer ${orKey}`, "content-type": "application/json", "x-title": "BrodIA" },
+              body: JSON.stringify({ model: orModel, stream: true, max_tokens: 24000, usage: { include: true }, messages: [{ role: "system", content: SYSTEM }, { role: "user", content }] }),
+            }).catch(() => null);
+            if (up && up.ok && up.body) {
+              const enc = new TextEncoder();
+              const flux = new ReadableStream({
+                async start(controller) {
+                  const reader = up.body!.getReader(), dec = new TextDecoder();
+                  let buf = "", full = "", tin = 0, tout = 0, err = "";
+                  try {
+                    for (;;) {
+                      const { done, value } = await reader.read();
+                      if (done) break;
+                      buf += dec.decode(value, { stream: true });
+                      let i;
+                      while ((i = buf.indexOf("\n")) >= 0) {
+                        const ligne = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+                        if (!ligne.startsWith("data:")) continue;
+                        const data = ligne.slice(5).trim();
+                        if (data === "[DONE]") continue;
+                        try {
+                          const ev = JSON.parse(data) as { choices?: { delta?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number }; error?: { message?: string } };
+                          const t = ev.choices?.[0]?.delta?.content;
+                          if (t) { full += t; controller.enqueue(enc.encode(t)); }
+                          if (ev.usage) { tin = ev.usage.prompt_tokens ?? tin; tout = ev.usage.completion_tokens ?? tout; }
+                          if (ev.error) err = ev.error.message ?? "erreur";
+                        } catch { /* ligne partielle */ }
+                      }
+                    }
+                  } catch (e) { err = e instanceof Error ? e.message : "flux interrompu"; }
+                  let ok = false;
+                  try { const x = extractJson(full) as { elements?: unknown[]; ok?: boolean }; ok = Array.isArray(x.elements) ? x.elements.length > 0 : x.ok === true; } catch { /* illisible */ }
+                  await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "vectoriser", model: orModel, input_tokens: tin, output_tokens: tout, ok, error: ok ? null : (err || "plan illisible").slice(0, 300), duration_ms: Date.now() - t0 });
+                  controller.close();
+                },
+              });
+              return new Response(flux, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+            }
+            const msg = up ? (await up.text().catch(() => "")).slice(0, 200) : "connexion impossible";
+            await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "vectoriser", model: orModel, input_tokens: 0, output_tokens: 0, ok: false, error: `${up?.status ?? 0} ${msg}`, duration_ms: Date.now() - t0 });
+            // échec de Claude : on passe à Gemini ci-dessous
+          }
           const g = await gemini(SYSTEM, images, consigne, 24000, 1024, 80_000);
           let ok = false;
           try { const x = extractJson(g.texte) as { elements?: unknown[]; ok?: boolean }; ok = Array.isArray(x.elements) ? x.elements.length > 0 : x.ok === true; } catch { /* illisible */ }
