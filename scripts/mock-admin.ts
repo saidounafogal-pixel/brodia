@@ -26,6 +26,18 @@ const stats = {
   top_modeles: items.slice(0, 6).map((m: any, i: number) => ({ id: m.id, titre: m.title, ventes: [21, 17, 14, 9, 7, 4][i], credits: [42, 34, 28, 18, 14, 8][i], apercu: m.preview_path })),
   pays: [{ pays: "NE", n: 151 }, { pays: "BF", n: 24 }, { pays: "ML", n: 17 }, { pays: "CI", n: 12 }, { pays: "SN", n: 10 }],
   alertes: { webhooks_a_revoir: 1, appels_ia_echoues_24h: 0, commandes_a_verifier: 1 },
+  par_pays: [
+    { pays: "NE", inscrits: 151, nouveaux: 58, actifs_30j: 99, payeurs: 27, revenus: 131000, revenus_total: 198500, numerisations: 96 },
+    { pays: "BF", inscrits: 24, nouveaux: 9, actifs_30j: 15, payeurs: 5, revenus: 24500, revenus_total: 38000, numerisations: 21 },
+    { pays: "ML", inscrits: 17, nouveaux: 6, actifs_30j: 11, payeurs: 3, revenus: 12000, revenus_total: 20000, numerisations: 12 },
+    { pays: "CI", inscrits: 12, nouveaux: 5, actifs_30j: 9, payeurs: 2, revenus: 14000, revenus_total: 14000, numerisations: 9 },
+    { pays: "SN", inscrits: 10, nouveaux: 4, actifs_30j: 7, payeurs: 1, revenus: 2500, revenus_total: 8500, numerisations: 5 },
+  ],
+  entonnoir: { inscrits: 82, actifs: 61, ont_numerise: 44, ont_achete: 31, ont_paye: 17, ont_rachete: 6 },
+  retention: { j1: 58.2, j7: 37.5, j30: 24.1 },
+  top_clients: [["Prestige Couture", "Ousmane Traoré", "ML", 48000, 5], ["Élégance Mariama", "Mariama Hama", "NE", 34000, 4], ["Couture Moussa", "Moussa Issa", "NE", 20000, 3], ["Atelier du Fleuve", "Abdoulaye Diallo", "SN", 8500, 2]].map(([a, n, p, t, k], i) => ({ id: `t${i}`, atelier: a, nom: n, pays: p, phone: null, total: t, achats: k })),
+  heures: Array.from({ length: 24 }, (_, h) => ({ h, numerisations: Math.round(Math.max(0, Math.sin((h - 7) / 16 * Math.PI)) * 14 + (h === 20 ? 6 : 0)), paiements: Math.round(Math.max(0, Math.sin((h - 8) / 15 * Math.PI)) * 4) })),
+  argent_plus: { nouveaux_payeurs: 14, revenus_rachats: 61000 },
 };
 const noms = [["Moussa", "Issa", "Couture Moussa"], ["Aïcha", "Garba", "Aïcha Création"], ["Ibrahim", "Sani", ""], ["Mariama", "Hama", "Élégance Mariama"], ["Abdoulaye", "Diallo", "Atelier du Fleuve"], ["Fatouma", "Ali", "Fatou Broderie"], ["Ousmane", "Traoré", "Prestige Couture"], ["Zeinabou", "Idrissa", ""]];
 const clients = noms.map(([p, n, a], i) => ({

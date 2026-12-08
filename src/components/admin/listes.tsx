@@ -6,6 +6,8 @@ import {
   adminClients, adminFicheClient, adminAjouterCredits, adminSuspendre, adminRole, adminCommandes, adminValiderCommande,
   adminNumerisations, adminPublierNumerisation, adminAppelsIA, adminJournaux, adminMarquerWebhook,
 } from "@/lib/admin.functions";
+import { Drapeau } from "./stats";
+import { PAYS_AFRIQUE, nomPays } from "@/lib/pays";
 import { BoutonCsv, Carte, Chargement, Filtres, Ligne, Pastille, Vide, dateCourte, dateHeure, exportCsv, fcfa, ilYa, nb } from "./ui";
 
 const erreur = (e: unknown) => toast.error(e instanceof Error ? e.message : "Erreur");
@@ -23,15 +25,17 @@ export function Clients() {
   const [q, setQ] = useState("");
   const [f, setF] = useState<(typeof FILTRES_CLIENTS)[number]["k"]>("tous");
   const [tri, setTri] = useState<"recent" | "depense" | "credits" | "activite">("recent");
+  const [pays, setPays] = useState("tous");
   const [fiche, setFiche] = useState<Client | null>(null);
   const liste = useMemo(() => {
     const j = (d: string | null) => (d ? (Date.now() - new Date(d).getTime()) / 86400000 : 1e9);
     let l = (data ?? []).filter((u) => !q || `${u.full_name} ${u.atelier} ${u.email} ${u.phone}`.toLowerCase().includes(q.toLowerCase()));
+    if (pays !== "tous") l = l.filter((u) => (u.pays ?? "?") === pays);
     l = l.filter((u) => f === "tous" || (f === "payants" && u.paye_xof > 0) || (f === "actifs" && j(u.derniere_activite) < 7) || (f === "inactifs" && j(u.derniere_activite) >= 30)
       || (f === "sans_credit" && u.credits <= 0) || (f === "suspendus" && u.suspendu) || (f === "admins" && u.admin));
     const cle = { recent: (u: Client) => -new Date(u.created_at).getTime(), depense: (u: Client) => -u.paye_xof, credits: (u: Client) => -u.credits, activite: (u: Client) => j(u.derniere_activite) }[tri];
     return [...l].sort((a, b) => cle(a) - cle(b));
-  }, [data, q, f, tri]);
+  }, [data, q, f, tri, pays]);
   if (isLoading) return <Chargement />;
   return (
     <div className="space-y-3">
@@ -40,10 +44,14 @@ export function Clients() {
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input className="field pl-10" placeholder="Nom, atelier, e-mail, téléphone…" value={q} onChange={(e) => setQ(e.target.value)} />
         </label>
+        <select className="field w-auto" value={pays} onChange={(e) => setPays(e.target.value)} aria-label="Pays">
+          <option value="tous" className="bg-card">Tous les pays</option>
+          {PAYS_AFRIQUE.filter((p) => data?.some((u) => u.pays === p.iso)).map((p) => <option key={p.iso} value={p.iso} className="bg-card">{p.nom}</option>)}
+        </select>
         <select className="field w-auto" value={tri} onChange={(e) => setTri(e.target.value as typeof tri)}>
           <option value="recent">Plus récents</option><option value="depense">Plus gros clients</option><option value="credits">Plus de crédits</option><option value="activite">Dernière activité</option>
         </select>
-        <BoutonCsv onClick={() => exportCsv("clients", liste.map((u) => ({ nom: u.full_name, atelier: u.atelier, email: u.email, whatsapp: u.phone, pays: u.pays, credits: u.credits, depense_fcfa: u.paye_xof, numerisations: u.numerisations, achats: u.achats, inscrit: u.created_at, derniere_activite: u.derniere_activite, connexion: u.fournisseur })))} />
+        <BoutonCsv onClick={() => exportCsv("clients", liste.map((u) => ({ nom: u.full_name, atelier: u.atelier, pays_nom: nomPays(u.pays), email: u.email, whatsapp: u.phone, pays: u.pays, credits: u.credits, depense_fcfa: u.paye_xof, numerisations: u.numerisations, achats: u.achats, inscrit: u.created_at, derniere_activite: u.derniere_activite, connexion: u.fournisseur })))} />
       </div>
       <Filtres valeur={f} options={FILTRES_CLIENTS} onChange={setF} />
       <p className="text-xs text-muted-foreground">{liste.length} client(s)</p>
@@ -55,8 +63,8 @@ export function Clients() {
           {liste.map((u) => (
             <button key={u.id} onClick={() => setFiche(u)} className="grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 border-t border-white/5 px-4 py-3 text-left text-sm transition hover:bg-white/[0.03] lg:grid-cols-[1.6fr_1.2fr_0.6fr_0.8fr_0.7fr_0.8fr]">
               <span className="min-w-0">
-                <span className="block truncate font-semibold">{u.full_name || "Sans nom"}</span>
-                <span className="block truncate text-xs text-muted-foreground">{u.atelier || "—"} · inscrit le {dateCourte(u.created_at)}</span>
+                <span className="flex items-center gap-2 truncate font-semibold"><Drapeau iso={u.pays} />{u.atelier || u.full_name || "Sans nom"}</span>
+                <span className="block truncate text-xs text-muted-foreground">{u.atelier ? u.full_name : "Pas d'atelier"} · inscrit le {dateCourte(u.created_at)}</span>
               </span>
               <span className="min-w-0 text-xs text-muted-foreground lg:text-sm">
                 <span className="block truncate">{u.email}</span>
@@ -117,9 +125,10 @@ function FicheClient({ u, onClose }: { u: Client; onClose: () => void }) {
         </Carte>
 
         <Carte titre="Profil" className="mt-3">
-          <Ligne k="Prénom / nom" v={`${u.prenom ?? "—"} ${u.nom ?? ""}`} />
+          <Ligne k="Nom complet" v={u.full_name || "—"} />
+          <Ligne k="Atelier" v={u.atelier || "—"} />
           <Ligne k="WhatsApp" v={u.phone || "—"} />
-          <Ligne k="Pays" v={u.pays || "—"} />
+          <Ligne k="Pays" v={<span className="flex items-center gap-2"><Drapeau iso={u.pays} />{nomPays(u.pays)}</span>} />
           <Ligne k="Connexion" v={u.fournisseur === "google" ? "Google" : "E-mail"} />
           <Ligne k="Inscrit le" v={dateHeure(u.created_at)} />
           <Ligne k="Dernière connexion" v={dateHeure(u.derniere_connexion)} />

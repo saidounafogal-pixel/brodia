@@ -22,8 +22,8 @@ export const Route = createFileRoute("/bienvenue")({
   component: Bienvenue,
 });
 
-export function profilComplet(p: { first_name: string | null; last_name: string | null; phone: string | null } | null) {
-  return !!(p?.first_name && p?.last_name && p?.phone);
+export function profilComplet(p: { full_name: string | null; phone: string | null } | null) {
+  return !!(p?.full_name && p.full_name.trim().length >= 3 && p?.phone);
 }
 
 function Bienvenue() {
@@ -31,7 +31,7 @@ function Bienvenue() {
   const [pret, setPret] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uid, setUid] = useState("");
-  const [f, setF] = useState({ first_name: "", last_name: "", atelier: "" });
+  const [f, setF] = useState({ full_name: "", atelier: "" });
   const [pays, setPays] = useState("NE");
   const [numero, setNumero] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -41,14 +41,10 @@ function Bienvenue() {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) return void nav({ to: "/auth", search: { mode: "login" } });
       setUid(u.user.id);
-      const { data: p } = await supabase.from("profiles").select("first_name,last_name,phone,atelier,country").eq("id", u.user.id).maybeSingle();
+      const { data: p } = await supabase.from("profiles").select("full_name,phone,atelier,country").eq("id", u.user.id).maybeSingle();
       if (profilComplet(p)) return void nav({ to: "/catalogue", replace: true });
       const m = u.user.user_metadata ?? {};
-      setF({
-        first_name: p?.first_name ?? m["given_name"] ?? String(m["full_name"] ?? "").split(" ")[0] ?? "",
-        last_name: p?.last_name ?? m["family_name"] ?? String(m["full_name"] ?? "").split(" ").slice(1).join(" "),
-        atelier: p?.atelier ?? "",
-      });
+      setF({ full_name: p?.full_name ?? String(m["full_name"] ?? m["name"] ?? ""), atelier: p?.atelier ?? "" });
       if (p?.country) setPays(p.country);
       setPret(true);
     })();
@@ -59,9 +55,12 @@ function Bienvenue() {
     const phone = whatsappComplet(pays, numero);
     if (!phone) return void toast.error("Numéro WhatsApp invalide.");
     setBusy(true);
-    const first_name = f.first_name.trim().slice(0, 40), last_name = f.last_name.trim().slice(0, 40);
+    const full_name = f.full_name.trim().replace(/\s+/g, " ").slice(0, 80);
+    if (full_name.length < 3) { setBusy(false); return void toast.error("Indiquez votre nom complet."); }
+    const [first_name = "", ...reste] = full_name.split(" ");
+    const last_name = reste.join(" ");
     const { error } = await supabase.from("profiles").update({
-      first_name, last_name, full_name: `${first_name} ${last_name}`, phone, country: pays,
+      first_name, last_name, full_name, phone, country: pays,
       atelier: f.atelier.trim().slice(0, 80) || null, updated_at: new Date().toISOString(),
     }).eq("id", uid);
     setBusy(false);
@@ -82,10 +81,7 @@ function Bienvenue() {
           <p className="mt-2 text-muted-foreground">Quelques secondes, une seule fois.</p>
         </div>
         <form onSubmit={submit} className="card-atelier mt-6 space-y-4 rounded-3xl p-5 sm:p-6">
-          <div className="grid grid-cols-2 gap-3">
-            <Champ label="Prénom" icon={<User />} value={f.first_name} onChange={set("first_name")} required autoComplete="given-name" />
-            <Champ label="Nom" value={f.last_name} onChange={set("last_name")} required autoComplete="family-name" />
-          </div>
+          <Champ label="Nom complet" icon={<User />} value={f.full_name} onChange={set("full_name")} required minLength={3} autoComplete="name" />
           <ChampWhatsApp pays={pays} setPays={setPays} numero={numero} setNumero={setNumero} />
           <Champ label="Nom de l'atelier (facultatif)" icon={<Store />} value={f.atelier} onChange={set("atelier")} placeholder="Atelier Couture Élégance" />
           <BoutonPrincipal busy={busy}>{busy ? "Un instant…" : "Commencer"}</BoutonPrincipal>

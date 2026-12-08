@@ -2,12 +2,12 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import {
-  ArrowLeft, BookOpen, Coins, Cpu, LayoutDashboard, Menu, RefreshCw, ScanLine, ScrollText, Settings, Users, Wallet, X, type LucideIcon,
+  ArrowLeft, Globe2, BookOpen, Coins, Cpu, LayoutDashboard, Menu, RefreshCw, ScanLine, ScrollText, Settings, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { LogoMark } from "@/components/Logo";
 import { adminStats, estAdmin } from "@/lib/admin.functions";
-import { VueEnsemble, SectionIA, SectionCredits, Donut, type Stats } from "@/components/admin/stats";
+import { VueEnsemble, SectionIA, SectionCredits, SectionPays, Donut, type Stats } from "@/components/admin/stats";
 import { Clients, Commandes, Numerisations, AppelsIA, Journal } from "@/components/admin/listes";
 import { Bibliotheque } from "@/components/admin/bibliotheque";
 import { Reglages } from "@/components/admin/reglages";
@@ -27,6 +27,7 @@ const SECTIONS: { k: string; label: string; icon: LucideIcon; periode?: boolean 
   { k: "vue", label: "Vue d'ensemble", icon: LayoutDashboard, periode: true },
   { k: "argent", label: "Revenus et paiements", icon: Wallet, periode: true },
   { k: "clients", label: "Utilisateurs", icon: Users },
+  { k: "pays", label: "Pays", icon: Globe2, periode: true },
   { k: "bibliotheque", label: "Bibliothèque", icon: BookOpen },
   { k: "numerisations", label: "Numérisations", icon: ScanLine, periode: true },
   { k: "ia", label: "IA et coûts", icon: Cpu, periode: true },
@@ -109,6 +110,7 @@ function Admin() {
             {k === "numerisations" && s && <NumerisationsStats s={s} />}
             {k === "ia" && s && <div className="space-y-4"><SectionIA s={s} /><AppelsIA /></div>}
             {k === "credits" && s && <SectionCredits s={s} />}
+            {k === "pays" && s && <SectionPays s={s} />}
           </>)}
         </AvecStats>
         {k === "clients" && <Clients />}
@@ -133,9 +135,10 @@ function Argent({ s }: { s: Stats }) {
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi accent icon={Wallet} label="Encaissé" valeur={fcfa(s.argent.revenus)} v={s.argent.revenus} prec={s.argent.revenus_prec} sous={`Depuis le lancement : ${fcfa(s.argent.revenus_total)}`} />
         <Kpi icon={Coins} label="Paiements réussis" valeur={nb(s.argent.ventes)} v={s.argent.ventes} prec={s.argent.ventes_prec} sous={`${pct(s.commandes.payees, s.commandes.creees)} % des commandes aboutissent`} />
-        <Kpi icon={Users} label="Clients payants" valeur={nb(s.argent.payeurs)} sous={`${s.argent.clients_fideles} ont racheté au moins une fois`} />
+        <Kpi icon={Users} label="Clients payants" valeur={nb(s.argent.payeurs)} sous={`dont ${s.argent_plus.nouveaux_payeurs} nouveau(x) · ${s.argent.clients_fideles} fidèle(s)`} />
         <Kpi icon={Cpu} label="Marge après IA" valeur={fcfa(s.argent.revenus - s.ia.cout_xof)} sous={`Coût IA : ${fcfa(s.ia.cout_xof)}`} />
       </div>
+      <p className="rounded-2xl bg-white/[0.03] p-3 text-sm text-muted-foreground">Rachats : <b className="text-foreground">{fcfa(s.argent_plus.revenus_rachats)}</b> ({pct(s.argent_plus.revenus_rachats, s.argent.revenus)} % du CA de la période) viennent de clients qui avaient déjà payé. Plus ce chiffre monte, plus l'app est indispensable aux ateliers.</p>
       <div className="grid gap-4 lg:grid-cols-3">
         <Carte titre="Revenus par pack" className="lg:col-span-1">
           <Donut data={s.packs.map((p) => ({ nom: `${p.nom} (${p.ventes})`, v: p.revenus }))} centre={fcfa(s.argent.revenus)} sousCentre="sur la période" format={fcfa} />

@@ -1,5 +1,6 @@
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { AlertTriangle, Coins, Cpu, Gem, Repeat, ScanLine, ShoppingBag, TrendingUp, UserCheck, UserPlus, Users, Wallet } from "lucide-react";
+import { PAYS_AFRIQUE, drapeau } from "@/lib/pays";
 import { Barre, Carte, COULEURS, Evolution, Kpi, Ligne, Pastille, fcfa, nb, pct, tooltipStyle } from "./ui";
 
 export type Stats = {
@@ -16,12 +17,21 @@ export type Stats = {
   top_modeles: { id: string; titre: string; ventes: number; credits: number; apercu: string | null }[];
   pays: { pays: string; n: number }[];
   alertes: { webhooks_a_revoir: number; appels_ia_echoues_24h: number; commandes_a_verifier: number };
+  par_pays: { pays: string; inscrits: number; nouveaux: number; actifs_30j: number; payeurs: number; revenus: number; revenus_total: number; numerisations: number }[];
+  entonnoir: { inscrits: number; actifs: number; ont_numerise: number; ont_achete: number; ont_paye: number; ont_rachete: number };
+  retention: { j1: number | null; j7: number | null; j30: number | null };
+  top_clients: { id: string; nom: string | null; atelier: string | null; pays: string | null; phone: string | null; total: number; achats: number }[];
+  heures: { h: number; numerisations: number; paiements: number }[];
+  argent_plus: { nouveaux_payeurs: number; revenus_rachats: number };
 };
 
 const axe = { stroke: "oklch(0.72 0.03 270)", fontSize: 11, tickLine: false, axisLine: false } as const;
 const jourCourt = (j: string) => new Date(j).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
 const MOTIFS: Record<string, string> = { bienvenue: "Bienvenue", numerisation: "Numérisations", remboursement: "Remboursements", achat_catalogue: "Achats catalogue", achat_pack: "Recharges payées", geste_admin: "Gestes admin" };
-const PAYS: Record<string, string> = { NE: "Niger", BF: "Burkina Faso", BJ: "Bénin", CI: "Côte d'Ivoire", ML: "Mali", SN: "Sénégal", TG: "Togo", TD: "Tchad", CM: "Cameroun" };
+const PAYS: Record<string, string> = Object.fromEntries(PAYS_AFRIQUE.map((p) => [p.iso, p.nom]));
+export function Drapeau({ iso }: { iso: string | null }) {
+  return iso && PAYS[iso] ? <img src={drapeau(iso)} alt="" className="inline-block h-3.5 w-5 shrink-0 rounded-[2px] object-cover ring-1 ring-white/15" /> : <span className="inline-block h-3.5 w-5 rounded-[2px] bg-white/10" />;
+}
 
 export function Alertes({ s }: { s: Stats }) {
   const a = [
@@ -132,7 +142,7 @@ export function VueEnsemble({ s }: { s: Stats }) {
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Carte titre="Pays des utilisateurs">
-          {s.pays.map((p) => <Barre key={p.pays} label={PAYS[p.pays] ?? p.pays} valeur={p.n} max={s.pays[0]?.n ?? 1} droite={`${p.n} · ${pct(p.n, s.utilisateurs.total)} %`} />)}
+          {s.pays.slice(0, 8).map((p) => <Barre key={p.pays} label={<span className="flex items-center gap-2"><Drapeau iso={p.pays} />{PAYS[p.pays] ?? p.pays}</span>} valeur={p.n} max={s.pays[0]?.n ?? 1} droite={`${p.n} · ${pct(p.n, s.utilisateurs.total)} %`} />)}
         </Carte>
         <Carte titre="Crédits">
           <Ligne k="En circulation (non utilisés)" v={nb(s.credits.en_circulation)} />
@@ -146,6 +156,40 @@ export function VueEnsemble({ s }: { s: Stats }) {
           <Ligne k="Échouées / annulées" v={nb(s.commandes.echouees)} />
           <Ligne k="En attente" v={s.commandes.en_attente ? <Pastille ton="attente">{s.commandes.en_attente}</Pastille> : "0"} />
           <Ligne k="CA total depuis le lancement" v={fcfa(s.argent.revenus_total)} />
+        </Carte>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Carte titre="Entonnoir des inscrits de la période" className="lg:col-span-2"><Entonnoir s={s} /></Carte>
+        <Carte titre="Rétention">
+          <p className="mb-2 text-xs text-muted-foreground">Part des inscrits qui reviennent dans l'app après…</p>
+          <Ligne k="1 jour" v={s.retention.j1 === null ? "pas encore de recul" : `${s.retention.j1} %`} />
+          <Ligne k="7 jours" v={s.retention.j7 === null ? "pas encore de recul" : `${s.retention.j7} %`} />
+          <Ligne k="30 jours" v={s.retention.j30 === null ? "pas encore de recul" : `${s.retention.j30} %`} />
+          <p className="mt-2 text-xs text-muted-foreground">Suivez ces chiffres d'un mois à l'autre : s'ils montent, l'app devient une habitude pour les ateliers.</p>
+        </Carte>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Carte titre="Heures d'activité (heure de Niamey)" className="lg:col-span-2">
+          <div className="h-52">
+            <ResponsiveContainer>
+              <BarChart data={s.heures} margin={{ left: -20, right: 4, top: 6 }}>
+                <CartesianGrid stroke="oklch(1 0 0 / 0.05)" vertical={false} />
+                <XAxis dataKey="h" tickFormatter={(h) => `${h}h`} {...axe} interval={2} />
+                <YAxis {...axe} allowDecimals={false} />
+                <Tooltip {...tooltipStyle} labelFormatter={(h) => `${h} h – ${Number(h) + 1} h`} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Bar name="Numérisations" dataKey="numerisations" fill="#8b7cf6" radius={[4, 4, 0, 0]} />
+                <Bar name="Paiements" dataKey="paiements" fill="#e8b14c" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <p className="text-xs text-muted-foreground">Publiez vos annonces WhatsApp et Facebook juste avant les heures les plus actives.</p>
+        </Carte>
+        <Carte titre="Meilleurs clients">
+          {s.top_clients.length ? s.top_clients.map((c) => (
+            <Ligne key={c.id} k={<span className="flex items-center gap-2"><Drapeau iso={c.pays} /><span className="truncate">{c.atelier || c.nom || "Client"}</span></span>} v={<>{fcfa(c.total)} <span className="text-xs font-normal text-muted-foreground">· {c.achats}×</span></>} />
+          )) : <p className="py-6 text-center text-sm text-muted-foreground">Aucun client payant pour le moment.</p>}
         </Carte>
       </div>
     </div>
@@ -233,6 +277,62 @@ export function SectionCredits({ s }: { s: Stats }) {
         {s.credits.par_motif.length ? s.credits.par_motif.map((m) => (
           <Barre key={m.motif} label={`${MOTIFS[m.motif] ?? m.motif} (${m.operations})`} valeur={Math.abs(m.total)} max={max} droite={`${m.total > 0 ? "+" : ""}${nb(m.total)}`} />
         )) : <p className="py-6 text-center text-sm text-muted-foreground">Aucun mouvement sur la période.</p>}
+      </Carte>
+    </div>
+  );
+}
+
+export function Entonnoir({ s }: { s: Stats }) {
+  const e = s.entonnoir;
+  const etapes = [
+    { l: "Inscrits", n: e.inscrits }, { l: "Sont revenus dans l'app", n: e.actifs }, { l: "Ont numérisé une broderie", n: e.ont_numerise },
+    { l: "Ont acheté un modèle", n: e.ont_achete }, { l: "Ont payé (Mobile Money)", n: e.ont_paye }, { l: "Ont racheté", n: e.ont_rachete },
+  ];
+  return (
+    <div className="space-y-2">
+      {etapes.map((x, i) => (
+        <div key={x.l}>
+          <div className="flex justify-between text-sm"><span>{x.l}</span><span className="font-semibold">{nb(x.n)} <span className="text-xs font-normal text-muted-foreground">{pct(x.n, e.inscrits)} %</span></span></div>
+          <div className="mt-1 h-2.5 rounded-full bg-white/5"><div className="h-full rounded-full" style={{ width: `${e.inscrits ? Math.max(1.5, (x.n / e.inscrits) * 100) : 0}%`, background: COULEURS[i % COULEURS.length] }} /></div>
+        </div>
+      ))}
+      <p className="pt-1 text-xs text-muted-foreground">La plus grosse chute entre deux étapes montre où les clients décrochent : c'est là qu'il faut agir en priorité.</p>
+    </div>
+  );
+}
+
+export function SectionPays({ s }: { s: Stats }) {
+  const tot = s.par_pays.reduce((a, p) => a + p.revenus_total, 0);
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Kpi accent icon={Users} label="Pays représentés" valeur={nb(s.par_pays.filter((p) => p.pays !== "?").length)} sous={`sur 54 pays africains`} />
+        <Kpi icon={Wallet} label="Premier marché" valeur={PAYS[s.par_pays[0]?.pays ?? ""] ?? "—"} sous={s.par_pays[0] ? `${fcfa(s.par_pays[0].revenus_total)} · ${s.par_pays[0].inscrits} inscrit(s)` : ""} />
+        <Kpi icon={TrendingUp} label="Hors Niger" valeur={`${pct(s.par_pays.filter((p) => p.pays !== "NE").reduce((a, p) => a + p.inscrits, 0), s.utilisateurs.total)} %`} sous="des inscrits" />
+        <Kpi icon={Coins} label="CA hors Niger" valeur={fcfa(s.par_pays.filter((p) => p.pays !== "NE").reduce((a, p) => a + p.revenus_total, 0))} sous="depuis le lancement" />
+      </div>
+      <Carte titre="Détail par pays">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-sm">
+            <thead><tr className="text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+              <th className="py-2">Pays</th><th>Inscrits</th><th>Nouveaux</th><th>Actifs 30 j</th><th>Payants</th><th>Conversion</th><th>CA période</th><th>CA total</th><th>Part du CA</th>
+            </tr></thead>
+            <tbody>
+              {s.par_pays.map((p) => (
+                <tr key={p.pays} className="border-t border-white/5">
+                  <td className="py-2.5"><span className="flex items-center gap-2"><Drapeau iso={p.pays} />{PAYS[p.pays] ?? "Non renseigné"}</span></td>
+                  <td>{nb(p.inscrits)}</td><td>{nb(p.nouveaux)}</td><td>{nb(p.actifs_30j)}</td><td>{nb(p.payeurs)}</td>
+                  <td>{pct(p.payeurs, p.inscrits)} %</td><td className="font-semibold">{fcfa(p.revenus)}</td><td className="font-semibold">{fcfa(p.revenus_total)}</td><td>{pct(p.revenus_total, tot)} %</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Carte>
+      <Carte titre="Chiffre d'affaires total par pays">
+        {s.par_pays.filter((p) => p.revenus_total > 0).length ? s.par_pays.filter((p) => p.revenus_total > 0).map((p) => (
+          <Barre key={p.pays} label={<span className="flex items-center gap-2"><Drapeau iso={p.pays} />{PAYS[p.pays] ?? p.pays}</span>} valeur={p.revenus_total} max={s.par_pays[0]?.revenus_total || 1} droite={fcfa(p.revenus_total)} />
+        )) : <p className="py-6 text-center text-sm text-muted-foreground">Aucun paiement pour le moment.</p>}
       </Carte>
     </div>
   );

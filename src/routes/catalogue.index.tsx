@@ -5,6 +5,8 @@ import { AppShell } from "@/components/AppShell";
 import { PageTitle, Prix, CATEGORIES } from "@/components/ui-brodia";
 import { useCatalogue, useAchats, apercuUrl, type Modele } from "@/lib/catalogue";
 import { useSession } from "@/hooks/use-session";
+import { useProfile } from "@/lib/profile";
+import { Store } from "lucide-react";
 
 export const Route = createFileRoute("/catalogue/")({
   head: () => ({ meta: [{ title: "Catalogue — BrodIA" }, { name: "description", content: "Modèles de broderie prêts à broder : fichiers DST pour machines à broder." }] }),
@@ -23,9 +25,20 @@ function Catalogue() {
   const cats = useMemo(() => CATEGORIES.filter((c) => c.code === "tous" || data?.some((m) => m.category === c.code)), [data]);
   const liste = (data ?? []).filter((m) => (cat === "tous" || m.category === cat) && (!q || norm(m.title + " " + m.tags.join(" ") + " " + (m.description ?? "")).includes(norm(q))));
   const vedettes = (data ?? []).filter((m) => m.featured);
+  const { data: profil } = useProfile();
+  const prenom = (profil?.full_name ?? "").split(" ")[0];
 
   return (
     <div className="space-y-5">
+      {session && profil && (
+        <div className="card-atelier flex items-center gap-3 p-4 animate-float-in">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary/15 text-primary"><Store className="h-5 w-5" /></span>
+          <div className="min-w-0">
+            <p className="truncate font-display text-lg font-bold leading-tight">{profil.atelier || `Bonjour ${prenom}`}</p>
+            <p className="truncate text-sm text-muted-foreground">{profil.atelier ? `Bienvenue ${prenom} · ${profil.credits} crédit(s)` : `${profil.credits} crédit(s) disponible(s)`}</p>
+          </div>
+        </div>
+      )}
       <PageTitle eyebrow="Prêts à broder" title="Le catalogue" sub="Des modèles originaux, numérisés avec soin. Achetez, téléchargez, brodez." />
 
       {!q && cat === "tous" && vedettes.length > 0 && (

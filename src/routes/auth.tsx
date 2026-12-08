@@ -26,7 +26,7 @@ function Auth() {
   const nav = useNavigate();
   const [busy, setBusy] = useState(false);
   const googleActif = useGoogleActif();
-  const [f, setF] = useState({ first_name: "", last_name: "", atelier: "", email: "", password: "" });
+  const [f, setF] = useState({ full_name: "", atelier: "", email: "", password: "" });
   const [pays, setPays] = useState("NE");
   const [numero, setNumero] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -79,10 +79,7 @@ function Auth() {
 
         <form onSubmit={submit} className="space-y-4">
           {inscription && (<>
-            <div className="grid grid-cols-2 gap-3">
-              <Champ label="Prénom" icon={<User />} value={f.first_name} onChange={set("first_name")} required autoComplete="given-name" placeholder="Aïcha" />
-              <Champ label="Nom" value={f.last_name} onChange={set("last_name")} required autoComplete="family-name" placeholder="Moussa" />
-            </div>
+            <Champ label="Nom complet" icon={<User />} value={f.full_name} onChange={set("full_name")} required minLength={3} autoComplete="name" placeholder="Aïcha Moussa" />
             <ChampWhatsApp pays={pays} setPays={setPays} numero={numero} setNumero={setNumero} />
             <Champ label="Nom de l'atelier (facultatif)" icon={<Store />} value={f.atelier} onChange={set("atelier")} placeholder="Atelier Couture Élégance" />
           </>)}

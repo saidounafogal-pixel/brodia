@@ -8,8 +8,8 @@ export const Route = createFileRoute("/_authenticated")({
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw redirect({ to: "/auth", search: { mode: "login" } });
     // compte créé avec Google : profil (prénom, nom, WhatsApp) à compléter une fois
-    const { data: p } = await supabase.from("profiles").select("first_name,last_name,phone").eq("id", data.session.user.id).maybeSingle();
-    if (p && !(p.first_name && p.last_name && p.phone)) throw redirect({ to: "/bienvenue" });
+    const { data: p } = await supabase.from("profiles").select("full_name,phone").eq("id", data.session.user.id).maybeSingle();
+    if (p && !(p.full_name && p.full_name.trim().length >= 3 && p.phone)) throw redirect({ to: "/bienvenue" });
     // présence du jour (utilisateurs actifs), une fois par jour et par appareil
     const jour = new Date().toISOString().slice(0, 10);
     try {

@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { LogOut, ShieldCheck, Loader2, Smartphone, LayoutDashboard, MessageCircle } from "lucide-react";
+import { Pencil, Store, User, LogOut, ShieldCheck, Loader2, Smartphone, LayoutDashboard, MessageCircle } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/lib/profile";
 import { PageTitle, Piece } from "@/components/ui-brodia";
@@ -10,6 +10,9 @@ import { initiateCheckout, getPaymentAvailability } from "@/lib/payments/checkou
 import { estAdmin } from "@/lib/admin.functions";
 import { PAY_COUNTRIES } from "@/lib/payments/phone";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { useQueryClient } from "@tanstack/react-query";
+import { nomPays, decouperNumero } from "@/lib/pays";
+import { Champ, ChampWhatsApp, whatsappComplet } from "@/components/auth-ui";
 
 export const Route = createFileRoute("/_authenticated/compte")({ component: Compte });
 
@@ -18,6 +21,7 @@ const fcfa = (n: number) => n.toLocaleString("fr-FR") + " FCFA";
 const MOTIFS: Record<string, string> = { bienvenue: "Cadeau de bienvenue", numerisation: "Numérisation IA", remboursement: "Crédit rendu", achat_catalogue: "Achat catalogue", achat_pack: "Recharge", geste_admin: "Geste commercial" };
 
 function Compte() {
+  const [edition, setEdition] = useState(false);
   const { data: p } = useProfile();
   const nav = useNavigate();
   const [pack, setPack] = useState<Pack | null>(null);
@@ -90,8 +94,11 @@ function Compte() {
       )}
 
       <div className="card-atelier space-y-1 p-5 text-sm">
-        <Ligne k="Nom" v={p?.full_name} /><Ligne k="Atelier" v={p?.atelier} /><Ligne k="Téléphone" v={p?.phone} /><Ligne k="E-mail" v={p?.email} />
+        <div className="mb-1 flex items-center justify-between"><h2 className="font-display text-lg font-semibold">Mon profil</h2>
+          {p && <button onClick={() => setEdition(true)} className="chip text-xs"><Pencil className="h-3.5 w-3.5" />Modifier</button>}</div>
+        <Ligne k="Nom complet" v={p?.full_name} /><Ligne k="Atelier" v={p?.atelier} /><Ligne k="WhatsApp" v={p?.phone} /><Ligne k="Pays" v={nomPays(p?.country)} /><Ligne k="E-mail" v={p?.email} />
       </div>
+      {edition && p && <EditionProfil p={p} onClose={() => setEdition(false)} />}
 
       {admin?.admin && <Link to="/admin" className="btn-ligne w-full py-3.5"><LayoutDashboard className="h-4 w-4" />Tableau de bord administrateur</Link>}
       {wa && <a href={`https://wa.me/${wa}`} className="btn-ligne w-full py-3.5"><MessageCircle className="h-4 w-4" />Aide sur WhatsApp</a>}
@@ -157,4 +164,42 @@ function Paiement({ pack, onClose, dispo, wa, email, telephone }: { pack: Pack |
 
 function Ligne({ k, v }: { k: string; v?: string | null | undefined }) {
   return <div className="flex justify-between gap-4 border-b border-white/[0.06] py-2.5 last:border-0"><span className="text-muted-foreground">{k}</span><span className="truncate font-semibold">{v || "—"}</span></div>;
+}
+
+function EditionProfil({ p, onClose }: { p: { id: string; full_name: string | null; atelier: string | null; phone: string | null; country: string | null }; onClose: () => void }) {
+  const qc = useQueryClient();
+  const dep = decouperNumero(p.phone);
+  const [nom, setNom] = useState(p.full_name ?? "");
+  const [atelier, setAtelier] = useState(p.atelier ?? "");
+  const [pays, setPays] = useState(p.country || dep.iso);
+  const [numero, setNumero] = useState(dep.national);
+  const [busy, setBusy] = useState(false);
+  const enregistrer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const full_name = nom.trim().replace(/\s+/g, " ").slice(0, 80);
+    if (full_name.length < 3) return void toast.error("Indiquez votre nom complet.");
+    const phone = whatsappComplet(pays, numero);
+    if (!phone) return void toast.error("Numéro WhatsApp invalide.");
+    setBusy(true);
+    const [first_name = "", ...reste] = full_name.split(" ");
+    const { error } = await supabase.from("profiles").update({ full_name, first_name, last_name: reste.join(" "), atelier: atelier.trim().slice(0, 80) || null, phone, country: pays, updated_at: new Date().toISOString() }).eq("id", p.id);
+    setBusy(false);
+    if (error) return void toast.error("Enregistrement impossible.");
+    toast.success("Profil mis à jour");
+    await qc.invalidateQueries({ queryKey: ["profil"] });
+    onClose();
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Modifier mon profil</DialogTitle><DialogDescription>Le nom de votre atelier s'affiche sur votre accueil.</DialogDescription></DialogHeader>
+        <form onSubmit={enregistrer} className="space-y-4">
+          <Champ label="Nom complet" icon={<User />} value={nom} onChange={(e) => setNom(e.target.value)} required minLength={3} autoComplete="name" />
+          <Champ label="Nom de l'atelier (facultatif)" icon={<Store />} value={atelier} onChange={(e) => setAtelier(e.target.value)} placeholder="Atelier Couture Élégance" />
+          <ChampWhatsApp pays={pays} setPays={setPays} numero={numero} setNumero={setNumero} />
+          <button disabled={busy} className="btn-or w-full py-3.5">{busy ? "Enregistrement…" : "Enregistrer"}</button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
 }
