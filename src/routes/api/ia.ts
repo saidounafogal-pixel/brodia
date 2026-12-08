@@ -75,11 +75,13 @@ export const Route = createFileRoute("/api/ia")({
             parts.push({ text: "Contrôle la simulation et donne les réglages." + (await memoireAtelier(supabaseAdmin)) });
             const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gModel}:generateContent`, {
               method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": gKey },
-              body: JSON.stringify({ systemInstruction: { parts: [{ text: CONTROLE_SYSTEM }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: 800, temperature: 0 } }),
+              body: JSON.stringify({ systemInstruction: { parts: [{ text: CONTROLE_SYSTEM }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: 8192, temperature: 0 } }),
             });
             const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number }; error?: { message?: string } };
             tin = j.usageMetadata?.promptTokenCount ?? 0; tout = j.usageMetadata?.candidatesTokenCount ?? 0;
-            const x = extractJson((j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("")) as { note?: unknown; defauts?: unknown; finesse?: unknown; symetrie?: unknown; rendu?: unknown };
+            const brut = (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+            if (!brut) throw new Error(`réponse vide (${(j.candidates?.[0] as { finishReason?: string } | undefined)?.finishReason ?? j.error?.message ?? r.status})`);
+            const x = extractJson(brut) as { note?: unknown; defauts?: unknown; finesse?: unknown; symetrie?: unknown; rendu?: unknown };
             const note = Number(x.note);
             if (r.ok && Number.isFinite(note)) {
               ok = true;
@@ -108,7 +110,7 @@ export const Route = createFileRoute("/api/ia")({
             parts.push({ text: filsPrompt((body.groupes ?? []).slice(0, 16), body.proposition ?? {}) });
             const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gModel}:generateContent`, {
               method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": geminiKey },
-              body: JSON.stringify({ systemInstruction: { parts: [{ text: FILS_SYSTEM }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: 1500, temperature: 0 } }),
+              body: JSON.stringify({ systemInstruction: { parts: [{ text: FILS_SYSTEM }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: 8192, temperature: 0 } }),
             });
             const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number }; error?: { message?: string } };
             tin = j.usageMetadata?.promptTokenCount ?? 0; tout = j.usageMetadata?.candidatesTokenCount ?? 0;

@@ -166,7 +166,7 @@ export function Visionneuse({ pattern, onCouleur, hauteur = "h-[62vh]", tissu, t
         <Tuile label="Points" valeur={diag.points.toLocaleString("fr-FR")} />
         <Tuile label="Taille" valeur={`${(diag.largeurMm / 10).toFixed(1)} × ${(diag.hauteurMm / 10).toFixed(1)} cm`} />
         <Tuile label="Durée machine" valeur={`≈ ${diag.dureeMin} min`} />
-        <Tuile label="Note qualité" valeur={`${diag.note} / 100`} ton={diag.note >= 85 ? "ok" : diag.note >= 65 ? "attention" : "probleme"} />
+        <Tuile label="Sécurité machine" valeur={`${diag.note} / 100`} ton={diag.note >= 85 ? "ok" : diag.note >= 65 ? "attention" : "probleme"} />
       </div>
 
       <div ref={boite} className={`relative touch-none overflow-hidden rounded-3xl border border-white/10 ${hauteur}`}
