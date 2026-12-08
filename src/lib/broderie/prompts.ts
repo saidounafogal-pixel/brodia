@@ -75,3 +75,19 @@ Réglages possibles :
 - "symetrie": true si l'original est une rosace ou un mandala (motif répété régulièrement autour d'un centre), sinon false.
 - "rendu": "perles" si les surfaces de l'original sont faites de petites perles, de points noués ou de rangées de petits points (broderie perlée, typique des boubous) ; "plein" si ce sont des surfaces lisses (satin, remplissage serré).
 Réponds uniquement en JSON : {"note": entier 0 à 10 (fidélité et propreté de la simulation), "defauts": [phrases courtes en français, 5 au plus, précises : où et quoi], "finesse": "plus_fin"|"plus_plein"|"ok", "symetrie": true|false, "rendu": "perles"|"plein"}`;
+
+/** Repérage : où est la broderie sur la photo (le reste = vêtement, mannequin, décor). */
+export const LOCALISER_SYSTEM = `Tu repères les broderies sur la photo d'un vêtement.
+Une broderie = des motifs cousus en fil sur le tissu (étoiles, damiers, losanges, rosaces, texte, galons brodés).
+Ce qui N'EST PAS de la broderie : le vêtement lui-même, ses coutures, plis, poches, boutons, col uni, le mannequin, la personne, le pantalon, le fond, les accessoires.
+Réponds uniquement en JSON : {"motifs": [{"nom": "description courte en français", "box_2d": [ymin, xmin, ymax, xmax]}]}
+Coordonnées normalisées de 0 à 1000 (0,0 = haut gauche de l'image). Un cadre par motif distinct, au plus près du motif, sans marge. Liste vide si aucune broderie.`;
+
+/** Mise au propre : l'IA relève les formes brodées en géométrie nette, sans rien inventer. */
+export const VECTORISER_REGLES = `Règles strictes de fidélité :
+- Relève UNIQUEMENT ce qui est brodé sur la photo, à sa place exacte et à sa taille exacte. N'ajoute aucun motif, n'en enlève aucun, ne change aucune proportion.
+- Rends la géométrie nette : lignes droites vraiment droites, angles droits, carrés vraiment carrés, symétries exactes, motifs répétés identiques (même taille, même écart).
+- Damier ou bande de carrés : un polygon par carré brodé, alignés sur une grille régulière.
+- Étoile, rosace : branches identiques réparties régulièrement autour du centre mesuré.
+- Traits fins (contours de losanges, rayons) : polyline avec leur épaisseur réelle en px (au moins 2 px).
+- La couleur du tissu va dans "fabric" et n'est JAMAIS un élément.`;

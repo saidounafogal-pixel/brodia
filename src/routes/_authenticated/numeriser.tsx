@@ -143,6 +143,7 @@ function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: str
             <span className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-primary" />Contrôle qualité IA</span>
             <span className="rounded-lg bg-primary/15 px-2.5 py-1 font-display text-lg font-bold text-primary">{res.controle.note}/10</span>
           </div>
+          <p className="mt-1 text-xs text-muted-foreground">{res.controle.methode === "ia" ? "Version retenue : mise au propre par l'IA (formes nettes)" : "Version retenue : tracé direct de la photo"}</p>
           {res.controle.corrige.length > 0 && <p className="mt-2 text-sm text-emerald-400">Corrigé automatiquement : {res.controle.corrige.join(", ")}.</p>}
           {res.controle.defauts.length > 0 && (
             <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
