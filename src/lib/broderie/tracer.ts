@@ -109,13 +109,18 @@ const dLab = (a: number[], b: number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1
 export function choixAuto(groupes: Groupe[]): Choix {
   const choix: Choix = {};
   const parBord = [...groupes].sort((a, b) => b.bord - a.bord);
-  const tissu = parBord[0] && parBord[0].bord >= 0.35 ? parBord[0] : null;
+  // tissu = la couleur qui tient le bord ; s'il est éclaté en plusieurs nuances (plis, ombres),
+  // on additionne le bord des nuances voisines de la plus présente
+  const top = parBord[0];
+  const bordVoisin = top ? groupes.filter((g) => dLab(g.lab, top.lab) < 20).reduce((s2, g) => s2 + g.bord, 0) : 0;
+  const tissu = top && (top.bord >= 0.35 || bordVoisin >= 0.5) ? top : null;
+  const eclate = !!tissu && tissu.bord < 0.35;
   const fils: { h: number; c: number; membres: Groupe[] }[] = [];
   for (const g of groupes) {
     if (tissu) {
       const d = dLab(g.lab, tissu.lab);
       // proche du tissu, ou très présent sur le bord avec une couleur voisine : c'est du tissu
-      if (g === tissu || d < 14 || (g.bord > 0.15 && d < 24)) { choix[g.index] = "fond"; continue; }
+      if (g === tissu || d < 14 || (g.bord > 0.15 && d < 24) || (eclate && g.bord > 0.02 && d < 22)) { choix[g.index] = "fond"; continue; }
       // pixel de mélange : plus proche du tissu que de toute couleur franche (seulement sur tissu sombre ou clair très net)
     } else if (g.lab[0] > 51 && chroma(g.lab) < 10) { choix[g.index] = "fond"; continue; }
     const f = fils.find((f) => {

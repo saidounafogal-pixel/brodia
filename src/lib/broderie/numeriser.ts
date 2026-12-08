@@ -132,6 +132,8 @@ async function recadrerSurBroderie(photo: HTMLCanvasElement): Promise<{ cv: HTML
   } catch { return { cv: photo, motifs: [] }; }
 }
 
+const MISE_AU_PROPRE_IA = false;
+
 /** Deux zooms gradués pour que l'IA mesure les détails fins. */
 function zooms(photo: HTMLCanvasElement) {
   const W = photo.width, H = photo.height, m = 0.06;
@@ -202,9 +204,11 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   } catch { /* réponse IA inexploitable : on garde la proposition automatique */ }
 
   // 2. Deux versions en parallèle : la mise au propre par l'IA (formes nettes) et le tracé direct du logiciel
-  onEtape({ message: "L'IA met le motif au propre (formes nettes)…", progression: 0.3 });
+  onEtape({ message: "Tracé fidèle des contours de la photo…", progression: 0.3 });
   const tissus = groupes.filter((g) => choix[g.index] === "fond" && g.part >= 0.05).map((g) => g.hex);
-  const enCours = vectoriser(designId, photo0, largeurCm, tissus);
+  // La géométrie vient TOUJOURS des pixels de la photo (fidélité). L'IA ne redessine plus le motif :
+  // son dessin « au propre » s'écartait de l'original (test boubou bleu ciel). Elle guide seulement.
+  const enCours: Promise<Plan | null> = MISE_AU_PROPRE_IA ? vectoriser(designId, photo0, largeurCm, tissus) : Promise.resolve(null);
   await pause();
   let reglages: Reglages = { symetrie: true, biais: BIAIS_FIL };
   const planA = tracer(img, carte, choix, largeurCm * 10, groupes, lab, reglages);
