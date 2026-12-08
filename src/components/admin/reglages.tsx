@@ -28,7 +28,7 @@ export function Reglages() {
         ["whatsapp_support", "Numéro WhatsApp du support (ex. 22790000000)"],
         ["prix_ia_entree_usd_mtok", "Prix API : $ par million de jetons d'entrée"],
         ["prix_ia_sortie_usd_mtok", "Prix API : $ par million de jetons de sortie"],
-        ["taux_usd_xof", "Taux de change $ → F CFA"],
+        ["taux_usd_xof", "Taux de change $ → FCFA"],
       ] as const).map(([k, label]) => <Reglage key={k} label={label} init={S[k] === undefined ? "" : String(S[k])} onSave={(v) => saveSetting(k, v)} />)}
       <p className="text-xs text-muted-foreground">Chaque modification est enregistrée dans le journal (onglet Journal).</p>
     </div>
@@ -42,7 +42,7 @@ function PackForm({ pack, onSave }: { pack: any; onSave: (p: any) => void }) {
       <div className="grid grid-cols-3 gap-2">
         <label className="col-span-3">Nom<input className="field mt-1" value={p.name} onChange={(e) => setP({ ...p, name: e.target.value })} /></label>
         <label>Crédits<input className="field mt-1" type="number" value={p.credits} onChange={(e) => setP({ ...p, credits: e.target.value })} /></label>
-        <label className="col-span-2">Prix (F CFA)<input className="field mt-1" type="number" value={p.price_xof} onChange={(e) => setP({ ...p, price_xof: e.target.value })} /></label>
+        <label className="col-span-2">Prix (FCFA)<input className="field mt-1" type="number" value={p.price_xof} onChange={(e) => setP({ ...p, price_xof: e.target.value })} /></label>
         <label className="col-span-3">ID produit Chariow<input className="field mt-1" placeholder="prd_…" value={p.chariow_product_id ?? ""} onChange={(e) => setP({ ...p, chariow_product_id: e.target.value })} /></label>
       </div>
       <div className="flex gap-4 pt-1">

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, Download, type LucideIcon } from "lucide-react";
 
-export const fcfa = (n: number) => `${Math.round(n).toLocaleString("fr-FR")} F`;
+export const fcfa = (n: number) => `${Math.round(n).toLocaleString("fr-FR")} FCFA`;
 export const nb = (n: number) => Math.round(n).toLocaleString("fr-FR");
 export const pct = (a: number, b: number) => (b ? Math.round((a / b) * 1000) / 10 : 0);
 export const dateCourte = (d: string | null | undefined) => (d ? new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "short" }) : "—");

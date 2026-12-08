@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Camera, Sparkles, Download, RotateCcw, Ruler, Wand2 } from "lucide-react";
 import { Recadrage } from "@/components/Recadrage";
+import { Visionneuse } from "@/components/Visionneuse";
 import { useProfile } from "@/lib/profile";
 import { numeriser, telecharger, type Resultat, type Etape } from "@/lib/broderie/numeriser";
 import { toCanvas } from "@/lib/broderie/render";
@@ -132,17 +133,7 @@ function ResultatVue({ res, titre, onAutre }: { res: Resultat; titre: string; on
         <p className="eyebrow">Fichier prêt</p>
         <h1 className="font-display text-[1.9rem] font-bold leading-tight">{titre}</h1>
       </div>
-      <div className="card-atelier overflow-hidden p-3">
-        <img src={res.apercuUrl} alt="Aperçu simulé" className="mx-auto max-h-[60vh] rounded-2xl" />
-        <p className="mt-2 text-center text-xs text-muted-foreground">Simulation point par point, calculée à partir du fichier machine</p>
-      </div>
-      <div className="grid grid-cols-2 gap-2.5">
-        <Stat label="Taille" value={`${(s.largeur_mm / 10).toFixed(1)} × ${(s.hauteur_mm / 10).toFixed(1)} cm`} />
-        <Stat label="Points" value={s.points.toLocaleString("fr-FR")} />
-        <Stat label="Durée machine" value={`≈ ${s.duree_min} min`} />
-        <Stat label="Changements de fil" value={String(s.changements_couleur)} />
-      </div>
-      <Fils fils={s.fils} ordre={s.ordre_aiguilles} />
+      <Visionneuse pattern={res.pattern} hauteur="h-[55vh]" />
       <button onClick={() => telecharger(res.dst, `${nom}.dst`)} className="btn-or w-full py-4 text-lg">
         <Download className="h-5 w-5" /> Télécharger le .DST
       </button>

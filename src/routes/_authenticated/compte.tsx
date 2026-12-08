@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 export const Route = createFileRoute("/_authenticated/compte")({ component: Compte });
 
 type Pack = { code: string; name: string; credits: number; price_xof: number; highlight: boolean };
-const fcfa = (n: number) => n.toLocaleString("fr-FR") + " F CFA";
+const fcfa = (n: number) => n.toLocaleString("fr-FR") + " FCFA";
 const MOTIFS: Record<string, string> = { bienvenue: "Cadeau de bienvenue", numerisation: "Numérisation IA", remboursement: "Crédit rendu", achat_catalogue: "Achat catalogue", achat_pack: "Recharge", geste_admin: "Geste commercial" };
 
 function Compte() {
@@ -66,7 +66,7 @@ function Compte() {
             <button key={k.code} onClick={() => setPack(k)} className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left transition active:scale-[0.99] ${k.highlight ? "border-primary/60 bg-primary/10" : "border-white/10 bg-white/[0.03]"}`}>
               <div>
                 <p className="flex items-center gap-2 font-display text-lg font-semibold">{k.name}{k.highlight && <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-primary-foreground">Le plus choisi</span>}</p>
-                <p className="text-sm text-muted-foreground">{k.credits} crédits · {Math.round(k.price_xof / k.credits)} F le crédit</p>
+                <p className="text-sm text-muted-foreground">{k.credits} crédits · {Math.round(k.price_xof / k.credits)} FCFA le crédit</p>
               </div>
               <p className="font-display text-lg font-bold text-primary">{fcfa(k.price_xof)}</p>
             </button>

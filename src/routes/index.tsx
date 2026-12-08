@@ -41,6 +41,7 @@ function Accueil() {
       <header className="mx-auto flex max-w-xl items-center justify-between px-5 pt-5">
         <Logo />
         <div className="flex items-center gap-4">
+          <Link to="/visionneuse" className="hidden text-sm font-semibold text-muted-foreground sm:inline">Visionneuse DST</Link>
           <Link to="/catalogue" className="text-sm font-semibold text-muted-foreground">Catalogue</Link>
           <Link to="/auth" search={{ mode: "login" }} className="text-sm font-semibold text-primary">Connexion</Link>
         </div>
@@ -66,6 +67,7 @@ function Accueil() {
             Choisissez un modèle prêt à broder, ou envoyez la photo d'une broderie : BrodIA en fait un fichier pour votre machine.
           </p>
           <Link to="/auth" search={{ mode: "signup" }} className="btn-or mt-7 w-full py-4 text-lg">Commencer gratuitement <ArrowRight className="h-5 w-5" /></Link>
+          <Link to="/visionneuse" className="mt-3 block text-center text-sm font-semibold text-muted-foreground underline-offset-4 hover:underline">Vérifier un fichier .DST gratuitement</Link>
           <p className="mt-3 text-sm text-muted-foreground">3 crédits offerts · sans engagement · paiement Mobile Money</p>
         </div>
         <div className="mt-8 grid grid-cols-3 gap-2 text-center">
@@ -140,7 +142,7 @@ function Accueil() {
                 <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground">{k.name}</p>
                 <p className="mt-1 font-display text-3xl font-bold">{k.credits}</p>
                 <p className="text-[11px] text-muted-foreground">crédits</p>
-                <p className="mt-2 text-sm font-bold text-primary">{k.price_xof.toLocaleString("fr-FR")} F</p>
+                <p className="mt-2 text-sm font-bold text-primary">{k.price_xof.toLocaleString("fr-FR")} FCFA</p>
               </div>
             ))}
           </div>

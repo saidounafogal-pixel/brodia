@@ -193,7 +193,7 @@ export function SectionIA({ s }: { s: Stats }) {
         <Kpi icon={TrendingUp} label="Durée moyenne" valeur={`${(s.ia.duree_moy_ms / 1000).toFixed(1)} s`} sous={`${s.ia.broderies} broderie(s) traitée(s)`} />
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <Carte titre="Coût IA par jour (F CFA)">
+        <Carte titre="Coût IA par jour (FCFA)">
           <div className="h-56">
             <ResponsiveContainer>
               <BarChart data={s.series} margin={{ left: -10, right: 4, top: 6 }}>
@@ -211,7 +211,7 @@ export function SectionIA({ s }: { s: Stats }) {
           <Ligne k="Jetons reçus (sortie)" v={nb(s.ia.jetons_sortie)} />
           <Ligne k="Jetons par numérisation" v={s.ia.broderies ? `${nb(s.ia.jetons_entree / s.ia.broderies)} / ${nb(s.ia.jetons_sortie / s.ia.broderies)}` : "—"} />
           <Ligne k="Tarif appliqué" v={`${s.ia.prix.entree} $ / ${s.ia.prix.sortie} $ par million`} />
-          <Ligne k="Taux de change" v={`1 $ = ${s.ia.prix.taux} F`} />
+          <Ligne k="Taux de change" v={`1 $ = ${s.ia.prix.taux} FCFA`} />
           {s.ia.par_modele.map((m) => <Ligne key={m.modele} k={`Modèle ${m.modele}`} v={`${m.appels} appel(s)`} />)}
         </Carte>
       </div>

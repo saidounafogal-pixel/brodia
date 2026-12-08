@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as BienvenueRouteImport } from './routes/bienvenue'
+import { Route as VisionneuseRouteImport } from './routes/visionneuse'
 import { Route as AuthenticatedCompteRouteImport } from './routes/_authenticated/compte'
 import { Route as AuthenticatedFichiersRouteImport } from './routes/_authenticated/fichiers'
 import { Route as AuthenticatedNumeriserRouteImport } from './routes/_authenticated/numeriser'
@@ -47,6 +48,11 @@ const AuthRoute = AuthRouteImport.update({
 const BienvenueRoute = BienvenueRouteImport.update({
   id: '/bienvenue',
   path: '/bienvenue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VisionneuseRoute = VisionneuseRouteImport.update({
+  id: '/visionneuse',
+  path: '/visionneuse',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedCompteRoute = AuthenticatedCompteRouteImport.update({
@@ -105,6 +111,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
   '/bienvenue': typeof BienvenueRoute
+  '/visionneuse': typeof VisionneuseRoute
   '/compte': typeof AuthenticatedCompteRoute
   '/fichiers': typeof AuthenticatedFichiersRoute
   '/numeriser': typeof AuthenticatedNumeriserRoute
@@ -121,6 +128,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
   '/bienvenue': typeof BienvenueRoute
+  '/visionneuse': typeof VisionneuseRoute
   '/compte': typeof AuthenticatedCompteRoute
   '/fichiers': typeof AuthenticatedFichiersRoute
   '/numeriser': typeof AuthenticatedNumeriserRoute
@@ -139,6 +147,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
   '/bienvenue': typeof BienvenueRoute
+  '/visionneuse': typeof VisionneuseRoute
   '/_authenticated/compte': typeof AuthenticatedCompteRoute
   '/_authenticated/fichiers': typeof AuthenticatedFichiersRoute
   '/_authenticated/numeriser': typeof AuthenticatedNumeriserRoute
@@ -157,6 +166,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/bienvenue'
+    | '/visionneuse'
     | '/compte'
     | '/fichiers'
     | '/numeriser'
@@ -173,6 +183,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/bienvenue'
+    | '/visionneuse'
     | '/compte'
     | '/fichiers'
     | '/numeriser'
@@ -190,6 +201,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/auth'
     | '/bienvenue'
+    | '/visionneuse'
     | '/_authenticated/compte'
     | '/_authenticated/fichiers'
     | '/_authenticated/numeriser'
@@ -208,6 +220,7 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   AuthRoute: typeof AuthRoute
   BienvenueRoute: typeof BienvenueRoute
+  VisionneuseRoute: typeof VisionneuseRoute
   ApiBroderieRoute: typeof ApiBroderieRoute
   ApiIaRoute: typeof ApiIaRoute
   ApiInscriptionRoute: typeof ApiInscriptionRoute
@@ -251,6 +264,13 @@ declare module '@tanstack/react-router' {
       path: '/bienvenue'
       fullPath: '/bienvenue'
       preLoaderRoute: typeof BienvenueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/visionneuse': {
+      id: '/visionneuse'
+      path: '/visionneuse'
+      fullPath: '/visionneuse'
+      preLoaderRoute: typeof VisionneuseRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/compte': {
@@ -349,6 +369,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   AuthRoute: AuthRoute,
   BienvenueRoute: BienvenueRoute,
+  VisionneuseRoute: VisionneuseRoute,
   ApiBroderieRoute: ApiBroderieRoute,
   ApiIaRoute: ApiIaRoute,
   ApiInscriptionRoute: ApiInscriptionRoute,
