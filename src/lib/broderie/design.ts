@@ -1,4 +1,5 @@
 /** Assemblage : éléments -> ordre de couture (regroupement des couleurs) -> points machine (0,1 mm). */
+import { tissuPar, TISSU_DEFAUT, type Tissu } from "./tissus";
 import { type Pt, type Poly, inPoly, resample, pathLen, dist } from "./geom";
 import { tatami, satin, running, crossChain } from "./stitches";
 
@@ -11,7 +12,7 @@ type Op = { color: string; label: string; blocks: Pt[][]; poly?: Poly; ulCount: 
 
 export class Design {
   ops: Op[] = [];
-  constructor(public name: string, public fabric: string) {}
+  constructor(public name: string, public fabric: string, public tissu: Tissu = tissuPar(TISSU_DEFAUT)) {}
 
   private add(op: Op) {
     op.blocks = op.blocks.filter((b) => b.length > 1);
@@ -19,18 +20,19 @@ export class Design {
   }
 
   fill(color: string, poly: Poly, angle = 45, outline?: string, label = "remplissage", outlineWidth = 0) {
-    const { ul, blocks } = tatami(poly, angle);
+    const t = this.tissu;
+    const { ul, blocks } = tatami(poly, angle, t.espacement, t.longueur, true, t.compensation, t.sousCouche, t.doubleSousCouche);
     this.add({ color, label, blocks: [...ul, ...blocks], poly, ulCount: ul.length });
     if (!outline) return;
     const rings = [poly.outer, ...poly.holes].map((r) => [...r, r[0]!]);
     // liseré : satin si une épaisseur est donnée (bordure brodée en relief), sinon point triple
-    const b = outlineWidth > 0.8 ? rings.map((r) => satin(r, Math.min(7, outlineWidth))) : rings.map((r) => running(r, 1.6, true));
+    const b = outlineWidth > 0.8 ? rings.map((r) => satin(r, Math.min(7, outlineWidth), this.tissu.densiteSatin, true, this.tissu.compensation)) : rings.map((r) => running(r, 1.6, true));
     this.add({ color: outline, label: label + "-contour", blocks: b, ulCount: 0 });
   }
 
   line(color: string, path: Pt[], width = 1.2, label = "ligne") {
     if (path.length < 2) return;
-    const b = width <= 0.8 ? running(path, 2.0, true) : satin(path, width);
+    const b = width <= 0.8 ? running(path, 2.0, true) : satin(path, Math.min(7, width), this.tissu.densiteSatin, true, this.tissu.compensation);
     this.add({ color, label, blocks: [b], ulCount: 0 });
   }
 

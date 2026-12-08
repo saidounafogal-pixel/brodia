@@ -44,9 +44,9 @@ async function appelIA(body: object, onText?: (n: number) => void): Promise<{ te
   return { text, designId };
 }
 
-async function fabriquer(plan: Plan, largeurCm: number, titre: string) {
+async function fabriquer(plan: Plan, largeurCm: number, titre: string, tissu?: string) {
   await chargerPolices(policesDuPlan(plan));
-  const pattern = buildDesign(plan, largeurCm * 10, titre).build();
+  const pattern = buildDesign(plan, largeurCm * 10, titre, tissu).build();
   const cv = renderPattern(pattern, 4);
   return { pattern, cv };
 }
@@ -74,7 +74,7 @@ const pause = () => new Promise((r) => setTimeout(r, 30));
 
 /** Numérisation par tracé direct : la photo est suivie contour par contour (rien n'est redessiné).
  *  L'IA n'intervient que pour attribuer les fils (tissu, ombres, reflets) et vérifier. */
-export async function numeriser(photo: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void): Promise<Resultat> {
+export async function numeriser(photo: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string): Promise<Resultat> {
   onEtape({ message: "Lecture des couleurs de la photo…", progression: 0.08 });
   await pause();
   const img: Img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
@@ -106,7 +106,7 @@ export async function numeriser(photo: HTMLCanvasElement, largeurCm: number, tit
   if (!plan.elements.length) throw new Error("Aucune zone brodée trouvée sur la photo. Recadre au plus près de la broderie.");
   onEtape({ message: "Calcul des points de broderie…", progression: 0.75 });
   await pause();
-  const { pattern, cv } = await fabriquer(plan, largeurCm, titre);
+  const { pattern, cv } = await fabriquer(plan, largeurCm, titre, tissu);
 
   onEtape({ message: "Création du fichier machine…", progression: 0.9 });
   const st = stats(pattern);
@@ -147,10 +147,10 @@ export async function analyserCouleurs(photo: HTMLCanvasElement): Promise<Analys
   return { img, carte, groupes, choix: choixAuto(groupes) };
 }
 
-export async function tracerModele(a: Analyse, choix: Choix, largeurCm: number, titre: string) {
+export async function tracerModele(a: Analyse, choix: Choix, largeurCm: number, titre: string, tissu?: string) {
   await pause();
   const plan = tracer(a.img, a.carte, choix, largeurCm * 10);
   if (!plan.elements.length) throw new Error("Aucune zone brodée : vérifiez les couleurs marquées « tissu ».");
-  const { pattern, cv } = await fabriquer(plan, largeurCm, titre);
+  const { pattern, cv } = await fabriquer(plan, largeurCm, titre, tissu);
   return { plan, pattern, stats: stats(pattern), cv };
 }

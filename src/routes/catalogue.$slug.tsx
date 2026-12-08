@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { toast } from "sonner";
 import { ArrowLeft, Download, Ruler, ShieldCheck, Clock, Layers, Check, Loader2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
@@ -38,6 +39,7 @@ function Fiche() {
   const [largeur, setLargeur] = useState<number | null>(null);
   const [confirmer, setConfirmer] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [tissu, setTissu] = useState(tissuMemorise);
 
   if (isLoading) return <div className="skeleton-or aspect-[4/5] rounded-3xl" />;
   if (!m) return <p className="py-16 text-center text-muted-foreground">Modèle introuvable.</p>;
@@ -69,7 +71,7 @@ function Fiche() {
       const src = await planModele({ data: { itemId: m!.id } });
       const plan = sanitize(JSON.parse(src.plan));
       await chargerPolices(policesDuPlan(plan));
-      const p = buildDesign(plan, L * 10, src.slug.slice(0, 16)).build();
+      const p = buildDesign(plan, L * 10, src.slug.slice(0, 16), tissu).build();
       const bytes = format === "dst" ? writeDST(p) : writeEXP(p);
       telecharger(new Blob([bytes as BlobPart]), `${nomFichier(m!.title)}_${L}cm.${format}`);
     } catch (e) {
@@ -106,6 +108,7 @@ function Fiche() {
           onChange={(e) => setLargeur(Number(e.target.value))} className="mt-4 w-full accent-[var(--gold)]" />
         <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Le fichier est recalculé à la taille choisie (densité des points conservée), pas simplement agrandi.</p>
       </div>
+      <div className="card-atelier p-5"><ChoixTissu valeur={tissu} onChange={setTissu} /></div>
 
       {fils.length > 0 && <Fils fils={fils} />}
 

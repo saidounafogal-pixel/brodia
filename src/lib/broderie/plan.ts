@@ -1,4 +1,5 @@
 /** Plan de broderie (JSON produit par l'IA, coordonnées en pixels de la photo) -> Design en mm. */
+import { tissuPar } from "./tissus";
 import { type Pt, type Poly, circle, ellipse, arcPts, bbox, polyArea, pathLen } from "./geom";
 import { Design } from "./design";
 import { texteEnPolygones, policeValide, type Police } from "./fonts";
@@ -88,11 +89,11 @@ export function planBounds(plan: Plan): [number, number, number, number] {
 }
 
 /** Construit le Design à la largeur voulue (mm). */
-export function buildDesign(plan: Plan, widthMm: number, name = "BrodIA"): Design {
+export function buildDesign(plan: Plan, widthMm: number, name = "BrodIA", tissu?: string): Design {
   const [x0, y0, x1] = planBounds(plan);
   const k = widthMm / Math.max(1e-6, x1 - x0);
   const T = (q: Pt): Pt => [(q[0] - x0) * k, (q[1] - y0) * k];
-  const d = new Design(name, plan.fabric ?? "#eeeeee");
+  const d = new Design(name, plan.fabric ?? "#eeeeee", tissuPar(tissu));
   let fi = 0;
   for (const el of plan.elements) {
     const color = el.color.toLowerCase();

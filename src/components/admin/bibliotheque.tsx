@@ -102,7 +102,7 @@ function AjoutModele({ onClose, onDone }: { onClose: () => void; onDone: () => v
   const tracer = async (a: Analyse, c: Choix) => {
     setBusy("Tracé des contours…");
     try {
-      const r = await tracerModele(a, c, f.largeur, f.title || "Modèle");
+      const r = await tracerModele(a, c, f.largeur, f.title || "Modèle", "coton");
       setRes(r); setApercu(r.cv.toDataURL("image/png"));
     } catch (e) { erreur(e); } finally { setBusy(null); }
   };

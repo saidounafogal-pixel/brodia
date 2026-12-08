@@ -9,7 +9,7 @@ export type Diagnostic = {
   changementsCouleur: number; coupes: number; sauts: number; sautsLongs: number;
   couleurs: Couleur[]; fils: number;
   dureeMin: number; filM: number;
-  pointMaxMm: number; pointsTropLongs: number; pointsTropCourts: number; empilements: number; pointMoyenMm: number;
+  pointMaxMm: number; pointsTropLongs: number; pointsFlottants: number; arretsManquants: number; sautsNonCoupes: number; pointsTropCourts: number; empilements: number; pointMoyenMm: number;
   densite: number; // points par cm² de surface brodée (approx.)
   note: number; // 0 à 100
   alertes: Alerte[];
@@ -19,6 +19,7 @@ export type Diagnostic = {
 export const VITESSE = 650, MIN_PAR_CHANGEMENT = 0.5, MIN_PAR_COUPE = 0.08;
 
 export function diagnostiquer(p: Pattern): Diagnostic {
+  let flottants = 0, arretsManquants = 0, sautsNonCoupes = 0;
   let points = 0, coupes = 0, sauts = 0, sautsLongs = 0, cc = 0, longTot = 0, max = 0, tropLongs = 0, tropCourts = 0;
   let px: number | null = null, py = 0, ci = 0;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -49,11 +50,31 @@ export function diagnostiquer(p: Pattern): Diagnostic {
       longTot += d; pc.long += d;
       if (d > max) max = d;
       if (d > 12.1) tropLongs++;
+      else if (d > 7.5) flottants++;
       else if (d < 0.3) tropCourts++;
     }
     parCouleur.set(ci, pc);
     px = x; py = y;
   }
+  // Arrêts : avant chaque coupe / changement de fil, les derniers points doivent revenir sur eux-mêmes (nœud)
+  const st = p.stitches;
+  for (let i = 0; i < st.length; i++) {
+    const c = st[i]![2];
+    if (c !== TRIM && c !== COLOR_CHANGE) continue;
+    const prec: [number, number][] = [];
+    for (let k = i - 1; k >= 0 && prec.length < 4; k--) { if (st[k]![2] !== STITCH) break; prec.push([st[k]![0], st[k]![1]]); }
+    if (prec.length >= 2) {
+      const etendue = Math.max(...prec.map((q) => Math.hypot(q[0] - prec[0]![0], q[1] - prec[0]![1])));
+      if (prec.length < 3 || etendue > 20) arretsManquants++;
+    }
+  }
+  // Sauts longs sans coupe : un fil reste tendu par-dessus le tissu (il s'accroche et tire la broderie)
+  { let sx: number | null = null, sy = 0, coupe = false, lx = 0, ly = 0, commence = false;
+    for (const [x, y, c] of st) {
+      if (c === STITCH) { if (commence && sx !== null && !coupe && Math.hypot(x - sx, y - sy) > 50) sautsNonCoupes++; sx = null; coupe = false; lx = x; ly = y; commence = true; }
+      else if (c === JUMP) { if (sx === null) { sx = lx; sy = ly; } }
+      else if (c === TRIM || c === COLOR_CHANGE) coupe = true;
+    } }
   const largeurMm = points ? (x1 - x0) / 10 : 0, hauteurMm = points ? (y1 - y0) / 10 : 0;
   const surfaceCm2 = (occ.size * 4) / 100;
   // fil du dessus ≈ 1,6 × la longueur des points (passage dans le tissu), canette ≈ 1/3 en plus
@@ -70,6 +91,9 @@ export function diagnostiquer(p: Pattern): Diagnostic {
   if (tropLongs) a("probleme", "Points trop longs", `${tropLongs} point(s) dépassent 12 mm : le fil risque de faire des boucles.`, Math.min(25, tropLongs * 2));
   if (tropCourts > points * 0.02) a("attention", "Beaucoup de points minuscules", `${tropCourts} points font moins de 0,3 mm : l'aiguille repique presque au même trou, risque de casse du fil et de nœuds.`, 10);
   if (empilements) a(empilements > 20 ? "probleme" : "attention", "Points empilés", `${empilements} endroit(s) où l'aiguille pique plus de 6 fois au même point : risque de nœud sous le tissu et d'aiguille cassée.`, Math.min(25, empilements));
+  if (flottants) a("attention", "Points flottants", `${flottants} point(s) entre 7,5 et 12 mm : ils peuvent s'accrocher et se tirer à l'usage ou au lavage.`, Math.min(15, flottants));
+  if (arretsManquants) a(arretsManquants > 5 ? "probleme" : "attention", "Points d'arrêt manquants", `${arretsManquants} fin(s) de fil sans nœud d'arrêt avant la coupe : la broderie risque de se défaire au lavage.`, Math.min(25, arretsManquants * 3));
+  if (sautsNonCoupes) a("attention", "Fils de saut non coupés", `${sautsNonCoupes} déplacement(s) de plus de 5 mm sans coupe : coupez ces fils à la main, sinon ils s'accrochent.`, Math.min(10, sautsNonCoupes));
   if (densite > 260) a("attention", "Broderie très dense", `${densite} points/cm² : le tissu peut gondoler. Utilisez un bon entoilage (stabilisateur).`, 8);
   const coupesParMille = points ? (coupes / points) * 1000 : 0;
   if (coupesParMille > 8) a("attention", "Nombreuses coupes de fil", `${coupes} coupes : la broderie sera plus lente et la machine coupera souvent.`, 10);
@@ -81,7 +105,7 @@ export function diagnostiquer(p: Pattern): Diagnostic {
   return {
     points, largeurMm: Math.round(largeurMm * 10) / 10, hauteurMm: Math.round(hauteurMm * 10) / 10, surfaceCm2: Math.round(surfaceCm2),
     changementsCouleur: cc, coupes, sauts, sautsLongs, couleurs, fils, dureeMin, filM,
-    pointMaxMm: Math.round(max * 10) / 10, pointsTropLongs: tropLongs, pointsTropCourts: tropCourts, empilements, pointMoyenMm, densite,
+    pointMaxMm: Math.round(max * 10) / 10, pointsTropLongs: tropLongs, pointsTropCourts: tropCourts, empilements, pointsFlottants: flottants, arretsManquants, sautsNonCoupes, pointMoyenMm, densite,
     note: Math.max(0, Math.round(note)), alertes,
   };
 }

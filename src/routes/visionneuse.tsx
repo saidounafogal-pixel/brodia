@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { FileUp, ShieldCheck } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Visionneuse } from "@/components/Visionneuse";
+import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { lireDST } from "@/lib/broderie/analyse";
 import type { Pattern } from "@/lib/broderie/design";
 
@@ -21,6 +22,7 @@ function Page() {
   const input = useRef<HTMLInputElement>(null);
   const [p, setP] = useState<Pattern | null>(null);
   const [nom, setNom] = useState("");
+  const [tissu, setTissu] = useState(tissuMemorise);
   const ouvrir = async (f: File) => {
     if (!/\.dst$/i.test(f.name)) return void toast.error("Choisissez un fichier .DST");
     try {
@@ -48,7 +50,8 @@ function Page() {
             <button onClick={() => input.current?.click()} className="chip text-xs"><FileUp className="h-3.5 w-3.5" />Autre fichier</button>
           </div>
           <p className="rounded-2xl bg-white/[0.04] p-3 text-xs text-muted-foreground">Un fichier DST ne contient pas les couleurs, seulement les changements de fil. Les couleurs affichées sont des exemples : touchez une pastille pour mettre vos vraies couleurs.</p>
-          <Visionneuse pattern={p} onCouleur={(i, hex) => setP({ ...p, threads: p.threads.map((t, k) => (k === i ? hex : t)) })} />
+          <div className="card-atelier p-4"><ChoixTissu valeur={tissu} onChange={setTissu} /></div>
+          <Visionneuse pattern={p} tissu={tissu} titre={nom.replace(/\.dst$/i, "")} onCouleur={(i, hex) => setP({ ...p, threads: p.threads.map((t, k) => (k === i ? hex : t)) })} />
         </div>
       )}
       <p className="mt-8 flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4 text-primary" />Analyse faite dans votre navigateur. Aucun fichier n'est envoyé sur nos serveurs.</p>

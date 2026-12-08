@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Camera, Sparkles, Download, RotateCcw, Ruler, Wand2 } from "lucide-react";
 import { Recadrage } from "@/components/Recadrage";
 import { Visionneuse } from "@/components/Visionneuse";
+import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { useProfile } from "@/lib/profile";
 import { numeriser, telecharger, type Resultat, type Etape } from "@/lib/broderie/numeriser";
 import { toCanvas } from "@/lib/broderie/render";
@@ -20,6 +21,7 @@ function Numeriser() {
   const [src, setSrc] = useState<string | null>(null);
   const [largeur, setLargeur] = useState(15);
   const [titre, setTitre] = useState("");
+  const [tissu, setTissu] = useState(tissuMemorise);
   const [etape, setEtape] = useState<Etape | null>(null);
   const [res, setRes] = useState<Resultat | null>(null);
 
@@ -35,7 +37,7 @@ function Numeriser() {
     const photo = toCanvas(getCanvas.current(), 1000);
     setEtape({ message: "Préparation…", progression: 0.03 });
     try {
-      const r = await numeriser(photo, largeur, titre.trim() || "Broderie", setEtape);
+      const r = await numeriser(photo, largeur, titre.trim() || "Broderie", setEtape, tissu);
       setRes(r);
       toast.success("Votre fichier est prêt !");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -49,7 +51,7 @@ function Numeriser() {
   }
 
   if (etape) return <EnCours etape={etape} />;
-  if (res) return <ResultatVue res={res} titre={titre || "broderie"} onAutre={() => { setRes(null); setSrc(null); setTitre(""); }} />;
+  if (res) return <ResultatVue res={res} titre={titre || "broderie"} tissu={tissu} onAutre={() => { setRes(null); setSrc(null); setTitre(""); }} />;
 
   return (
     <div className="space-y-4 animate-float-in">
@@ -83,6 +85,7 @@ function Numeriser() {
           <input type="range" min={4} max={35} step={0.5} value={largeur} onChange={(e) => setLargeur(Number(e.target.value))} className="mt-3 w-full accent-[var(--gold)]" />
           <div className="mt-1 flex justify-between text-xs text-muted-foreground"><span>Poche 4 cm</span><span>Plastron 35 cm</span></div>
         </div>
+        <ChoixTissu valeur={tissu} onChange={setTissu} />
       </div>
 
       <button disabled={!src} onClick={lancer} className="btn-or w-full py-4 text-lg">
@@ -124,7 +127,7 @@ function EnCours({ etape }: { etape: Etape }) {
   );
 }
 
-function ResultatVue({ res, titre, onAutre }: { res: Resultat; titre: string; onAutre: () => void }) {
+function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: string; tissu: string; onAutre: () => void }) {
   const s = res.stats;
   const nom = nomFichier(titre);
   return (
@@ -133,7 +136,7 @@ function ResultatVue({ res, titre, onAutre }: { res: Resultat; titre: string; on
         <p className="eyebrow">Fichier prêt</p>
         <h1 className="font-display text-[1.9rem] font-bold leading-tight">{titre}</h1>
       </div>
-      <Visionneuse pattern={res.pattern} hauteur="h-[55vh]" />
+      <Visionneuse pattern={res.pattern} hauteur="h-[55vh]" tissu={tissu} titre={titre} />
       <button onClick={() => telecharger(res.dst, `${nom}.dst`)} className="btn-or w-full py-4 text-lg">
         <Download className="h-5 w-5" /> Télécharger le .DST
       </button>

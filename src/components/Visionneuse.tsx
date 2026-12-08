@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Grid3x3, Maximize, Moon, Pause, Play, RotateCw, Route as RouteIcon, ScanSearch, Sun, ZoomIn, ZoomOut } from "lucide-react";
 import { STITCH, JUMP, TRIM, COLOR_CHANGE, type Pattern } from "@/lib/broderie/design";
 import { diagnostiquer, type Diagnostic } from "@/lib/broderie/analyse";
+import { FicheProduction } from "./FicheProduction";
 
 /** Segment : x0, y0, x1, y1 (0,1 mm), couleur, type (0 = point, 1 = déplacement / saut) */
 type Seg = [number, number, number, number, number, number];
@@ -24,7 +25,7 @@ const FONDS = [
   { k: "tissu", label: "Tissu clair", couleur: "#f3f2ee", icon: Sun },
 ] as const;
 
-export function Visionneuse({ pattern, onCouleur, hauteur = "h-[62vh]" }: { pattern: Pattern; onCouleur?: (index: number, hex: string) => void; hauteur?: string }) {
+export function Visionneuse({ pattern, onCouleur, hauteur = "h-[62vh]", tissu, titre }: { pattern: Pattern; onCouleur?: (index: number, hex: string) => void; hauteur?: string; tissu?: string; titre?: string }) {
   const cv = useRef<HTMLCanvasElement>(null);
   const boite = useRef<HTMLDivElement>(null);
   const segs = useMemo(() => segments(pattern), [pattern]);
@@ -203,6 +204,7 @@ export function Visionneuse({ pattern, onCouleur, hauteur = "h-[62vh]" }: { patt
       </div>
 
       <Fiche diag={diag} threads={pattern.threads} solo={solo} setSolo={setSolo} onCouleur={onCouleur} />
+      <FicheProduction pattern={pattern} diag={diag} tissu={tissu} titre={titre} />
     </div>
   );
 }

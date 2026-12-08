@@ -10,11 +10,11 @@ export function running(path: Pt[], step = 2.2, bean = false): Pt[] {
 }
 
 /** Colonne satin centrée sur le chemin (sous-couche comprise). */
-export function satin(path: Pt[], width: number, density = 0.38, underlay = true): Pt[] {
+export function satin(path: Pt[], width: number, density = 0.38, underlay = true, comp = 0.25): Pt[] {
   const base = resample(simplify(path, 0.02), 0.25);
   const W = new PathWalker(base);
   const total = W.total;
-  const w = width + 0.25; // compensation de tirage
+  const w = width + comp; // compensation de tirage
   const out: Pt[] = [];
   if (underlay) {
     out.push(...resample(base, 1.8));
@@ -85,7 +85,7 @@ function regions(rs: Row[]): [number, Seg][][] {
 }
 
 /** Remplissage tatami (points décalés) + sous-couche perpendiculaire. */
-export function tatami(poly: Poly, angle = 45, spacing = 0.42, stitch = 3.2, underlay = true, comp = 0.2): { ul: Pt[][]; blocks: Pt[][] } {
+export function tatami(poly: Poly, angle = 45, spacing = 0.42, stitch = 3.2, underlay = true, comp = 0.2, ulSpacing = 2.2, doubleUl = false): { ul: Pt[][]; blocks: Pt[][] } {
   const rp = rotatePoly(poly, -angle);
   const blocks: Pt[][] = [];
   for (const reg of regions(rows(rp, spacing))) {
@@ -105,10 +105,11 @@ export function tatami(poly: Poly, angle = 45, spacing = 0.42, stitch = 3.2, und
     blocks.push(rotatePts(pts, angle));
   }
   const ul: Pt[][] = [];
-  if (underlay) {
-    const up = rotatePoly(poly, -(angle + 90));
+  // sous-couche : ancre le tissu avant le remplissage (une passe perpendiculaire, deux passes croisées sur maille/éponge)
+  if (underlay) for (const ua of doubleUl ? [angle + 90, angle] : [angle + 90]) {
+    const up = rotatePoly(poly, -ua);
     const [, y0, , y1] = bbox(up.outer);
-    for (const reg of regions(rows(up, 2.2))) {
+    for (const reg of regions(rows(up, ulSpacing))) {
       const pts: Pt[] = [];
       let k = 0;
       for (const [y, [a, b]] of reg) {
@@ -117,7 +118,7 @@ export function tatami(poly: Poly, angle = 45, spacing = 0.42, stitch = 3.2, und
         pts.push(...resample(s, 3.5));
         k++;
       }
-      if (pts.length > 1) ul.push(rotatePts(pts, angle + 90));
+      if (pts.length > 1) ul.push(rotatePts(pts, ua));
     }
   }
   return { ul, blocks };
