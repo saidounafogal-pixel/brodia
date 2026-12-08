@@ -58,8 +58,8 @@ function Auth() {
       <Link to="/" className="lg:hidden"><Logo /></Link>
 
       <div className="mt-8 animate-float-in lg:mt-0">
-        <h1 className="font-display text-[2rem] font-bold leading-tight">{inscription ? "Créez votre atelier" : "Bon retour parmi nous"}</h1>
-        <p className="mt-2 text-muted-foreground">{inscription ? "Sans e-mail de confirmation. Vous brodez dans une minute." : "Retrouvez vos broderies, vos fichiers et vos crédits."}</p>
+        <h1 className="font-display text-[2rem] font-bold leading-tight">{inscription ? "Numérisez vos broderies en un clic" : "Bon retour parmi nous"}</h1>
+        <p className="mt-2 text-muted-foreground">{inscription ? "Une photo de votre modèle, et votre fichier machine est prêt : DST, PES, JEF, EXP." : "Connectez-vous pour retrouver vos broderies, vos fichiers et vos crédits."}</p>
       </div>
 
       <div className="mt-6 grid grid-cols-2 rounded-2xl bg-secondary p-1" role="tablist">
@@ -96,7 +96,7 @@ function Auth() {
       {inscription ? (
         <div className="mt-6 grid grid-cols-3 gap-2 text-center text-xs text-muted-foreground">
           <span className="flex flex-col items-center gap-1.5"><Gift className="h-5 w-5 text-primary" />3 crédits offerts</span>
-          <span className="flex flex-col items-center gap-1.5"><Zap className="h-5 w-5 text-primary" />Sans confirmation</span>
+          <span className="flex flex-col items-center gap-1.5"><Zap className="h-5 w-5 text-primary" />Fichier en 1 minute</span>
           <span className="flex flex-col items-center gap-1.5"><ShieldCheck className="h-5 w-5 text-primary" />Données protégées</span>
         </div>
       ) : (
