@@ -58,7 +58,7 @@ function Catalogue() {
 
       <div className="relative">
         <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <input className="field pl-11" placeholder="Rechercher : losange, col, soleil…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="field pl-11" placeholder="Rechercher un modèle…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar">
         {cats.map((c) => (
@@ -70,7 +70,7 @@ function Catalogue() {
       <div className="grid grid-cols-2 gap-3">
         {liste.map((m, i) => <Carte key={m.id} m={m} possede={possedes.has(m.id)} i={i} />)}
       </div>
-      {data && !liste.length && <p className="py-8 text-center text-muted-foreground">Aucun modèle ne correspond.</p>}
+      {data && !liste.length && <p className="py-8 text-center text-muted-foreground">{data.length ? "Aucun modèle ne correspond." : "Les premiers modèles arrivent bientôt. En attendant, numérisez votre propre broderie à partir d'une photo."}</p>}
 
       <Link to="/numeriser" className="card-atelier seam flex items-center gap-4 p-5">
         <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary/15 text-primary"><Sparkles className="h-6 w-6" /></div>

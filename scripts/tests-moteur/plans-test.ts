@@ -1,4 +1,4 @@
-// Plans sources des modèles originaux du catalogue de lancement (générés par scripts/catalogue-seed.ts).
+// Plans de test du moteur (anciens modèles génériques retirés du catalogue). Jamais publiés.
 // Module serveur uniquement : jamais envoyé au navigateur.
 import type { Plan } from "@/lib/broderie/plan";
 

@@ -1,4 +1,4 @@
-import { SEED_PLANS } from "../src/lib/catalogue-seed.server";
+import { SEED_PLANS } from "./tests-moteur/plans-test";
 import { buildDesign, policesDuPlan } from "../src/lib/broderie/plan";
 import { chargerPolices, setChargeurPolices } from "../src/lib/broderie/fonts";
 import { diagnostiquer } from "../src/lib/broderie/analyse";

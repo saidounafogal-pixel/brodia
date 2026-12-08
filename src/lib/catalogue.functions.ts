@@ -32,10 +32,7 @@ export const planModele = createServerFn({ method: "POST" })
     if (!item) throw new Error("Modèle introuvable.");
     const { data: src } = await supabaseAdmin.from("catalogue_sources").select("plan,width_mm").eq("item_id", data.itemId).maybeSingle();
     if (src) return { title: item.title, slug: item.slug, plan: JSON.stringify(src.plan), width: Number(src.width_mm) };
-    const { SEED_PLANS } = await import("@/lib/catalogue-seed.server");
-    const seed = SEED_PLANS[item.slug];
-    if (!seed) throw new Error("Fichier source manquant.");
-    return { title: item.title, slug: item.slug, plan: JSON.stringify(seed.plan), width: seed.width };
+    throw new Error("Fichier source manquant.");
   });
 
 /** Lien de téléchargement signé (10 min) pour un fichier d'une de mes numérisations. */
