@@ -120,7 +120,8 @@ async function recadrerSurBroderie(photo: HTMLCanvasElement): Promise<{ cv: HTML
     const W = photo.width, H = photo.height;
     let y0 = 1000, x0 = 1000, y1 = 0, x1 = 0;
     for (const m of ok) { const [a, b, c, d] = m.box_2d!; y0 = Math.min(y0, a!); x0 = Math.min(x0, b!); y1 = Math.max(y1, c!); x1 = Math.max(x1, d!); }
-    const mx = (x1 - x0) * 0.04 + 6, my = (y1 - y0) * 0.04 + 6;
+    // marge large : un cadre de l'IA un peu trop serré ne doit jamais couper un motif
+    const mx = (x1 - x0) * 0.1 + 15, my = (y1 - y0) * 0.1 + 15;
     const X0 = Math.max(0, Math.floor(((x0 - mx) / 1000) * W)), X1 = Math.min(W, Math.ceil(((x1 + mx) / 1000) * W));
     const Y0 = Math.max(0, Math.floor(((y0 - my) / 1000) * H)), Y1 = Math.min(H, Math.ceil(((y1 + my) / 1000) * H));
     if (X1 - X0 < 20 || Y1 - Y0 < 20 || (X1 - X0) * (Y1 - Y0) > 0.85 * W * H) return { cv: photo, motifs: ok.map((m) => String(m.nom ?? "")) };

@@ -73,6 +73,7 @@ Réglages possibles :
 - "finesse": "plus_fin" si la simulation est trop remplie (des espaces de tissu visibles sur la photo sont bouchés, des perles ou traits voisins ont fusionné en masse) ;
   "plus_plein" si des détails de la photo manquent ou sont coupés (traits discontinus, perles absentes, contours troués) ;
   "ok" sinon. Si les deux défauts existent, choisis le plus gênant.
+- Ne compte JAMAIS comme défaut l'absence du col, de l'encolure, d'une patte de boutonnage, d'un empiècement de tissu cousu, des boutons, des poches ou de leurs passepoils : ce sont des pièces de couture, pas de la broderie. Juge uniquement les motifs brodés en fil.
 - "symetrie": true si l'original est une rosace ou un mandala (motif répété régulièrement autour d'un centre), sinon false.
 - "rendu": "perles" si les surfaces de l'original sont faites de petites perles, de points noués ou de rangées de petits points (broderie perlée, typique des boubous) ; "plein" si ce sont des surfaces lisses (satin, remplissage serré).
 Réponds uniquement en JSON : {"note": entier 0 à 10 (fidélité et propreté de la simulation), "defauts": [phrases courtes en français, 5 au plus, précises : où et quoi], "finesse": "plus_fin"|"plus_plein"|"ok", "symetrie": true|false, "rendu": "perles"|"plein"}`;
@@ -90,6 +91,8 @@ export const VECTORISER_REGLES = `Règles strictes de fidélité :
 - Rends la géométrie nette : lignes droites vraiment droites, angles droits, carrés vraiment carrés, symétries exactes, motifs répétés identiques (même taille, même écart).
 - Damier ou bande de carrés : un polygon par carré brodé, alignés sur une grille régulière.
 - Étoile, rosace : branches identiques réparties régulièrement autour du centre mesuré.
-- Traits fins (contours de losanges, rayons) : polyline avec leur épaisseur réelle en px (au moins 2 px).
+- Traits fins (contours de losanges, rayons) : polyline avec leur épaisseur réelle mesurée sur la photo (au moins 2 px) ; ne les épaissis pas, les jours entre deux traits doivent rester ouverts.
+- Bandes, galons, tresses et entrelacs (manches, bordures) : reproduis CHAQUE boucle et CHAQUE croisement avec des polylines "smooth": true, en suivant la courbe réelle de la bande ; jamais une simple barre ou un zigzag schématique.
+- Nœuds et motifs entrelacés : chaque brin est une polyline continue qui passe dessus/dessous comme sur la photo ; les boucles extérieures sont de vraies boucles arrondies.
 - La couleur du tissu va dans "fabric" et n'est JAMAIS un élément.
 - Le col, les coutures, les boutons, les poches et le fond de la photo (mur, studio visible autour du cou ou des épaules) ne sont PAS de la broderie : ne les relève jamais. Un col n'est brodé que si des motifs en fil y sont visibles (ex. damier qui continue sur le col) ; relève alors seulement ces motifs.`;
