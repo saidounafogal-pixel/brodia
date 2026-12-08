@@ -7,26 +7,33 @@ type Body = { kind: "analyse" | "correction" | "fils" | "controle" | "localiser"
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 
 /** Appel Gemini (réponse JSON). Renvoie le texte, les jetons et l'erreur éventuelle. */
-async function gemini(system: string, images: Img[], consigne: string, maxTokens = 8192, reflexion = 0) {
+async function gemini(system: string, images: Img[], consigne: string, maxTokens = 8192, reflexion = 0, delai = 55_000) {
   const key = process.env["GEMINI_API_KEY"];
-  const model = process.env["GEMINI_MODEL"] || "gemini-flash-latest";
-  if (!key) return { texte: "", tin: 0, tout: 0, erreur: "pas de clé Gemini", model };
-  try {
-    const parts: unknown[] = [];
-    for (const im of images) { parts.push({ text: String(im.label).slice(0, 300) }); parts.push({ inline_data: { mime_type: "image/jpeg", data: im.data } }); }
-    parts.push({ text: consigne });
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: maxTokens, temperature: 0, thinkingConfig: { thinkingBudget: reflexion } } }),
-      signal: AbortSignal.timeout(90_000),
-    });
-    const brut = await r.text();
-    let j: { candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number }; error?: { message?: string } } = {};
-    try { j = JSON.parse(brut); } catch { j = { error: { message: brut.slice(0, 120) } }; }
-    const texte = (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
-    const erreur = !r.ok || !texte ? (j.error?.message ?? `réponse vide (${j.candidates?.[0]?.finishReason ?? r.status})`).slice(0, 200) : null;
-    return { texte, tin: j.usageMetadata?.promptTokenCount ?? 0, tout: j.usageMetadata?.candidatesTokenCount ?? 0, erreur, model };
-  } catch (e) { return { texte: "", tin: 0, tout: 0, erreur: e instanceof Error ? e.message.slice(0, 200) : "erreur", model }; }
+  // modèle principal puis secours : si l'un est saturé (« high demand ») ou trop lent, on passe au suivant
+  const modeles = [...new Set([process.env["GEMINI_MODEL"] || "gemini-2.5-flash", "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"])];
+  if (!key) return { texte: "", tin: 0, tout: 0, erreur: "pas de clé Gemini", model: modeles[0]! };
+  const parts: unknown[] = [];
+  for (const im of images) { parts.push({ text: String(im.label).slice(0, 300) }); parts.push({ inline_data: { mime_type: "image/jpeg", data: im.data } }); }
+  parts.push({ text: consigne });
+  let derniere = "erreur";
+  for (const model of modeles) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: maxTokens, temperature: 0, thinkingConfig: { thinkingBudget: reflexion } } }),
+        signal: AbortSignal.timeout(delai),
+      });
+      const brut = await r.text();
+      let j: { candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number }; error?: { message?: string } } = {};
+      try { j = JSON.parse(brut); } catch { j = { error: { message: brut.slice(0, 120) } }; }
+      const texte = (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+      if (r.ok && texte) return { texte, tin: j.usageMetadata?.promptTokenCount ?? 0, tout: j.usageMetadata?.candidatesTokenCount ?? 0, erreur: null, model };
+      derniere = `${model}: ${(j.error?.message ?? `réponse vide (${j.candidates?.[0]?.finishReason ?? r.status})`).slice(0, 150)}`;
+      // erreur de requête (400) : inutile d'essayer un autre modèle
+      if (r.status === 400) break;
+    } catch (e) { derniere = `${model}: ${e instanceof Error ? e.message.slice(0, 120) : "erreur"}`; }
+  }
+  return { texte: "", tin: 0, tout: 0, erreur: derniere.slice(0, 200), model: modeles[0]! };
 }
 
 /** Mémoire d'atelier : les derniers avis de couturiers après la vraie broderie, avec les réglages utilisés.
@@ -99,7 +106,7 @@ export const Route = createFileRoute("/api/ia")({
           const consigne = body.plan
             ? CORRECTION_PROMPT + "\n" + VECTORISER_REGLES + "\n\nPlan actuel :\n" + JSON.stringify(body.plan).slice(0, 150_000)
             : analysePrompt(Number(body.W) || 0, Number(body.H) || 0, Number(body.widthCm) || 15) + "\n" + VECTORISER_REGLES;
-          const g = await gemini(SYSTEM, images, consigne, 24000, 2048);
+          const g = await gemini(SYSTEM, images, consigne, 24000, 1024, 80_000);
           let ok = false;
           try { const x = extractJson(g.texte) as { elements?: unknown[]; ok?: boolean }; ok = Array.isArray(x.elements) ? x.elements.length > 0 : x.ok === true; } catch { /* illisible */ }
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "vectoriser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ok, error: ok ? null : (g.erreur ?? "plan illisible") });
