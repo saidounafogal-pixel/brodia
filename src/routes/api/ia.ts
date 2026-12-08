@@ -64,7 +64,8 @@ async function ia(system: string, images: Img[], consigne: string, maxTokens = 2
   const c = await claude(system, images, consigne, maxTokens);
   if (!c.erreur) return c;
   const g = await gemini(system, images, consigne, maxTokens, 0);
-  return g.erreur ? { ...g, erreur: `Claude : ${c.erreur} / secours : ${g.erreur}`.slice(0, 300) } : g;
+  // on garde la trace de l'échec de Claude même quand le secours réussit
+  return { ...g, erreur: g.erreur ? `Claude : ${c.erreur} / secours : ${g.erreur}`.slice(0, 300) : null, noteClaude: c.erreur };
 }
 
 /** Mémoire d'atelier : les derniers avis de couturiers après la vraie broderie, avec les réglages utilisés.
@@ -88,6 +89,11 @@ async function memoireAtelier(db: any): Promise<string> {
 export const Route = createFileRoute("/api/ia")({
   server: {
     handlers: {
+      // diagnostic : quelles clés d'IA le serveur voit (oui/non seulement, jamais la valeur)
+      GET: async () => Response.json({
+        openrouter: !!process.env["OPENROUTER_API_KEY"], gemini: !!process.env["GEMINI_API_KEY"], anthropic: !!process.env["ANTHROPIC_API_KEY"],
+        modele: process.env["OPENROUTER_MODEL"] || "anthropic/claude-opus-5.5",
+      }),
       POST: async ({ request }) => {
         const apiKey = process.env["ANTHROPIC_API_KEY"];
         const { getUserFromRequest } = await import("@/lib/auth.server");
