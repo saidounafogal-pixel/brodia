@@ -37,6 +37,36 @@ async function gemini(system: string, images: Img[], consigne: string, maxTokens
   return { texte: "", tin: 0, tout: 0, erreur: derniere.slice(3, 400) || "erreur", model: modeles[0]! };
 }
 
+/** Claude (via OpenRouter), réponse complète en une fois : pour les tâches courtes (repérage, fils, contrôle). */
+async function claude(system: string, images: Img[], consigne: string, maxTokens = 2048) {
+  const key = process.env["OPENROUTER_API_KEY"];
+  const model = process.env["OPENROUTER_MODEL"] || "anthropic/claude-opus-5.5";
+  if (!key) return { texte: "", tin: 0, tout: 0, erreur: "pas de clé OpenRouter", model };
+  try {
+    const content: unknown[] = [];
+    for (const im of images) { content.push({ type: "text", text: String(im.label).slice(0, 300) }); content.push({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${im.data}` } }); }
+    content.push({ type: "text", text: consigne + "\nRéponds uniquement par le JSON demandé." });
+    const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST",
+      headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-title": "BrodIA" },
+      body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content }] }),
+      signal: AbortSignal.timeout(80_000),
+    });
+    const j = (await r.json().catch(() => ({}))) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number }; error?: { message?: string } };
+    const texte = j.choices?.[0]?.message?.content ?? "";
+    const erreur = !r.ok || !texte ? `${r.status} ${j.error?.message ?? "réponse vide"}`.slice(0, 200) : null;
+    return { texte, tin: j.usage?.prompt_tokens ?? 0, tout: j.usage?.completion_tokens ?? 0, erreur, model };
+  } catch (e) { return { texte: "", tin: 0, tout: 0, erreur: e instanceof Error ? e.message.slice(0, 200) : "erreur", model }; }
+}
+
+/** Toutes les tâches vont à Claude ; Gemini ne sert qu'en secours si Claude est indisponible (clé absente, crédits épuisés, panne). */
+async function ia(system: string, images: Img[], consigne: string, maxTokens = 2048) {
+  const c = await claude(system, images, consigne, maxTokens);
+  if (!c.erreur) return c;
+  const g = await gemini(system, images, consigne, maxTokens, 0);
+  return g.erreur ? { ...g, erreur: `Claude : ${c.erreur} / secours : ${g.erreur}`.slice(0, 300) } : g;
+}
+
 /** Mémoire d'atelier : les derniers avis de couturiers après la vraie broderie, avec les réglages utilisés.
  *  Donnés en exemples à l'IA de contrôle : elle apprend des résultats réels, sans entraînement payant. */
 async function memoireAtelier(db: any): Promise<string> {
@@ -74,7 +104,7 @@ export const Route = createFileRoute("/api/ia")({
 
         // Repérage de la broderie sur la photo entière (avant toute numérisation, sans crédit)
         if (body.kind === "localiser") {
-          const g = await gemini(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 2048, 0);
+          const g = await ia(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 2048);
           let motifs: unknown[] = [];
           try {
             const x = extractJson(g.texte) as unknown;
@@ -178,7 +208,7 @@ export const Route = createFileRoute("/api/ia")({
           await supabaseAdmin.from("designs").update({ corrections: d.corrections + 1 }).eq("id", designId);
           const t1 = Date.now();
           let ok = false, erreur: string | null = null, rep: unknown = null;
-          const g = await gemini(CONTROLE_SYSTEM, images.slice(0, 2), "Contrôle la simulation et donne les réglages." + (await memoireAtelier(supabaseAdmin)), 2048, 0);
+          const g = await ia(CONTROLE_SYSTEM, images.slice(0, 2), "Contrôle la simulation et donne les réglages." + (await memoireAtelier(supabaseAdmin)), 2048);
           const gModel = g.model, tin = g.tin, tout = g.tout;
           erreur = g.erreur;
           if (!erreur) try {
@@ -201,9 +231,9 @@ export const Route = createFileRoute("/api/ia")({
 
         // Sans clé Claude : Gemini (si GEMINI_API_KEY), sinon choix automatique des fils. Le tracé direct fonctionne dans tous les cas.
         const geminiKey = process.env["GEMINI_API_KEY"];
-        if (!apiKey && geminiKey && body.kind === "fils") {
+        if (!apiKey && (geminiKey || process.env["OPENROUTER_API_KEY"]) && body.kind === "fils") {
           const t1 = Date.now();
-          const g = await gemini(FILS_SYSTEM, images, filsPrompt((body.groupes ?? []).slice(0, 16), body.proposition ?? {}), 2048, 0);
+          const g = await ia(FILS_SYSTEM, images, filsPrompt((body.groupes ?? []).slice(0, 16), body.proposition ?? {}), 2048);
           const gModel = g.model, tin = g.tin, tout = g.tout, sortie = g.texte;
           let ok = false, erreur: string | null = g.erreur;
           if (!erreur) try {
