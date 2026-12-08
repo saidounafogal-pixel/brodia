@@ -38,6 +38,7 @@ export const Route = createFileRoute("/api/broderie")({
         let stats: any = {}, plan: any = null;
         try { stats = JSON.parse(String(form.get("stats") ?? "{}")); } catch { /* ignoré */ }
         try { plan = JSON.parse(String(form.get("plan") ?? "null")); } catch { /* ignoré */ }
+        try { const c = JSON.parse(String(form.get("controle") ?? "null")); if (c && typeof c === "object") stats.controle = c; } catch { /* ignoré */ }
         await supabaseAdmin.from("designs").update({
           status: "pret",
           dst_path: paths["dst"] ?? null, exp_path: paths["exp"] ?? null,

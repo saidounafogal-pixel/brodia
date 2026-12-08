@@ -184,7 +184,20 @@ function cheminDans(poly: Poly, a: Pt, b: Pt): Pt[] | null {
     const nx = Math.ceil((x1 - x0) / PAS_G) + 1, ny = Math.ceil((y1 - y0) / PAS_G) + 1;
     if (nx * ny > 400000) return null;
     const dedans = new Uint8Array(nx * ny);
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) dedans[j * nx + i] = inPoly([x0 + i * PAS_G, y0 + j * PAS_G], poly) ? 1 : 0;
+    // remplissage par balayage (pair-impair) : rapide même pour les grandes zones
+    const anneaux = [poly.outer, ...poly.holes];
+    for (let j = 0; j < ny; j++) {
+      const y = y0 + j * PAS_G, xs: number[] = [];
+      for (const r of anneaux) for (let k = 0; k < r.length; k++) {
+        const a = r[k]!, b = r[(k + 1) % r.length]!;
+        if ((a[1] > y) !== (b[1] > y)) xs.push(a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1]));
+      }
+      xs.sort((p, q) => p - q);
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const i0 = Math.max(0, Math.ceil((xs[k]! - x0) / PAS_G)), i1 = Math.min(nx - 1, Math.floor((xs[k + 1]! - x0) / PAS_G));
+        for (let i = i0; i <= i1; i++) dedans[j * nx + i] = 1;
+      }
+    }
     g = { x0, y0, nx, ny, dedans };
     grilles.set(poly, g);
   }

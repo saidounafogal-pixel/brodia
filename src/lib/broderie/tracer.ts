@@ -1,6 +1,7 @@
 /** Numérisation par TRACÉ DIRECT (comme l'auto-numérisation des logiciels de brodeur) :
  *  chaque zone de couleur de la photo devient une zone de points qui suit exactement son contour.
  *  Rien n'est redessiné. Fonctions pures (testables hors navigateur). */
+import { symetriser, type Rosace } from "./symetrie";
 import { contours } from "d3-contour";
 import { simplify, type Pt } from "./geom";
 import type { Plan } from "./plan";
@@ -161,7 +162,7 @@ function hexLab(h: string): [number, number, number] { return rgb2lab(parseInt(h
 /** Carte des fils nettoyée (-1 = tissu) et liste des fils.
  *  Avec les couleurs de chaque pixel (lab), chaque pixel va au fil OU au tissu dont il est le plus proche :
  *  les pixels de mélange au bord des fils fins (points dorés sur tissu noir…) sont tranchés net. */
-export function carteFils(img: Img, carte: Int16Array, choix: Choix, groupes?: Groupe[], lab?: Float32Array, mmPx = 0.2) {
+export function carteFils(img: Img, carte: Int16Array, choix: Choix, groupes?: Groupe[], lab?: Float32Array, mmPx = 0.2, biais = BIAIS_FIL) {
   const W = img.width, H = img.height;
   const fils = [...new Set(Object.values(choix).filter((v) => v !== "fond"))];
   const m = new Int16Array(carte.length);
@@ -169,14 +170,31 @@ export function carteFils(img: Img, carte: Int16Array, choix: Choix, groupes?: G
     const refs: { lab: number[]; f: number }[] = [];
     for (const g of groupes) if (choix[g.index] === "fond" && (g.bord >= 0.1 || g.part >= 0.15)) refs.push({ lab: g.lab, f: -1 });
     if (!refs.some((r) => r.f === -1)) for (const g of groupes) if (choix[g.index] === "fond") refs.push({ lab: g.lab, f: -1 });
+    // références de chaque fil = toutes ses nuances (ombres, reflets), SAUF les mélanges fil/tissu :
+    // une nuance située entre le tissu et la nuance la plus franche du fil vient des points fins ou du flou
+    // de la photo ; si elle restait une référence, elle attirerait les pixels du tissu et boucherait les détails.
+    const tissus = refs.filter((r) => r.f === -1);
+    const d3 = (p: number[], q: number[]) => Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!, p[2]! - q[2]!);
     fils.forEach((hex, f) => {
-      const g = groupes.find((x) => x.hex === hex);
-      refs.push({ lab: g ? g.lab : hexLab(hex), f });
+      const membres = groupes.filter((x) => choix[x.index] === hex && x.part >= 0.005);
+      if (!membres.length) { const g = groupes.find((x) => x.hex === hex); refs.push({ lab: g ? g.lab : hexLab(hex), f }); return; }
+      // nuance franche : la plus colorée ET la plus éloignée du tissu
+      const v = (m: Groupe) => chroma(m.lab) + Math.min(...tissus.map((t) => d3(m.lab, t.lab)));
+      const franc = membres.reduce((p, q) => (v(q) > v(p) ? q : p));
+      for (const m of membres) {
+        const melange = m !== franc && tissus.some((t) => {
+          const ax = franc.lab.map((v, k) => v - t.lab[k]!), L2 = ax.reduce((s2, v) => s2 + v * v, 0) || 1;
+          const u = m.lab.reduce((s2, v, k) => s2 + (v - t.lab[k]!) * ax[k]!, 0) / L2;
+          const proj = t.lab.map((v, k) => v + u * ax[k]!);
+          return u > 0.1 && u < 0.9 && d3(m.lab, proj) < 0.35 * Math.sqrt(L2);
+        });
+        if (!melange) refs.push({ lab: m.lab, f });
+      }
     });
     for (let i = 0; i < m.length; i++) {
       const o = i * 3;
       let bf = -1, bd = Infinity;
-      for (const r of refs) { const d = ((lab[o]! - r.lab[0]!) ** 2 + (lab[o + 1]! - r.lab[1]!) ** 2 + (lab[o + 2]! - r.lab[2]!) ** 2) * (r.f >= 0 ? BIAIS_FIL : 1); if (d < bd) { bd = d; bf = r.f; } }
+      for (const r of refs) { const d = ((lab[o]! - r.lab[0]!) ** 2 + (lab[o + 1]! - r.lab[1]!) ** 2 + (lab[o + 2]! - r.lab[2]!) ** 2) * (r.f >= 0 ? biais : 1); if (d < bd) { bd = d; bf = r.f; } }
       m[i] = bf;
     }
   } else for (let i = 0; i < carte.length; i++) { const f = choix[carte[i]!] ?? "fond"; m[i] = f === "fond" ? -1 : fils.indexOf(f); }
@@ -260,10 +278,23 @@ function traces(sk: Uint8Array, W: number, H: number): Pt[][] {
 }
 
 /** Contours exacts de chaque zone (avec trous) + traits fins en ligne/satin + petits points -> plan. */
-export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: number, groupes?: Groupe[], lab?: Float32Array): Plan {
+/** Réglages du tracé (choisis par le contrôle qualité de l'IA) :
+ *  symetrie : corrige les rosaces par leur symétrie ; biais : > 1 sépare mieux les détails fins (perles, jours),
+ *  < 1 garde davantage de fil (traits pâles ou flous). */
+export type Reglages = { symetrie?: boolean; biais?: number };
+export let derniereRosaces: Rosace[] = [];
+
+export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: number, groupes?: Groupe[], lab?: Float32Array, reglages: Reglages = {}): Plan {
   const W = img.width, H = img.height;
   const mm = largeurMm / W; // mm par pixel
-  const { fils, carte: propre } = carteFils(img, carte, choix, groupes, lab, mm);
+  const cf = carteFils(img, carte, choix, groupes, lab, mm, reglages.biais ?? BIAIS_FIL);
+  const fils = cf.fils;
+  let propre = cf.carte;
+  derniereRosaces = [];
+  if (reglages.symetrie !== false) {
+    const s = symetriser(propre, W, H, mm, fils.length);
+    propre = s.carte; derniereRosaces = s.rosaces;
+  }
   const tol = Math.max(0.5, 0.06 / mm);
   const els: { e: Plan["elements"][number]; a: number; ordre: number }[] = [];
   const gen = contours().size([W, H]).thresholds([0.5]).smooth(true);
@@ -290,7 +321,7 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
       const a = aire(ext);
       if (a * mm * mm < 4) continue;
       if (((2 * a) / perimetre(ext)) * mm < 0.8) continue;
-      const holes = trous.filter((t) => t.length >= 3 && aire(t) * mm * mm >= 2);
+      const holes = trous.filter((t) => t.length >= 3 && aire(t) * mm * mm >= 0.6); // les jours de la dentelle (≥ 0,6 mm²) restent ouverts
       els.push({ a, ordre: 0, e: { type: "polygon", points: ext, color: hex, style: "fill", ...(holes.length ? { holes } : {}) } as Plan["elements"][number] });
     }
 
@@ -326,9 +357,12 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
         els.push({ a: comp.length, ordre: 2, e: { type: "polyline", points: pts, color: hex, width: Math.min(x1 - x0 + 1, y1 - y0 + 1) * 0.9 } as Plan["elements"][number] });
         continue;
       }
-      const sub = new Uint8Array(W * H);
-      for (const i of comp) sub[i] = 1;
-      for (const t of traces(squelette(sub, W, H), W, H)) {
+      // squelette calculé dans le cadre de la composante seulement (bien plus rapide que sur toute l'image)
+      const bx0 = Math.max(0, x0 - 2), by0 = Math.max(0, y0 - 2), sw = Math.min(W, x1 + 3) - bx0, sh = Math.min(H, y1 + 3) - by0;
+      const sub = new Uint8Array(sw * sh);
+      for (const i of comp) { const x = i % W, y = (i - x) / W; sub[(y - by0) * sw + (x - bx0)] = 1; }
+      for (const t0 of traces(squelette(sub, sw, sh), sw, sh)) {
+        const t = t0.map(([x, y]) => [x + bx0, y + by0] as Pt);
         const L = t.reduce((s2, p, k) => (k ? s2 + Math.hypot(p[0] - t[k - 1]![0], p[1] - t[k - 1]![1]) : 0), 0) * mm;
         if (L < 1) continue;
         const ds = t.map((p) => dt[Math.floor(p[1]) * W + Math.floor(p[0])]!).sort((a2, b2) => a2 - b2);

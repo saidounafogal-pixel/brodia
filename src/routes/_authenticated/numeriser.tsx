@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Camera, Sparkles, Download, RotateCcw, Ruler, Wand2 } from "lucide-react";
+import { Camera, Sparkles, Download, RotateCcw, Ruler, Wand2, ShieldCheck } from "lucide-react";
 import { Recadrage } from "@/components/Recadrage";
 import { Visionneuse } from "@/components/Visionneuse";
 import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
@@ -137,6 +137,21 @@ function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: str
         <h1 className="font-display text-[1.9rem] font-bold leading-tight">{titre}</h1>
       </div>
       <Visionneuse pattern={res.pattern} hauteur="h-[55vh]" tissu={tissu} titre={titre} />
+      {res.controle && res.controle.note !== null && (
+        <div className="card-atelier p-4">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-primary" />Contrôle qualité IA</span>
+            <span className="rounded-lg bg-primary/15 px-2.5 py-1 font-display text-lg font-bold text-primary">{res.controle.note}/10</span>
+          </div>
+          {res.controle.corrige.length > 0 && <p className="mt-2 text-sm text-emerald-400">Corrigé automatiquement : {res.controle.corrige.join(", ")}.</p>}
+          {res.controle.defauts.length > 0 && (
+            <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
+              {res.controle.defauts.map((d) => <li key={d} className="flex gap-2"><span className="mt-2 h-1 w-2 shrink-0 rounded-full bg-primary" />{d}</li>)}
+            </ul>
+          )}
+          {res.controle.note < 7 && <p className="mt-2 text-xs text-muted-foreground">Pour un meilleur résultat : une photo plus nette, prise de près et bien de face.</p>}
+        </div>
+      )}
       <button onClick={() => telecharger(res.dst, `${nom}.dst`)} className="btn-or w-full py-4 text-lg">
         <Download className="h-5 w-5" /> Télécharger le .DST
       </button>

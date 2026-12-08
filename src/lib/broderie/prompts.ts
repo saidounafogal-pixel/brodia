@@ -63,3 +63,14 @@ L'image 2 montre la carte obtenue avec cette proposition (blanc = fond).
 Corrige si besoin et réponds par UN SEUL objet JSON, sans texte autour :
 {"fils": {"<index>": "fond" | "#rrggbb", ...}, "remarque": "une phrase en français"}`;
 }
+
+/** Contrôle qualité : l'IA compare la photo et la simulation des points, puis règle le logiciel (elle ne dessine jamais). */
+export const CONTROLE_SYSTEM = `Tu es chef d'atelier en broderie machine. Tu contrôles le travail d'un logiciel de numérisation automatique.
+Tu reçois : 1) la photo de la broderie d'origine ; 2) la simulation des points produits par le logiciel (fil réel sur fond uni).
+Tu ne dessines rien et tu ne corriges aucun point toi-même : tu repères les défauts et tu choisis les réglages pour que le logiciel refasse mieux.
+Réglages possibles :
+- "finesse": "plus_fin" si la simulation est trop remplie (des espaces de tissu visibles sur la photo sont bouchés, des perles ou traits voisins ont fusionné en masse) ;
+  "plus_plein" si des détails de la photo manquent ou sont coupés (traits discontinus, perles absentes, contours troués) ;
+  "ok" sinon. Si les deux défauts existent, choisis le plus gênant.
+- "symetrie": true si l'original est une rosace ou un mandala (motif répété régulièrement autour d'un centre), sinon false.
+Réponds uniquement en JSON : {"note": entier 0 à 10 (fidélité et propreté de la simulation), "defauts": [phrases courtes en français, 5 au plus, précises : où et quoi], "finesse": "plus_fin"|"plus_plein"|"ok", "symetrie": true|false}`;

@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson } from "@/lib/broderie/prompts";
+import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM } from "@/lib/broderie/prompts";
 
 type Img = { label: string; data: string };
-type Body = { kind: "analyse" | "correction" | "fils"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown };
+type Body = { kind: "analyse" | "correction" | "fils" | "controle"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown };
 
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 
@@ -43,6 +43,41 @@ export const Route = createFileRoute("/api/ia")({
           const max = Number(s?.value ?? 2);
           if (d.corrections >= max) return Response.json({ error: "Nombre de corrections atteint." }, { status: 429 });
           await supabaseAdmin.from("designs").update({ corrections: d.corrections + 1 }).eq("id", designId);
+        } else if (body.kind === "controle") {
+          // contrôle qualité : compris dans le crédit de la numérisation, limité par broderie
+          const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,corrections").eq("id", designId).maybeSingle();
+          if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });
+          if (d.corrections >= 3) return Response.json({ note: null, defauts: [], finesse: "ok", symetrie: true, limite: true });
+          await supabaseAdmin.from("designs").update({ corrections: d.corrections + 1 }).eq("id", designId);
+          const gKey = process.env["GEMINI_API_KEY"];
+          if (!gKey) return Response.json({ note: null, defauts: [], finesse: "ok", symetrie: true });
+          const gModel = process.env["GEMINI_MODEL"] || "gemini-flash-latest";
+          const t1 = Date.now();
+          let ok = false, erreur: string | null = null, tin = 0, tout = 0, rep: unknown = null;
+          try {
+            const parts: unknown[] = [];
+            for (const im of images.slice(0, 2)) { parts.push({ text: String(im.label).slice(0, 200) }); parts.push({ inline_data: { mime_type: "image/jpeg", data: im.data } }); }
+            parts.push({ text: "Contrôle la simulation et donne les réglages." });
+            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gModel}:generateContent`, {
+              method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": gKey },
+              body: JSON.stringify({ systemInstruction: { parts: [{ text: CONTROLE_SYSTEM }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: 800, temperature: 0 } }),
+            });
+            const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number }; error?: { message?: string } };
+            tin = j.usageMetadata?.promptTokenCount ?? 0; tout = j.usageMetadata?.candidatesTokenCount ?? 0;
+            const x = extractJson((j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("")) as { note?: unknown; defauts?: unknown; finesse?: unknown; symetrie?: unknown };
+            const note = Number(x.note);
+            if (r.ok && Number.isFinite(note)) {
+              ok = true;
+              rep = {
+                note: Math.max(0, Math.min(10, Math.round(note))),
+                defauts: Array.isArray(x.defauts) ? x.defauts.slice(0, 5).map((v) => String(v).slice(0, 160)) : [],
+                finesse: ["plus_fin", "plus_plein"].includes(String(x.finesse)) ? String(x.finesse) : "ok",
+                symetrie: x.symetrie !== false,
+              };
+            } else erreur = j.error?.message?.slice(0, 200) ?? "réponse inexploitable";
+          } catch (e) { erreur = e instanceof Error ? e.message.slice(0, 200) : "erreur"; }
+          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "controle", model: gModel, input_tokens: tin, output_tokens: tout, ok, error: erreur, duration_ms: Date.now() - t1 });
+          return Response.json(rep ?? { note: null, defauts: [], finesse: "ok", symetrie: true });
         } else return Response.json({ error: "Type inconnu." }, { status: 400 });
 
         // Sans clé Claude : Gemini (si GEMINI_API_KEY), sinon choix automatique des fils. Le tracé direct fonctionne dans tous les cas.

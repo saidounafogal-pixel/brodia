@@ -1,7 +1,7 @@
 /** Orchestration côté navigateur : photo -> tracé direct (IA pour les fils) -> points -> DST/EXP -> enregistrement. */
 import { supabase } from "@/integrations/supabase/client";
 import { extractJson } from "./prompts";
-import { regrouper, choixAuto, tracer, carteFils, palette, type Img, type Choix } from "./tracer";
+import { regrouper, choixAuto, tracer, carteFils, palette, BIAIS_FIL, type Img, type Choix, type Reglages } from "./tracer";
 import { sanitize, buildDesign, policesDuPlan, type Plan } from "./plan";
 import { chargerPolices } from "./fonts";
 import { stats, type Pattern } from "./design";
@@ -12,7 +12,26 @@ export type Etape = { message: string; progression: number };
 export type Resultat = {
   designId: string; plan: Plan; pattern: Pattern; stats: ReturnType<typeof stats>;
   dst: Blob; exp: Blob; apercu: Blob; apercuUrl: string;
+  controle: Controle | null;
 };
+/** Verdict du contrôle qualité par l'IA (elle règle le logiciel, elle ne dessine pas). */
+export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; passes: number; corrige: string[] };
+
+async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTMLCanvasElement): Promise<Omit<Controle, "passes" | "corrige"> | null> {
+  try {
+    const r = await fetch("/api/ia", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
+      body: JSON.stringify({ kind: "controle", designId, images: [
+        { label: "1) Photo de la broderie d'origine :", data: jpegBase64(photo, 0.85) },
+        { label: "2) Simulation des points produits par le logiciel :", data: jpegBase64(rendu, 0.85) },
+      ] }),
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j && typeof j.note === "number" ? j : null;
+  } catch { return null; }
+}
 
 async function token() {
   const { data } = await supabase.auth.getSession();
@@ -113,13 +132,41 @@ export async function numeriser(photo0: HTMLCanvasElement, largeurCm: number, ti
     if (Object.values(ia).some((v) => v !== "fond")) choix = ia;
   } catch { /* réponse IA inexploitable : on garde la proposition automatique */ }
 
-  onEtape({ message: "Tracé des contours, point par point…", progression: 0.55 });
+  onEtape({ message: "Tracé des contours, point par point…", progression: 0.5 });
   await pause();
-  const plan = tracer(img, carte, choix, largeurCm * 10, groupes, lab);
+  let reglages: Reglages = { symetrie: true, biais: BIAIS_FIL };
+  let plan = tracer(img, carte, choix, largeurCm * 10, groupes, lab, reglages);
   if (!plan.elements.length) throw new Error("Aucune zone brodée trouvée sur la photo. Recadre au plus près de la broderie.");
-  onEtape({ message: "Calcul des points de broderie…", progression: 0.75 });
+  onEtape({ message: "Calcul des points de broderie…", progression: 0.62 });
   await pause();
-  const { pattern, cv } = await fabriquer(plan, largeurCm, titre, tissu);
+  let { pattern, cv } = await fabriquer(plan, largeurCm, titre, tissu);
+
+  // Contrôle qualité : l'IA compare la photo et la simulation, puis règle le logiciel qui refait le tracé (2 tours au plus).
+  let controle: Controle | null = null;
+  onEtape({ message: "L'IA contrôle le résultat…", progression: 0.72 });
+  const v = await controler(designId, photo0, cv);
+  if (v) {
+    controle = { ...v, passes: 1, corrige: [] };
+    const biais = reglages.biais ?? BIAIS_FIL;
+    const suivant: Reglages = { symetrie: v.symetrie, biais: v.finesse === "plus_fin" ? biais * 1.7 : v.finesse === "plus_plein" ? biais / 1.5 : biais };
+    const change = suivant.biais !== biais || suivant.symetrie !== reglages.symetrie;
+    if (change && (v.note ?? 0) < 9) {
+      onEtape({ message: "Correction automatique du tracé…", progression: 0.78 });
+      await pause();
+      const plan2 = tracer(img, carte, choix, largeurCm * 10, groupes, lab, suivant);
+      if (plan2.elements.length) {
+        const f2 = await fabriquer(plan2, largeurCm, titre, tissu);
+        onEtape({ message: "Nouveau contrôle après correction…", progression: 0.84 });
+        const v2 = await controler(designId, photo0, f2.cv);
+        // on ne garde la correction que si elle est au moins aussi bonne
+        if (!v2 || v2.note === null || v.note === null || v2.note >= v.note) {
+          plan = plan2; pattern = f2.pattern; cv = f2.cv; reglages = suivant;
+          const quoi = v.finesse === "plus_fin" ? "détails fins mieux séparés" : v.finesse === "plus_plein" ? "traits et perles manquants rajoutés" : "symétrie ajustée";
+          controle = { ...(v2 ?? v), passes: 2, corrige: [quoi] };
+        }
+      }
+    }
+  }
 
   onEtape({ message: "Création du fichier machine…", progression: 0.9 });
   const st = stats(pattern);
@@ -136,11 +183,12 @@ export async function numeriser(photo0: HTMLCanvasElement, largeurCm: number, ti
   fd.append("source", source, "photo.jpg");
   fd.append("stats", JSON.stringify(st));
   fd.append("plan", JSON.stringify(plan));
+  if (controle) fd.append("controle", JSON.stringify(controle));
   const res = await fetch("/api/broderie", { method: "POST", headers: { authorization: `Bearer ${await token()}` }, body: fd });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Enregistrement impossible.");
 
   onEtape({ message: "Terminé", progression: 1 });
-  return { designId, plan, pattern, stats: st, dst, exp, apercu, apercuUrl: URL.createObjectURL(apercu) };
+  return { designId, plan, pattern, stats: st, dst, exp, apercu, apercuUrl: URL.createObjectURL(apercu), controle };
 }
 
 export function telecharger(b: Blob, nom: string) {
