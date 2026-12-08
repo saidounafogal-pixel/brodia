@@ -7,8 +7,8 @@ import { texteEnPolygones, policeValide, type Police } from "./fonts";
 export type El =
   | { type: "circle"; cx: number; cy: number; r: number; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
   | { type: "ellipse"; cx: number; cy: number; rx: number; ry: number; angle?: number; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
-  | { type: "polygon"; points: Pt[]; holes?: Pt[][]; smooth?: boolean; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
-  | { type: "polyline"; points: Pt[]; smooth?: boolean; color: string; width?: number }
+  | { type: "polygon"; points: Pt[]; holes?: Pt[][]; smooth?: boolean; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number; angle?: number }
+  | { type: "polyline"; points: Pt[]; smooth?: boolean; color: string; width?: number; style?: "perles"; ferme?: boolean }
   | { type: "text"; text: string; box: [number, number, number, number]; font?: Police; color: string; outline?: string; outline_width?: number }
   | { type: "arc"; cx: number; cy: number; r: number; start: number; end: number; color: string; width?: number }
   | { type: "cross"; points: Pt[]; color: string; cell?: number };
@@ -109,7 +109,10 @@ export function buildDesign(plan: Plan, widthMm: number, name = "BrodIA", tissu?
     } else if (style === "fill" && (el.type === "circle" || el.type === "ellipse" || el.type === "polygon")) {
       const poly: Poly = { outer: ring(el)!.map(T), holes: el.type === "polygon" ? (el.holes ?? []).filter((h) => h.length >= 3).map((h) => (el.smooth ? lisser(h, true) : h).map(T)) : [] };
       if (polyArea(poly) < 1) continue;
-      d.fill(color, poly, FILL_ANGLES[fi++ % FILL_ANGLES.length], "outline" in el ? el.outline?.toLowerCase() : undefined, el.type, ((el as { outline_width?: number }).outline_width ?? 0) * k);
+      const ang = el.type === "polygon" && typeof el.angle === "number" && Number.isFinite(el.angle) ? el.angle : FILL_ANGLES[fi++ % FILL_ANGLES.length];
+      d.fill(color, poly, ang, "outline" in el ? el.outline?.toLowerCase() : undefined, el.type, ((el as { outline_width?: number }).outline_width ?? 0) * k);
+    } else if (el.type === "polyline" && el.style === "perles") {
+      d.perles(color, path(el).map(T), (el.width ?? 1.1 / k) * k, !!el.ferme);
     } else {
       const p = path(el).map(T);
       if (pathLen(p) >= 0.8) d.line(color, p, wMm);

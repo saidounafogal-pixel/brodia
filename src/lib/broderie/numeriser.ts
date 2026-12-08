@@ -15,7 +15,7 @@ export type Resultat = {
   controle: Controle | null;
 };
 /** Verdict du contrôle qualité par l'IA (elle règle le logiciel, elle ne dessine pas). */
-export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; passes: number; corrige: string[] };
+export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; passes: number; corrige: string[]; reglages?: Reglages };
 
 async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTMLCanvasElement): Promise<Omit<Controle, "passes" | "corrige"> | null> {
   try {
@@ -148,8 +148,8 @@ export async function numeriser(photo0: HTMLCanvasElement, largeurCm: number, ti
   if (v) {
     controle = { ...v, passes: 1, corrige: [] };
     const biais = reglages.biais ?? BIAIS_FIL;
-    const suivant: Reglages = { symetrie: v.symetrie, biais: v.finesse === "plus_fin" ? biais * 1.7 : v.finesse === "plus_plein" ? biais / 1.5 : biais };
-    const change = suivant.biais !== biais || suivant.symetrie !== reglages.symetrie;
+    const suivant: Reglages = { symetrie: v.symetrie, perles: v.rendu === "perles", biais: v.finesse === "plus_fin" ? biais * 1.7 : v.finesse === "plus_plein" ? biais / 1.5 : biais };
+    const change = suivant.biais !== biais || suivant.symetrie !== reglages.symetrie || !!suivant.perles !== !!reglages.perles;
     if (change && (v.note ?? 0) < 9) {
       onEtape({ message: "Correction automatique du tracé…", progression: 0.78 });
       await pause();
@@ -160,9 +160,13 @@ export async function numeriser(photo0: HTMLCanvasElement, largeurCm: number, ti
         const v2 = await controler(designId, photo0, f2.cv);
         // on ne garde la correction que si elle est au moins aussi bonne
         if (!v2 || v2.note === null || v.note === null || v2.note >= v.note) {
+          const quoi: string[] = [];
+          if (suivant.perles && !reglages.perles) quoi.push("rendu perlé comme l'original");
+          if (v.finesse === "plus_fin") quoi.push("détails fins mieux séparés");
+          if (v.finesse === "plus_plein") quoi.push("traits et perles manquants rajoutés");
+          if (suivant.symetrie !== reglages.symetrie) quoi.push("symétrie ajustée");
           plan = plan2; pattern = f2.pattern; cv = f2.cv; reglages = suivant;
-          const quoi = v.finesse === "plus_fin" ? "détails fins mieux séparés" : v.finesse === "plus_plein" ? "traits et perles manquants rajoutés" : "symétrie ajustée";
-          controle = { ...(v2 ?? v), passes: 2, corrige: [quoi] };
+          controle = { ...(v2 ?? v), passes: 2, corrige: quoi };
         }
       }
     }
@@ -183,7 +187,7 @@ export async function numeriser(photo0: HTMLCanvasElement, largeurCm: number, ti
   fd.append("source", source, "photo.jpg");
   fd.append("stats", JSON.stringify(st));
   fd.append("plan", JSON.stringify(plan));
-  if (controle) fd.append("controle", JSON.stringify(controle));
+  if (controle) fd.append("controle", JSON.stringify({ ...controle, reglages }));
   const res = await fetch("/api/broderie", { method: "POST", headers: { authorization: `Bearer ${await token()}` }, body: fd });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Enregistrement impossible.");
 
@@ -209,9 +213,9 @@ export async function analyserCouleurs(photo0: HTMLCanvasElement, largeurCm = 15
   return { img, carte, groupes, lab, choix: choixAuto(groupes) };
 }
 
-export async function tracerModele(a: Analyse, choix: Choix, largeurCm: number, titre: string, tissu?: string) {
+export async function tracerModele(a: Analyse, choix: Choix, largeurCm: number, titre: string, tissu?: string, reglages: Reglages = {}) {
   await pause();
-  const plan = tracer(a.img, a.carte, choix, largeurCm * 10, a.groupes, a.lab);
+  const plan = tracer(a.img, a.carte, choix, largeurCm * 10, a.groupes, a.lab, reglages);
   if (!plan.elements.length) throw new Error("Aucune zone brodée : vérifiez les couleurs marquées « tissu ».");
   const { pattern, cv } = await fabriquer(plan, largeurCm, titre, tissu);
   return { plan, pattern, stats: stats(pattern), cv };

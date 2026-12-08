@@ -162,3 +162,28 @@ export function crossChain(path: Pt[], cell = 3.2, legs = 2): Pt[] {
 }
 
 export { pathLen };
+
+/** Point perlé : une rangée de petites perles (colonne satin très courte, 4 passages) le long du tracé,
+ *  reliées par un point droit au ras du rang. Imite les broderies perlées et les points noués. */
+export function perles(path: Pt[], taille = 1.1, pas = 1.7, ferme = false): Pt[] {
+  const W = new PathWalker(path);
+  const L = W.total;
+  const centres: number[] = [];
+  if (L < pas * 0.8) centres.push(L / 2);
+  else if (ferme) { const n = Math.max(1, Math.round(L / pas)); for (let i = 0; i < n; i++) centres.push((L * i) / n); }
+  else { const n = Math.max(1, Math.round(L / pas)); for (let i = 0; i <= n; i++) centres.push((L * i) / n); }
+  // perle ronde : on entre et on sort par l'axe du rang (le fil de liaison passe au milieu, caché sous les perles),
+  // 6 passages croisés en éventail entre les deux bords
+  const h = taille / 2, e = 0.32 * (taille / 1.1);
+  const passes: [number, number][] = [[-e, -1], [-e * 0.6, 1], [-e * 0.2, -1], [e * 0.2, 1], [e * 0.6, -1], [e, 1]];
+  const out: Pt[] = [];
+  for (const t of centres) {
+    const { p, tan } = W.at(t);
+    const nx = -tan[1], ny = tan[0];
+    // largeur réduite aux extrémités de l'éventail : la perle est ronde, pas carrée
+    out.push([p[0] - tan[0] * (e + 0.2), p[1] - tan[1] * (e + 0.2)]);
+    for (const [o, c] of passes) { const k = Math.sqrt(Math.max(0.35, 1 - (o / (e + 0.25)) ** 2)); out.push([p[0] + tan[0] * o + nx * c * h * k, p[1] + tan[1] * o + ny * c * h * k]); }
+    out.push([p[0] + tan[0] * (e + 0.2), p[1] + tan[1] * (e + 0.2)]);
+  }
+  return out;
+}

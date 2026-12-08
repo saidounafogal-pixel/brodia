@@ -88,9 +88,39 @@ function Numerisations() {
             <p className="text-xs text-muted-foreground">{d.width_mm ? `${(Number(d.width_mm) / 10).toFixed(1)} × ${(Number(d.height_mm) / 10).toFixed(1)} cm` : ""} · {new Date(d.created_at).toLocaleDateString("fr-FR")}</p>
             <button onClick={() => dl(d.id, "dst")} className="btn-or mt-2 w-full py-2 text-sm">{busy === d.id + "dst" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}DST</button>
             {d.exp_path && <button onClick={() => dl(d.id, "exp")} className="btn-ligne mt-1.5 w-full py-1.5 text-xs">EXP</button>}
+            <Retour designId={d.id} />
           </div>
         </div>
       ))}
+    </div>
+  );
+}
+
+const DEFAUTS: [string, string][] = [["fil_casse", "Fil cassé, nœuds"], ["discontinu", "Trous, traits coupés"], ["trop_rempli", "Trop rempli, trop épais"], ["different", "Ne ressemble pas"], ["autre", "Autre"]];
+
+/** Après la vraie broderie : le couturier dit si c'est réussi. Ces retours forment la mémoire d'atelier du logiciel. */
+function Retour({ designId }: { designId: string }) {
+  const [etat, setEtat] = useState<"rien" | "defaut" | "merci">("rien");
+  const envoyer = async (reussi: boolean, defaut?: string) => {
+    const { data: u } = await supabase.auth.getUser();
+    if (!u.user) return;
+    const { error } = await supabase.from("design_retours" as never).upsert({ design_id: designId, user_id: u.user.id, reussi, defaut: defaut ?? null, updated_at: new Date().toISOString() } as never);
+    if (error) return void toast.error("Avis non enregistré.");
+    setEtat("merci");
+  };
+  if (etat === "merci") return <p className="mt-2 text-center text-xs text-emerald-400">Merci, le logiciel apprend de votre avis.</p>;
+  if (etat === "defaut") return (
+    <div className="mt-2 flex flex-wrap gap-1">
+      {DEFAUTS.map(([k, l]) => <button key={k} onClick={() => envoyer(false, k)} className="chip !px-2 !py-1 text-[11px]">{l}</button>)}
+    </div>
+  );
+  return (
+    <div className="mt-2">
+      <p className="text-center text-[11px] text-muted-foreground">Une fois brodé :</p>
+      <div className="mt-1 flex gap-1.5">
+        <button onClick={() => envoyer(true)} className="btn-ligne flex-1 py-1 text-xs">Réussi</button>
+        <button onClick={() => setEtat("defaut")} className="btn-ligne flex-1 py-1 text-xs">Raté</button>
+      </div>
     </div>
   );
 }

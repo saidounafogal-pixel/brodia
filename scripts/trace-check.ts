@@ -16,7 +16,7 @@ const img = { data: new Uint8ClampedArray(data), width: info.width, height: info
 const { carte, groupes, lab } = regrouper(img);
 const choix = choixAuto(groupes);
 console.log(groupes.map((g) => `${g.hex} ${(g.part * 100).toFixed(1)}% -> ${choix[g.index]}`).join("\n"));
-const plan = tracer(img, carte, choix, Number(w ?? 200), groupes, lab, { symetrie: process.env.SYM !== "0" });
+const plan = tracer(img, carte, choix, Number(w ?? 200), groupes, lab, { symetrie: process.env.SYM !== "0", perles: process.env.PERLES === "1" });
 console.log("rosaces", JSON.stringify(derniereRosaces.map((r) => ({ c: [Math.round(r.cx), Math.round(r.cy)], n: r.couronnes.map((c) => c.n + "@" + c.accord.toFixed(2)) }))));
 writeFileSync(out + ".json", JSON.stringify(plan));
 const p = buildDesign(plan, Number(w ?? 200)).build();

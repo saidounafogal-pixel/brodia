@@ -166,6 +166,7 @@ export function carteFils(img: Img, carte: Int16Array, choix: Choix, groupes?: G
   const W = img.width, H = img.height;
   const fils = [...new Set(Object.values(choix).filter((v) => v !== "fond"))];
   const m = new Int16Array(carte.length);
+  let purete: Float32Array | null = null;
   if (groupes && lab) {
     const refs: { lab: number[]; f: number }[] = [];
     for (const g of groupes) if (choix[g.index] === "fond" && (g.bord >= 0.1 || g.part >= 0.15)) refs.push({ lab: g.lab, f: -1 });
@@ -191,16 +192,25 @@ export function carteFils(img: Img, carte: Int16Array, choix: Choix, groupes?: G
         if (!melange) refs.push({ lab: m.lab, f });
       }
     });
+    purete = new Float32Array(m.length);
     for (let i = 0; i < m.length; i++) {
       const o = i * 3;
-      let bf = -1, bd = Infinity;
-      for (const r of refs) { const d = ((lab[o]! - r.lab[0]!) ** 2 + (lab[o + 1]! - r.lab[1]!) ** 2 + (lab[o + 2]! - r.lab[2]!) ** 2) * (r.f >= 0 ? biais : 1); if (d < bd) { bd = d; bf = r.f; } }
+      let bf = -1, bd = Infinity, dTissu = Infinity, dFil = Infinity;
+      for (const r of refs) {
+        const d0 = (lab[o]! - r.lab[0]!) ** 2 + (lab[o + 1]! - r.lab[1]!) ** 2 + (lab[o + 2]! - r.lab[2]!) ** 2;
+        if (r.f < 0) dTissu = Math.min(dTissu, d0); else dFil = Math.min(dFil, d0);
+        const d = d0 * (r.f >= 0 ? biais : 1);
+        if (d < bd) { bd = d; bf = r.f; }
+      }
       m[i] = bf;
+      // pureté : 1 = fil franc, 0 = tissu ; sert à reconnaître les zones perlées (alternance rapide fil / tissu)
+      const a = Math.sqrt(dTissu), b = Math.sqrt(dFil);
+      purete[i] = a / (a + b + 1e-6);
     }
   } else for (let i = 0; i < carte.length; i++) { const f = choix[carte[i]!] ?? "fond"; m[i] = f === "fond" ? -1 : fils.indexOf(f); }
   // nettoyage léger : rayon ≈ 0,2 mm, pour garder les petits points et les traits fins
   const r = Math.max(1, Math.round(0.2 / mmPx));
-  return { fils, carte: majorite(m, W, H, fils.length, r) };
+  return { fils, carte: majorite(m, W, H, fils.length, r), purete };
 }
 
 /** Distance (en pixels) de chaque pixel du masque au tissu le plus proche (chanfrein 3-4, approx. euclidienne). */
@@ -281,8 +291,10 @@ function traces(sk: Uint8Array, W: number, H: number): Pt[][] {
 /** Réglages du tracé (choisis par le contrôle qualité de l'IA) :
  *  symetrie : corrige les rosaces par leur symétrie ; biais : > 1 sépare mieux les détails fins (perles, jours),
  *  < 1 garde davantage de fil (traits pâles ou flous). */
-export type Reglages = { symetrie?: boolean; biais?: number };
+export type Reglages = { symetrie?: boolean; biais?: number; perles?: boolean };
 export let derniereRosaces: Rosace[] = [];
+const TAILLE_PERLE = 1.3, PAS_PERLE = 1.6; // mm (taille d'une perle, écart entre deux rangs)
+function centre(r: Pt[]): Pt { let x = 0, y = 0; for (const p of r) { x += p[0]; y += p[1]; } return [x / r.length, y / r.length]; }
 
 export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: number, groupes?: Groupe[], lab?: Float32Array, reglages: Reglages = {}): Plan {
   const W = img.width, H = img.height;
@@ -315,14 +327,33 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
     const v = new Float64Array(W * H);
     for (let i = 0; i < v.length; i++) v[i] = large[i]!;
     const mp = gen(v as unknown as number[])[0];
-    for (const poly of mp?.coordinates ?? []) {
+    if (reglages.perles) {
+      // broderie perlée : chaque zone devient des rangs de perles qui suivent le contour (tous les 1,7 mm vers l'intérieur)
+      const F = new Float64Array(W * H);
+      let dmax = 0;
+      for (let i = 0; i < F.length; i++) if (large[i]) { F[i] = dt[i]!; dmax = Math.max(dmax, dt[i]!); }
+      for (let lv = 0.8 / mm; lv <= dmax; lv += PAS_PERLE / mm) {
+        const g = contours().size([W, H]).thresholds([lv]).smooth(true)(F as unknown as number[])[0];
+        for (const poly of g?.coordinates ?? []) for (const r of poly) {
+          const ring = simplify(r.slice(0, -1) as Pt[], tol);
+          const L = perimetre(ring) * mm;
+          if (ring.length < 3 || L < 1.2) continue;
+          els.push({ a: L, ordre: 0, e: { type: "polyline", points: ring, color: hex, width: TAILLE_PERLE / mm, style: "perles", ferme: true } as Plan["elements"][number] });
+        }
+      }
+    } else for (const poly of mp?.coordinates ?? []) {
       const [ext, ...trous] = poly.map((r) => simplify(r.slice(0, -1) as Pt[], tol));
       if (!ext || ext.length < 3) continue;
       const a = aire(ext);
       if (a * mm * mm < 4) continue;
       if (((2 * a) / perimetre(ext)) * mm < 0.8) continue;
       const holes = trous.filter((t) => t.length >= 3 && aire(t) * mm * mm >= 0.6); // les jours de la dentelle (≥ 0,6 mm²) restent ouverts
-      els.push({ a, ordre: 0, e: { type: "polygon", points: ext, color: hex, style: "fill", ...(holes.length ? { holes } : {}) } as Plan["elements"][number] });
+      // dans une rosace, les points partent en rayons depuis le centre : reflet du fil régulier tout autour
+      let angle: number | undefined;
+      const [gx, gy] = centre(ext);
+      const ros = derniereRosaces.find((q) => Math.hypot(gx - q.cx, gy - q.cy) <= q.r * 1.1);
+      if (ros && Math.hypot(gx - ros.cx, gy - ros.cy) > ros.r * 0.15) angle = Math.round((Math.atan2(gy - ros.cy, gx - ros.cx) * 180) / Math.PI);
+      els.push({ a, ordre: 0, e: { type: "polygon", points: ext, color: hex, style: "fill", ...(holes.length ? { holes } : {}), ...(angle !== undefined ? { angle } : {}) } as Plan["elements"][number] });
     }
 
     // 2. parties fines : composantes connexes -> petit point (satin court) ou trait (squelette)
@@ -330,6 +361,7 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
     const fin0 = fin;
     fin = fermer(fin0, W, H, Math.max(1, Math.round(0.35 / mm)));
     const lbl = new Int32Array(W * H).fill(-1);
+    const brut: { t: Pt[]; a: number }[] = [];
     let nc = 0;
     for (let i0 = 0; i0 < fin.length; i0++) {
       if (!fin[i0] || lbl[i0]! >= 0) continue;
@@ -354,21 +386,26 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
         const cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, L = Math.max(x1 - x0 + 1, y1 - y0 + 1) * 0.42;
         const horiz = x1 - x0 >= y1 - y0;
         const pts: Pt[] = horiz ? [[cx - L, cy], [cx + L, cy]] : [[cx, cy - L], [cx, cy + L]];
-        els.push({ a: comp.length, ordre: 2, e: { type: "polyline", points: pts, color: hex, width: Math.min(x1 - x0 + 1, y1 - y0 + 1) * 0.9 } as Plan["elements"][number] });
+        els.push({ a: comp.length, ordre: 2, e: reglages.perles
+          ? { type: "polyline", points: pts, color: hex, width: Math.max(TAILLE_PERLE / mm, Math.min(x1 - x0 + 1, y1 - y0 + 1) * 0.9), style: "perles" } as Plan["elements"][number]
+          : { type: "polyline", points: pts, color: hex, width: Math.min(x1 - x0 + 1, y1 - y0 + 1) * 0.9 } as Plan["elements"][number] });
         continue;
       }
       // squelette calculé dans le cadre de la composante seulement (bien plus rapide que sur toute l'image)
       const bx0 = Math.max(0, x0 - 2), by0 = Math.max(0, y0 - 2), sw = Math.min(W, x1 + 3) - bx0, sh = Math.min(H, y1 + 3) - by0;
       const sub = new Uint8Array(sw * sh);
       for (const i of comp) { const x = i % W, y = (i - x) / W; sub[(y - by0) * sw + (x - bx0)] = 1; }
-      for (const t0 of traces(squelette(sub, sw, sh), sw, sh)) {
-        const t = t0.map(([x, y]) => [x + bx0, y + by0] as Pt);
-        const L = t.reduce((s2, p, k) => (k ? s2 + Math.hypot(p[0] - t[k - 1]![0], p[1] - t[k - 1]![1]) : 0), 0) * mm;
-        if (L < 1) continue;
-        const ds = t.map((p) => dt[Math.floor(p[1]) * W + Math.floor(p[0])]!).sort((a2, b2) => a2 - b2);
-        const largeurPx = Math.max(1.5, 2 * ds[Math.floor(ds.length / 2)]!);
-        els.push({ a: comp.length, ordre: 1, e: { type: "polyline", points: simplify(t, tol), color: hex, width: largeurPx } as Plan["elements"][number] });
-      }
+      for (const t0 of traces(squelette(sub, sw, sh), sw, sh)) brut.push({ t: t0.map(([x, y]) => [x + bx0, y + by0] as Pt), a: comp.length });
+    }
+    // continuité : les traits coupés (flou, reflet) sont reliés quand ils se prolongent l'un l'autre
+    for (const { t, a } of relierTraits(brut, 1.2 / mm, 0.35 / mm)) {
+      const L = t.reduce((s2, p, k) => (k ? s2 + Math.hypot(p[0] - t[k - 1]![0], p[1] - t[k - 1]![1]) : 0), 0) * mm;
+      if (L < 1) continue;
+      const ds = t.map((p) => dt[Math.min(H - 1, Math.max(0, Math.floor(p[1]))) * W + Math.min(W - 1, Math.max(0, Math.floor(p[0])))]!).sort((a2, b2) => a2 - b2);
+      const largeurPx = Math.max(1.5, 2 * ds[Math.floor(ds.length / 2)]!);
+      els.push({ a, ordre: 1, e: reglages.perles
+        ? { type: "polyline", points: simplify(t, tol), color: hex, width: TAILLE_PERLE / mm, style: "perles" } as Plan["elements"][number]
+        : { type: "polyline", points: simplify(t, tol), color: hex, width: largeurPx } as Plan["elements"][number] });
     }
   });
   // remplissages d'abord (du plus grand au plus petit), puis traits, puis petits points
@@ -398,4 +435,69 @@ function fermer(m: Uint8Array, W: number, H: number, r: number) {
     return o;
   };
   return passe(passe(m, true), false);
+}
+
+/** Relie bout à bout les traits qui se prolongent (écart < gap, même direction ; ou écart minuscule < colle). */
+export function relierTraits(traits: { t: Pt[]; a: number }[], gap: number, colle: number): { t: Pt[]; a: number }[] {
+  const n = traits.length;
+  if (n < 2) return traits;
+  type Bout = { k: number; fin: 0 | 1; p: Pt; dir: Pt };
+  const bouts: Bout[] = [];
+  traits.forEach(({ t }, k) => {
+    if (t.length < 2) return;
+    const m = Math.min(3, t.length - 1);
+    const a = t[0]!, a2 = t[m]!, b = t[t.length - 1]!, b2 = t[t.length - 1 - m]!;
+    const nrm = (v: Pt): Pt => { const L = Math.hypot(v[0], v[1]) || 1; return [v[0] / L, v[1] / L]; };
+    bouts.push({ k, fin: 0, p: a, dir: nrm([a[0] - a2[0], a[1] - a2[1]]) }, { k, fin: 1, p: b, dir: nrm([b[0] - b2[0], b[1] - b2[1]]) });
+  });
+  // grille pour ne comparer que les bouts voisins
+  const cell = Math.max(1, gap), grille = new Map<string, number[]>();
+  bouts.forEach((b, i) => { const key = `${Math.floor(b.p[0] / cell)},${Math.floor(b.p[1] / cell)}`; (grille.get(key) ?? grille.set(key, []).get(key)!).push(i); });
+  const cands: [number, number, number][] = [];
+  bouts.forEach((A, i) => {
+    const cx = Math.floor(A.p[0] / cell), cy = Math.floor(A.p[1] / cell);
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (const j of grille.get(`${cx + dx},${cy + dy}`) ?? []) {
+      if (j <= i) continue;
+      const B = bouts[j]!;
+      if (B.k === A.k) continue;
+      const gx = B.p[0] - A.p[0], gy = B.p[1] - A.p[1], d = Math.hypot(gx, gy);
+      if (d > gap) continue;
+      const cA = d ? (A.dir[0] * gx + A.dir[1] * gy) / d : 1, cB = d ? -(B.dir[0] * gx + B.dir[1] * gy) / d : 1;
+      if (d > colle && (cA < 0.55 || cB < 0.55)) continue;
+      cands.push([d * (2 - Math.min(cA, cB)), i, j]);
+    }
+  });
+  cands.sort((p, q) => p[0] - q[0]);
+  const lien = new Int32Array(bouts.length).fill(-1);
+  for (const [, i, j] of cands) if (lien[i]! < 0 && lien[j]! < 0) { lien[i] = j; lien[j] = i; }
+  const idx = new Map<string, number>(); bouts.forEach((b, i) => idx.set(`${b.k}:${b.fin}`, i));
+  const vu = new Uint8Array(n), out: { t: Pt[]; a: number }[] = [];
+  for (let k0 = 0; k0 < n; k0++) {
+    if (vu[k0] || traits[k0]!.t.length < 2) continue;
+    // remonter jusqu'au début de la chaîne
+    let k = k0, entree: 0 | 1 = 0, garde = 0;
+    for (;;) {
+      const bi: number = idx.get(`${k}:${entree}`)!, autre: number = lien[bi]!;
+      if (autre < 0 || garde++ > n) break;
+      const B: Bout = bouts[autre]!;
+      if (B.k === k0) break;
+      k = B.k; entree = B.fin === 0 ? 1 : 0;
+    }
+    // descendre la chaîne
+    const pts: Pt[] = []; let a = 0;
+    for (let g = 0; g <= n; g++) {
+      if (vu[k]) break;
+      vu[k] = 1;
+      const t = traits[k]!.t;
+      pts.push(...(entree === 0 ? t : t.slice().reverse()));
+      a += traits[k]!.a;
+      const sortie: 0 | 1 = entree === 0 ? 1 : 0;
+      const autre = lien[idx.get(`${k}:${sortie}`)!]!;
+      if (autre < 0) break;
+      const B = bouts[autre]!;
+      k = B.k; entree = B.fin;
+    }
+    if (pts.length > 1) out.push({ t: pts, a });
+  }
+  return out;
 }

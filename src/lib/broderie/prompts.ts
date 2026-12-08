@@ -73,4 +73,5 @@ Réglages possibles :
   "plus_plein" si des détails de la photo manquent ou sont coupés (traits discontinus, perles absentes, contours troués) ;
   "ok" sinon. Si les deux défauts existent, choisis le plus gênant.
 - "symetrie": true si l'original est une rosace ou un mandala (motif répété régulièrement autour d'un centre), sinon false.
-Réponds uniquement en JSON : {"note": entier 0 à 10 (fidélité et propreté de la simulation), "defauts": [phrases courtes en français, 5 au plus, précises : où et quoi], "finesse": "plus_fin"|"plus_plein"|"ok", "symetrie": true|false}`;
+- "rendu": "perles" si les surfaces de l'original sont faites de petites perles, de points noués ou de rangées de petits points (broderie perlée, typique des boubous) ; "plein" si ce sont des surfaces lisses (satin, remplissage serré).
+Réponds uniquement en JSON : {"note": entier 0 à 10 (fidélité et propreté de la simulation), "defauts": [phrases courtes en français, 5 au plus, précises : où et quoi], "finesse": "plus_fin"|"plus_plein"|"ok", "symetrie": true|false, "rendu": "perles"|"plein"}`;

@@ -1,7 +1,7 @@
 /** Assemblage : éléments -> ordre de couture (regroupement des couleurs) -> points machine (0,1 mm). */
 import { tissuPar, TISSU_DEFAUT, type Tissu } from "./tissus";
 import { type Pt, type Poly, inPoly, resample, pathLen, dist, simplify } from "./geom";
-import { tatami, satin, running, crossChain } from "./stitches";
+import { tatami, satin, running, crossChain, perles } from "./stitches";
 
 export const STITCH = 0, JUMP = 1, TRIM = 2, COLOR_CHANGE = 3, END = 4;
 export type Cmd = typeof STITCH | typeof JUMP | typeof TRIM | typeof COLOR_CHANGE | typeof END;
@@ -34,6 +34,13 @@ export class Design {
     if (path.length < 2) return;
     const b = width <= 0.8 ? running(path, 2.0, true) : satin(path, Math.min(7, width), this.tissu.densiteSatin, true, this.tissu.compensation);
     this.add({ color, label, blocks: [b], ulCount: 0, trait: { path, r: Math.max(0.5, Math.min(7, width) / 2) } });
+  }
+
+  /** Rangée de perles le long d'un tracé (contour ou rang intérieur d'une zone perlée). */
+  perles(color: string, path: Pt[], taille = 1.1, ferme = false) {
+    if (path.length < 2) return;
+    const t = Math.max(0.8, Math.min(1.6, taille));
+    this.add({ color, label: "perles", blocks: [perles(path, t, t * 1.25, ferme)], ulCount: 0, trait: { path, r: t / 2 + 0.3 } });
   }
 
   cross(color: string, path: Pt[], cell = 3.2, label = "croix") {
@@ -93,9 +100,11 @@ export class Design {
       const L = dist(p, q) || 1;
       // point d'arrêt : aller-retour de 0,8 mm sans repiquer plusieurs fois le même trou
       const u: Pt = [((q[0] - p[0]) / L) * 0.8, ((q[1] - p[1]) / L) * 0.8];
-      for (const f of [1, 0.4, 1, 0]) S([p[0] + u[0] * f, p[1] + u[1] * f]);
+      for (const f of [1, 0.4, 1, 0]) Sc([p[0] + u[0] * f, p[1] + u[1] * f]);
     };
     let piqures: Piqures = new Map();
+    // point compté : arrêts et déplacements passent aussi par le compteur de piqûres (jamais plus de 5 au même endroit)
+    const Sc = (p: Pt) => { if (autour(piqures, p) > MAX_PIQURES) return; const k = caseDe(p); piqures.set(k, (piqures.get(k) ?? 0) + 1); S(p); };
     let nVoyages = 0;
     let traits: { path: Pt[]; r: number }[] = []; // traits déjà brodés de la couleur en cours (on peut voyager le long)
     let couverts: Poly[] = []; // zones remplies de la couleur en cours (on peut voyager dessus sans que ça se voie)
@@ -145,8 +154,8 @@ export class Design {
           const hidden = d > 0.2 && d < 25 && (sousRemplissage || surBrode);
           const chemin = !hidden && d > 2 && op.poly && bi > 0 && d < 80 ? cheminDans(op.poly, last, p0) : null;
           if (d <= 2) tie = false;
-          else if (chemin) { for (const p of echantillonner(chemin, 3, (nVoyages++ * 0.37) % 1)) S(p); tie = false; }
-          else if (hidden) { for (const p of resample([last, p0], 3).slice(1, -1)) S(p); tie = false; }
+          else if (chemin) { for (const p of echantillonner(chemin, 3, (nVoyages++ * 0.37) % 1)) Sc(p); tie = false; }
+          else if (hidden) { for (const p of resample([last, p0], 3).slice(1, -1)) Sc(p); tie = false; }
           else { lock(last, prev ?? last); st.push([last[0] * 10, last[1] * 10, TRIM]); S(p0, JUMP); }
         } else S(p0, JUMP);
         S(p0);
@@ -248,9 +257,17 @@ function procheTrait(p: Pt, t: { path: Pt[]; r: number }) {
  *  2. jamais plus de 4 piqûres d'un même fil dans un carré de 0,4 mm : l'empilement fait des nœuds et casse l'aiguille ;
  *  3. aucun point plus long que 4,5 mm dans un remplissage ou un contour (découpage automatique).
  *  Le point de croix, qui partage volontairement ses trous d'angle, est exempté. Les points d'arrêt ne passent pas par ici. */
-export const MIN_POINT_MM = 0.4, CASE_MM = 0.4, MAX_PIQURES = 4;
+export const MIN_POINT_MM = 0.4, CASE_MM = 0.2, MAX_PIQURES = 5;
 export type Piqures = Map<number, number>;
-const caseDe = (p: Pt) => (Math.floor(p[0] / CASE_MM) * 73856093) ^ (Math.floor(p[1] / CASE_MM) * 19349663);
+const cle = (i: number, j: number) => i * 73856093 ^ j * 19349663;
+const caseDe = (p: Pt) => cle(Math.floor(p[0] / CASE_MM), Math.floor(p[1] / CASE_MM));
+/** Piqûres déjà faites autour du point (fenêtre de 0,6 mm, indépendante de tout quadrillage). */
+function autour(piqures: Piqures, p: Pt) {
+  const i = Math.floor(p[0] / CASE_MM), j = Math.floor(p[1] / CASE_MM);
+  let n = 0;
+  for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) n += piqures.get(cle(i + di, j + dj)) ?? 0;
+  return n;
+}
 export function nettoyerBloc(b: Pt[], piqures: Piqures): Pt[] {
   if (b.length < 2) return b;
   const out: Pt[] = [b[0]!];
@@ -258,9 +275,9 @@ export function nettoyerBloc(b: Pt[], piqures: Piqures): Pt[] {
   for (let i = 1; i < b.length; i++) {
     const p = b[i]!, dernier = i === b.length - 1;
     if (!dernier && dist(p, out[out.length - 1]!) < MIN_POINT_MM) continue;
-    const k = caseDe(p), n = piqures.get(k) ?? 0;
-    if (!dernier && n >= MAX_PIQURES) continue;
-    piqures.set(k, n + 1);
+    const k = caseDe(p);
+    if (!dernier && autour(piqures, p) >= MAX_PIQURES) continue;
+    piqures.set(k, (piqures.get(k) ?? 0) + 1);
     out.push(p);
   }
   // le dernier point ne doit pas non plus être trop proche de l'avant-dernier
