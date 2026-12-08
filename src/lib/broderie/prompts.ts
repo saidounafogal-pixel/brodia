@@ -79,7 +79,7 @@ Réponds uniquement en JSON : {"note": entier 0 à 10 (fidélité et propreté d
 /** Repérage : où est la broderie sur la photo (le reste = vêtement, mannequin, décor). */
 export const LOCALISER_SYSTEM = `Tu repères les broderies sur la photo d'un vêtement.
 Une broderie = des motifs cousus en fil sur le tissu (étoiles, damiers, losanges, rosaces, texte, galons brodés).
-Ce qui N'EST PAS de la broderie : le vêtement lui-même, ses coutures, plis, poches, boutons, col uni, le mannequin, la personne, le pantalon, le fond, les accessoires.
+Ce qui N'EST PAS de la broderie : le vêtement lui-même, ses coutures, plis, poches, boutons, le col (sauf motifs en fil visibles dessus), le mannequin, la personne, le pantalon, le fond, les accessoires.
 Réponds uniquement en JSON : {"motifs": [{"nom": "description courte en français", "box_2d": [ymin, xmin, ymax, xmax]}]}
 Coordonnées normalisées de 0 à 1000 (0,0 = haut gauche de l'image). Un cadre par motif distinct, au plus près du motif, sans marge. Liste vide si aucune broderie.`;
 
@@ -90,4 +90,5 @@ export const VECTORISER_REGLES = `Règles strictes de fidélité :
 - Damier ou bande de carrés : un polygon par carré brodé, alignés sur une grille régulière.
 - Étoile, rosace : branches identiques réparties régulièrement autour du centre mesuré.
 - Traits fins (contours de losanges, rayons) : polyline avec leur épaisseur réelle en px (au moins 2 px).
-- La couleur du tissu va dans "fabric" et n'est JAMAIS un élément.`;
+- La couleur du tissu va dans "fabric" et n'est JAMAIS un élément.
+- Le col, les coutures, les boutons, les poches et le fond de la photo (mur, studio visible autour du cou ou des épaules) ne sont PAS de la broderie : ne les relève jamais. Un col n'est brodé que si des motifs en fil y sont visibles (ex. damier qui continue sur le col) ; relève alors seulement ces motifs.`;
