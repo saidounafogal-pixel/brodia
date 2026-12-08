@@ -293,7 +293,7 @@ function traces(sk: Uint8Array, W: number, H: number): Pt[][] {
  *  < 1 garde davantage de fil (traits pâles ou flous). */
 export type Reglages = { symetrie?: boolean; biais?: number; perles?: boolean };
 export let derniereRosaces: Rosace[] = [];
-const TAILLE_PERLE = 1.3, PAS_PERLE = 1.6; // mm (taille d'une perle, écart entre deux rangs)
+const TAILLE_PERLE = 1.6, PAS_PERLE = 1.45; // mm (taille d'une perle, écart entre deux rangs)
 function centre(r: Pt[]): Pt { let x = 0, y = 0; for (const p of r) { x += p[0]; y += p[1]; } return [x / r.length, y / r.length]; }
 
 export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: number, groupes?: Groupe[], lab?: Float32Array, reglages: Reglages = {}): Plan {

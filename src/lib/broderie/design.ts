@@ -39,8 +39,8 @@ export class Design {
   /** Rangée de perles le long d'un tracé (contour ou rang intérieur d'une zone perlée). */
   perles(color: string, path: Pt[], taille = 1.1, ferme = false) {
     if (path.length < 2) return;
-    const t = Math.max(0.8, Math.min(1.6, taille));
-    this.add({ color, label: "perles", blocks: [perles(path, t, t * 1.25, ferme)], ulCount: 0, trait: { path, r: t / 2 + 0.3 } });
+    const t = Math.max(0.8, Math.min(1.8, taille));
+    this.add({ color, label: "perles", blocks: [perles(path, t, t * 1.0, ferme)], ulCount: 0, trait: { path, r: t / 2 + 0.3 } });
   }
 
   cross(color: string, path: Pt[], cell = 3.2, label = "croix") {
