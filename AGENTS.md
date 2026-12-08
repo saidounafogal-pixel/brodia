@@ -17,7 +17,7 @@
 ## Lois de fidélité (validées par le fondateur, décembre 2026)
 1. **La géométrie vient toujours des pixels de la photo.** L'IA ne redessine jamais un motif (`MISE_AU_PROPRE_IA = false`) : un dessin d'IA, même Opus, s'écarte de l'original.
 2. **L'IA guide, elle ne dessine pas** (Claude Opus 5.5 via OpenRouter, Gemini en secours) : repérer les broderies et leur emplacement, distinguer fil / tissu / couture, choisir les fils, contrôler le résultat et régler le moteur.
-3. **Jamais brodé :** le tissu, le col, l'encolure, la patte de boutonnage, les empiècements cousus, les boutons, les poches et leurs passepoils, le fond de la photo. Seuls les cadres de motifs repérés sont brodés.
+3. **Jamais brodé :** le tissu, les boutons, les poches et leurs passepoils, un col en tissu uni, le fond de la photo, les logos de marque. **Brodés :** l'encolure, la patte et le plastron quand ce sont des bandes de fil (cas fréquent sur les boubous). Les cadres de l'IA sélectionnent des morceaux de fil entiers, ils ne coupent jamais un motif.
 4. **Motifs répétés :** la copie la moins déformée (la plus symétrique) sert de modèle et remplace les autres, remise à leur taille et à leur place. Rosaces : correction par symétrie radiale.
 5. **Traits jusqu'à 4 mm :** colonne satin le long de l'axe du trait (nœuds, entrelacs). Au-delà : remplissage tatami.
 6. **Un fichier par emplacement** (devant, manche gauche, manche droite, dos…), même échelle pour tous, mêmes fils que le devant.

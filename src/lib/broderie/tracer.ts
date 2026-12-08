@@ -393,12 +393,25 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
   let propre = cf.carte;
   derniereRosaces = [];
   if (reglages.zones?.length) {
-    const garde = new Uint8Array(W * H);
+    // Les cadres de l'IA sont approximatifs : on ne coupe JAMAIS un motif au bord d'un cadre.
+    // On garde chaque morceau de fil (composante connexe) qui touche un cadre, en entier ; on retire ceux qui n'en touchent aucun.
+    const dans = new Uint8Array(W * H);
     for (const [a, b, c, d] of reglages.zones) {
-      const X0 = Math.max(0, Math.floor(a * W) - 3), Y0 = Math.max(0, Math.floor(b * H) - 3), X1 = Math.min(W - 1, Math.ceil(c * W) + 3), Y1 = Math.min(H - 1, Math.ceil(d * H) + 3);
-      for (let y = Y0; y <= Y1; y++) garde.fill(1, y * W + X0, y * W + X1 + 1);
+      const X0 = Math.max(0, Math.floor(a * W)), Y0 = Math.max(0, Math.floor(b * H)), X1 = Math.min(W - 1, Math.ceil(c * W)), Y1 = Math.min(H - 1, Math.ceil(d * H));
+      for (let y = Y0; y <= Y1; y++) dans.fill(1, y * W + X0, y * W + X1 + 1);
     }
-    propre = propre.map((v, i) => (garde[i] ? v : -1)) as Int16Array;
+    const vu = new Uint8Array(W * H), out = propre.slice();
+    for (let s0 = 0; s0 < W * H; s0++) {
+      if (propre[s0]! < 0 || vu[s0]) continue;
+      const pile = [s0], comp: number[] = []; vu[s0] = 1; let touche = 0;
+      while (pile.length) {
+        const i = pile.pop()!; comp.push(i); if (dans[i]) touche++;
+        const x = i % W;
+        for (const k of [i - 1, i + 1, i - W, i + W]) if (k >= 0 && k < W * H && !vu[k] && propre[k]! >= 0 && Math.abs((k % W) - x) <= 1) { vu[k] = 1; pile.push(k); }
+      }
+      if (touche < Math.max(3, comp.length * 0.2)) for (const i of comp) out[i] = -1;
+    }
+    propre = out;
   }
   if (reglages.symetrie !== false) {
     propre = repetitions(propre, W, H, mm).carte;

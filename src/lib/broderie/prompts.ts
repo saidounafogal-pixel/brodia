@@ -73,7 +73,7 @@ Réglages possibles :
 - "finesse": "plus_fin" si la simulation est trop remplie (des espaces de tissu visibles sur la photo sont bouchés, des perles ou traits voisins ont fusionné en masse) ;
   "plus_plein" si des détails de la photo manquent ou sont coupés (traits discontinus, perles absentes, contours troués) ;
   "ok" sinon. Si les deux défauts existent, choisis le plus gênant.
-- Ne compte JAMAIS comme défaut l'absence du col, de l'encolure, d'une patte de boutonnage, d'un empiècement de tissu cousu, des boutons, des poches ou de leurs passepoils : ce sont des pièces de couture, pas de la broderie. Juge uniquement les motifs brodés en fil.
+- Ne compte pas comme défaut l'absence des boutons, des poches, de leurs passepoils ou d'un col en tissu uni. En revanche une encolure ou une patte brodée (bande de fil) absente EST un défaut.
 - "symetrie": true si l'original est une rosace ou un mandala (motif répété régulièrement autour d'un centre), sinon false.
 - "rendu": "perles" si les surfaces de l'original sont faites de petites perles, de points noués ou de rangées de petits points (broderie perlée, typique des boubous) ; "plein" si ce sont des surfaces lisses (satin, remplissage serré).
 Réponds uniquement en JSON : {"note": entier 0 à 10 (fidélité et propreté de la simulation), "defauts": [phrases courtes en français, 5 au plus, précises : où et quoi], "finesse": "plus_fin"|"plus_plein"|"ok", "symetrie": true|false, "rendu": "perles"|"plein"}`;
@@ -81,7 +81,8 @@ Réponds uniquement en JSON : {"note": entier 0 à 10 (fidélité et propreté d
 /** Repérage : où est la broderie sur la photo (le reste = vêtement, mannequin, décor). */
 export const LOCALISER_SYSTEM = `Tu repères les broderies sur la photo d'un vêtement.
 Une broderie = des motifs cousus en fil sur le tissu (étoiles, damiers, losanges, rosaces, texte, galons brodés).
-Ce qui N'EST PAS de la broderie : le vêtement lui-même, ses coutures, plis, poches et leurs passepoils ou liserés de couture, boutons, le col (sauf motifs en fil visibles dessus), le mannequin, la personne, le pantalon, le fond, les accessoires.
+Sur les boubous, l'encolure, la patte de boutonnage et le plastron sont très souvent BRODÉS (bande en point satin ou remplissage serré, souvent d'une autre couleur que le tissu, avec un aspect de fil brillant ou strié) : dans ce cas ce sont des motifs, relève-les (emplacement "devant").
+Ce qui N'EST PAS de la broderie : le tissu lui-même, les coutures, plis, poches et leurs passepoils, les boutons, un col en tissu uni sans fil, le mannequin, la personne, le pantalon, le fond, les accessoires, les logos et étiquettes de la marque.
 Cherche PARTOUT : devant (poitrine, ventre, plastron), manches et avant-bras, épaules, dos, bas du vêtement. Une bande brodée le long d'une manche est un motif à part entière.
 Pour chaque motif, indique son emplacement sur le vêtement (chaque emplacement se brode dans son propre cadre de machine) :
 "devant" (poitrine, ventre, plastron, bas du devant), "manche_gauche" et "manche_droite" (gauche/droite DE L'IMAGE), "dos", "col" (seulement si des motifs en fil sont brodés sur le col), "autre".
