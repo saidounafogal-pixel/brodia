@@ -106,17 +106,17 @@ export function aLaBonneTaille(photo: HTMLCanvasElement, largeurCm: number): HTM
 }
 
 /** L'IA repère la broderie sur la photo (vêtement entier, mannequin…) et on recadre dessus. */
-async function recadrerSurBroderie(photo: HTMLCanvasElement): Promise<{ cv: HTMLCanvasElement; motifs: string[] }> {
+async function recadrerSurBroderie(photo: HTMLCanvasElement): Promise<{ cv: HTMLCanvasElement; motifs: string[]; zones: [number, number, number, number][] }> {
   try {
     const r = await fetch("/api/ia", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
       body: JSON.stringify({ kind: "localiser", images: [{ label: "Photo :", data: jpegBase64(photo, 0.85) }] }),
     });
-    if (!r.ok) return { cv: photo, motifs: [] };
+    if (!r.ok) return { cv: photo, motifs: [], zones: [] };
     const { motifs } = (await r.json()) as { motifs?: { nom?: string; box_2d?: number[] }[] };
     const ok = (motifs ?? []).filter((m) => Array.isArray(m.box_2d) && m.box_2d.length === 4 && m.box_2d.every((v) => Number.isFinite(v)));
-    if (!ok.length) return { cv: photo, motifs: [] };
+    if (!ok.length) return { cv: photo, motifs: [], zones: [] };
     const W = photo.width, H = photo.height;
     let y0 = 1000, x0 = 1000, y1 = 0, x1 = 0;
     for (const m of ok) { const [a, b, c, d] = m.box_2d!; y0 = Math.min(y0, a!); x0 = Math.min(x0, b!); y1 = Math.max(y1, c!); x1 = Math.max(x1, d!); }
@@ -124,12 +124,17 @@ async function recadrerSurBroderie(photo: HTMLCanvasElement): Promise<{ cv: HTML
     const mx = (x1 - x0) * 0.1 + 15, my = (y1 - y0) * 0.1 + 15;
     const X0 = Math.max(0, Math.floor(((x0 - mx) / 1000) * W)), X1 = Math.min(W, Math.ceil(((x1 + mx) / 1000) * W));
     const Y0 = Math.max(0, Math.floor(((y0 - my) / 1000) * H)), Y1 = Math.min(H, Math.ceil(((y1 + my) / 1000) * H));
-    if (X1 - X0 < 20 || Y1 - Y0 < 20 || (X1 - X0) * (Y1 - Y0) > 0.85 * W * H) return { cv: photo, motifs: ok.map((m) => String(m.nom ?? "")) };
+    // cadre de chaque motif, en fractions de l'image recadrée (marge de 4 %)
+    const cadre = (cx0: number, cy0: number, cw: number, ch: number) => ok.map((m) => {
+      const [a, b, c, d] = m.box_2d!; const px = (d! - b!) * 0.04, py = (c! - a!) * 0.04;
+      return [((b! - px) / 1000 * W - cx0) / cw, ((a! - py) / 1000 * H - cy0) / ch, ((d! + px) / 1000 * W - cx0) / cw, ((c! + py) / 1000 * H - cy0) / ch] as [number, number, number, number];
+    });
+    if (X1 - X0 < 20 || Y1 - Y0 < 20 || (X1 - X0) * (Y1 - Y0) > 0.85 * W * H) return { cv: photo, motifs: ok.map((m) => String(m.nom ?? "")), zones: cadre(0, 0, W, H) };
     const cv = document.createElement("canvas");
     cv.width = X1 - X0; cv.height = Y1 - Y0;
     cv.getContext("2d")!.drawImage(photo, X0, Y0, cv.width, cv.height, 0, 0, cv.width, cv.height);
-    return { cv: toCanvas(cv, 1000), motifs: ok.map((m) => String(m.nom ?? "")) };
-  } catch { return { cv: photo, motifs: [] }; }
+    return { cv: toCanvas(cv, 1000), motifs: ok.map((m) => String(m.nom ?? "")), zones: cadre(X0, Y0, X1 - X0, Y1 - Y0) };
+  } catch { return { cv: photo, motifs: [], zones: [] }; }
 }
 
 const MISE_AU_PROPRE_IA = false;
@@ -175,7 +180,7 @@ async function vectoriser(designId: string, photo: HTMLCanvasElement, largeurCm:
 export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string): Promise<Resultat> {
   // 1. L'IA repère la broderie : on ne garde que le motif (pas le vêtement, le mannequin, le fond)
   onEtape({ message: "L'IA repère la broderie sur la photo…", progression: 0.05 });
-  const { cv: photo0 } = await recadrerSurBroderie(photoEntiere);
+  const { cv: photo0, zones } = await recadrerSurBroderie(photoEntiere);
 
   onEtape({ message: "Lecture des couleurs de la photo…", progression: 0.12 });
   await pause();
@@ -210,7 +215,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   // son dessin « au propre » s'écartait de l'original (test boubou bleu ciel). Elle guide seulement.
   const enCours: Promise<Plan | null> = MISE_AU_PROPRE_IA ? vectoriser(designId, photo0, largeurCm, tissus) : Promise.resolve(null);
   await pause();
-  let reglages: Reglages = { symetrie: true, biais: BIAIS_FIL };
+  let reglages: Reglages = { symetrie: true, biais: BIAIS_FIL, zones };
   const planA = tracer(img, carte, choix, largeurCm * 10, groupes, lab, reglages);
   const fA = planA.elements.length ? await fabriquer(planA, largeurCm, titre, tissu) : null;
   const planB = await enCours;
@@ -242,7 +247,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   } else if (methode === "trace" && v) {
     // 4b. tracé direct : l'IA règle le logiciel qui refait le tracé
     const biais = reglages.biais ?? BIAIS_FIL;
-    const suivant: Reglages = { symetrie: v.symetrie, perles: v.rendu === "perles", biais: v.finesse === "plus_fin" ? biais * 1.7 : v.finesse === "plus_plein" ? biais / 1.5 : biais };
+    const suivant: Reglages = { zones, symetrie: v.symetrie, perles: v.rendu === "perles", biais: v.finesse === "plus_fin" ? biais * 1.7 : v.finesse === "plus_plein" ? biais / 1.5 : biais };
     const change = suivant.biais !== biais || suivant.symetrie !== reglages.symetrie || !!suivant.perles !== !!reglages.perles;
     if (change && (v.note ?? 0) < 9) {
       onEtape({ message: "Correction automatique du tracé…", progression: 0.72 });

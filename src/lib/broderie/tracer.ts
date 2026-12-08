@@ -1,7 +1,7 @@
 /** Numérisation par TRACÉ DIRECT (comme l'auto-numérisation des logiciels de brodeur) :
  *  chaque zone de couleur de la photo devient une zone de points qui suit exactement son contour.
  *  Rien n'est redessiné. Fonctions pures (testables hors navigateur). */
-import { symetriser, type Rosace } from "./symetrie";
+import { symetriser, repetitions, type Rosace } from "./symetrie";
 import { flou } from "./texture";
 import { contours } from "d3-contour";
 import { simplify, type Pt } from "./geom";
@@ -365,7 +365,9 @@ function traces(sk: Uint8Array, W: number, H: number): Pt[][] {
 /** Réglages du tracé (choisis par le contrôle qualité de l'IA) :
  *  symetrie : corrige les rosaces par leur symétrie ; biais : > 1 sépare mieux les détails fins (perles, jours),
  *  < 1 garde davantage de fil (traits pâles ou flous). */
-export type Reglages = { symetrie?: boolean; biais?: number; perles?: boolean };
+export type Reglages = { symetrie?: boolean; biais?: number; perles?: boolean; zones?: [number, number, number, number][] };
+// zones : cadres des motifs repérés par l'IA (fractions 0..1 de l'image) ; hors de ces cadres, rien n'est brodé
+// (empiècement cousu, patte de boutonnage, poche… de la même couleur que le fil)
 export let derniereRosaces: Rosace[] = [];
 const TAILLE_PERLE = 1.6, PAS_PERLE = 1.45; // mm (taille d'une perle, écart entre deux rangs)
 function centre(r: Pt[]): Pt { let x = 0, y = 0; for (const p of r) { x += p[0]; y += p[1]; } return [x / r.length, y / r.length]; }
@@ -377,7 +379,16 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
   const fils = cf.fils;
   let propre = cf.carte;
   derniereRosaces = [];
+  if (reglages.zones?.length) {
+    const garde = new Uint8Array(W * H);
+    for (const [a, b, c, d] of reglages.zones) {
+      const X0 = Math.max(0, Math.floor(a * W) - 3), Y0 = Math.max(0, Math.floor(b * H) - 3), X1 = Math.min(W - 1, Math.ceil(c * W) + 3), Y1 = Math.min(H - 1, Math.ceil(d * H) + 3);
+      for (let y = Y0; y <= Y1; y++) garde.fill(1, y * W + X0, y * W + X1 + 1);
+    }
+    propre = propre.map((v, i) => (garde[i] ? v : -1)) as Int16Array;
+  }
   if (reglages.symetrie !== false) {
+    propre = repetitions(propre, W, H, mm).carte;
     const s = symetriser(propre, W, H, mm, fils.length);
     propre = s.carte; derniereRosaces = s.rosaces;
   }
@@ -385,7 +396,9 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
   const tolTrait = Math.max(1, 0.22 / mm); // traits : on redresse les tremblements (lignes droites, angles nets)
   const els: { e: Plan["elements"][number]; a: number; ordre: number }[] = [];
   const gen = contours().size([W, H]).thresholds([0.5]).smooth(true);
-  const LARGE = 2.2; // mm : au-delà, la zone est remplie (tatami) ; en dessous, c'est un trait (satin ou point droit)
+  // mm : au-delà, la zone est remplie (tatami) ; en dessous, c'est un trait brodé en colonne satin le long de son axe
+  // (4 mm : les brins des nœuds et entrelacs deviennent de vrais satins continus, comme les originaux)
+  const LARGE = Number((globalThis as { __LARGE?: number }).__LARGE ?? 4);
   const rW = LARGE / 2 / mm; // rayon en pixels
   fils.forEach((hex, f) => {
     const mask = new Uint8Array(W * H);

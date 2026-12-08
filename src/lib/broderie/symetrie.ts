@@ -42,11 +42,11 @@ export function symetriser(carte: Int16Array, W: number, H: number, mm: number, 
 type Bloc = { x0: number; y0: number; x1: number; y1: number };
 
 /** Blocs de broderie séparés (fil regroupé sur une grille de 1 mm, rapproché de 2 mm). */
-function blocs(carte: Int16Array, W: number, H: number, mm: number): Bloc[] {
+function blocsBruts(carte: Int16Array, W: number, H: number, mm: number): Bloc[] {
   const c = Math.max(1, Math.round(1 / mm)), gw = Math.ceil(W / c), gh = Math.ceil(H / c);
   const g = new Uint8Array(gw * gh);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (carte[y * W + x]! >= 0) g[Math.floor(y / c) * gw + Math.floor(x / c)] = 1;
-  const R = 2, gd = new Uint8Array(gw * gh);
+  const R = 1, gd = new Uint8Array(gw * gh);
   for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) if (g[j * gw + i]) for (let dj = -R; dj <= R; dj++) for (let di = -R; di <= R; di++) {
     const ii = i + di, jj = j + dj;
     if (ii >= 0 && jj >= 0 && ii < gw && jj < gh) gd[jj * gw + ii] = 1;
@@ -64,11 +64,17 @@ function blocs(carte: Int16Array, W: number, H: number, mm: number): Bloc[] {
         if (ii >= 0 && jj >= 0 && ii < gw && jj < gh && gd[kk] && !vu[kk]) { vu[kk] = 1; pile.push(kk); }
       }
     }
-    const b = { x0: Math.max(0, (x0 + R) * c), y0: Math.max(0, (y0 + R) * c), x1: Math.min(W - 1, (x1 - R + 1) * c), y1: Math.min(H - 1, (y1 - R + 1) * c) };
-    const bw = (b.x1 - b.x0) * mm, bh = (b.y1 - b.y0) * mm;
-    if (Math.min(bw, bh) >= 12 && Math.max(bw, bh) / Math.min(bw, bh) <= 1.35) res.push(b);
+    res.push({ x0: Math.max(0, (x0 + R) * c), y0: Math.max(0, (y0 + R) * c), x1: Math.min(W - 1, (x1 - R + 1) * c), y1: Math.min(H - 1, (y1 - R + 1) * c) });
   }
   return res;
+}
+
+/** Blocs assez grands et à peu près ronds ou carrés : candidats rosaces. */
+function blocs(carte: Int16Array, W: number, H: number, mm: number): Bloc[] {
+  return blocsBruts(carte, W, H, mm).filter((b) => {
+    const bw = (b.x1 - b.x0) * mm, bh = (b.y1 - b.y0) * mm;
+    return Math.min(bw, bh) >= 12 && Math.max(bw, bh) / Math.min(bw, bh) <= 1.35;
+  });
 }
 
 function analyserRosace(carte: Int16Array, W: number, H: number, mm: number, b: Bloc): Rosace | null {
@@ -121,4 +127,106 @@ function analyserRosace(carte: Int16Array, W: number, H: number, mm: number, b: 
     if (best) couronnes.push({ r0, r1, n: best.n, accord: best.a });
   }
   return couronnes.length ? { cx, cy, r: R, couronnes } : null;
+}
+
+/** Motifs répétés (4 nœuds identiques, 2 étoiles…) : chaque copie est recalée sur les autres et chaque pixel
+ *  prend la valeur majoritaire des copies. Le flou, les reflets ou un pli sur une copie sont corrigés par les
+ *  autres, et toutes les copies brodées sont identiques. Rien n'est inventé : c'est la photo elle-même. */
+export function repetitions(carte: Int16Array, W: number, H: number, mm: number): { carte: Int16Array; groupes: number } {
+  const bs = blocsTous(carte, W, H, mm).filter((b) => (b.x1 - b.x0) * mm >= 6 && (b.y1 - b.y0) * mm >= 6);
+  if ((globalThis as { __DBG?: boolean }).__DBG) console.error("blocs", JSON.stringify(bs));
+  const out = carte.slice();
+  const pris = new Set<number>();
+  let groupes = 0;
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? -1 : carte[y * W + x]!);
+  // masque élargi (~0,8 mm) pour comparer deux copies avec une tolérance : un trait fin décalé de 1 px compte quand même
+  const r = Math.max(1, Math.round(0.8 / mm));
+  const h = new Uint8Array(W * H), large = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) { let last = -1e9; for (let x = 0; x < W; x++) { if (carte[y * W + x]! >= 0) last = x; if (x - last <= r) h[y * W + x] = 1; } last = 1e9; for (let x = W - 1; x >= 0; x--) { if (carte[y * W + x]! >= 0) last = x; if (last - x <= r) h[y * W + x] = 1; } }
+  for (let x = 0; x < W; x++) { let last = -1e9; for (let y = 0; y < H; y++) { if (h[y * W + x]) last = y; if (y - last <= r) large[y * W + x] = 1; } last = 1e9; for (let y = H - 1; y >= 0; y--) { if (h[y * W + x]) last = y; if (last - y <= r) large[y * W + x] = 1; } }
+  const fil = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && carte[y * W + x]! >= 0;
+  const proche = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && large[y * W + x] === 1;
+  for (let i = 0; i < bs.length; i++) {
+    if (pris.has(i)) continue;
+    const a = bs[i]!, aw = a.x1 - a.x0, ah = a.y1 - a.y0;
+    const copies: { b: Bloc; ox: number; oy: number; kx: number; ky: number }[] = [{ b: a, ox: 0, oy: 0, kx: 1, ky: 1 }];
+    for (let j = i + 1; j < bs.length; j++) {
+      if (pris.has(j)) continue;
+      const b = bs[j]!, bw = b.x1 - b.x0, bh = b.y1 - b.y0;
+      if (Math.abs(bw - aw) > 0.18 * aw || Math.abs(bh - ah) > 0.18 * ah) continue;
+      const kx = bw / aw, ky = bh / ah; // copie un peu plus grande ou plus petite (drapé, perspective) : remise à l'échelle
+      // recalage : on cherche le petit décalage qui superpose le mieux les deux copies
+      let best = -1, box = 0, boy = 0;
+      const pas = Math.max(1, Math.round(Math.min(aw, ah) / 60));
+      const portee = Math.max(4, Math.round(Math.min(aw, ah) * 0.06));
+      for (let oy = -portee; oy <= portee; oy += 2) for (let ox = -portee; ox <= portee; ox += 2) {
+        // part des points de fil de chaque copie qui tombent près d'un fil de l'autre copie
+        let pa = 0, na = 0, pb = 0, nb = 0;
+        for (let y = 0; y <= ah; y += pas) for (let x = 0; x <= aw; x += pas) {
+          const X = Math.round(b.x0 + x * kx) + ox, Y = Math.round(b.y0 + y * ky) + oy;
+          if (fil(a.x0 + x, a.y0 + y)) { na++; if (proche(X, Y)) pa++; }
+          if (fil(X, Y)) { nb++; if (proche(a.x0 + x, a.y0 + y)) pb++; }
+        }
+        const s = na && nb ? Math.min(pa / na, pb / nb) : 0;
+        if (s > best) { best = s; box = ox; boy = oy; }
+      }
+      if ((globalThis as { __DBG?: boolean }).__DBG) console.error("match", i, j, aw, ah, bw, bh, best.toFixed(2));
+      if (best >= 0.75) { copies.push({ b, ox: box, oy: boy, kx, ky }); pris.add(j); }
+    }
+    if (copies.length < 2) continue;
+    groupes++;
+    pris.add(i);
+    // la copie la plus propre (le moins de morceaux de fil séparés) sert de modèle ; les autres copies
+    // reprennent exactement sa forme, remise à leur taille et à leur place
+    const morceaux = (c: (typeof copies)[number]) => {
+      const { x0, y0, x1, y1 } = c.b, vu = new Uint8Array((x1 - x0 + 1) * (y1 - y0 + 1));
+      let n = 0;
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const k = (y - y0) * (x1 - x0 + 1) + (x - x0);
+        if (vu[k] || !fil(x, y)) continue;
+        n++;
+        const pile = [[x, y]]; vu[k] = 1;
+        while (pile.length) {
+          const [px, py] = pile.pop()!;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const X = px! + dx!, Y = py! + dy!;
+            if (X < x0 || Y < y0 || X > x1 || Y > y1 || !fil(X, Y)) continue;
+            const kk = (Y - y0) * (x1 - x0 + 1) + (X - x0);
+            if (!vu[kk]) { vu[kk] = 1; pile.push([X, Y]); }
+          }
+        }
+      }
+      return n;
+    };
+    // copie la moins déformée (drapé, perspective) : la plus symétrique en miroir ; à égalité, la plus propre
+    const miroir = (c: (typeof copies)[number]) => {
+      const { x0, y0, x1, y1 } = c.b;
+      let ok = 0, n = 0;
+      const pas2 = Math.max(1, Math.round((x1 - x0) / 80));
+      for (let y = y0; y <= y1; y += pas2) for (let x = x0; x <= x1; x += pas2) {
+        if (!fil(x, y)) continue;
+        n++;
+        if (proche(x0 + x1 - x, y)) ok++;
+        if (proche(x, y0 + y1 - y)) ok++;
+      }
+      return n ? ok / (2 * n) - morceaux(c) * 0.002 : 0;
+    };
+    const modele = copies.reduce((p, q) => (miroir(q) > miroir(p) ? q : p));
+    for (const c of copies) {
+      if (c === modele) continue;
+      const { x0, y0, x1, y1 } = c.b;
+      for (let Y = y0; Y <= y1; Y++) for (let X = x0; X <= x1; X++) {
+        // position dans le repère de référence, puis dans la copie modèle
+        const rx = (X - c.ox - c.b.x0) / c.kx, ry = (Y - c.oy - c.b.y0) / c.ky;
+        const mx = Math.round(modele.b.x0 + rx * modele.kx) + modele.ox, my = Math.round(modele.b.y0 + ry * modele.ky) + modele.oy;
+        out[Y * W + X] = at(mx, my);
+      }
+    }
+  }
+  return { carte: out, groupes };
+}
+
+/** Tous les blocs de broderie séparés (sans filtre de forme). */
+function blocsTous(carte: Int16Array, W: number, H: number, mm: number): Bloc[] {
+  return blocsBruts(carte, W, H, mm);
 }
