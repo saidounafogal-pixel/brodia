@@ -1,7 +1,7 @@
 /** Orchestration côté navigateur : photo -> tracé direct (IA pour les fils) -> points -> DST/EXP -> enregistrement. */
 import { supabase } from "@/integrations/supabase/client";
 import { extractJson } from "./prompts";
-import { regrouper, choixAuto, tracer, carteFils, palette, BIAIS_FIL, type Img, type Choix, type Reglages } from "./tracer";
+import { regrouper, choixAuto, choixDepuisFils, tracer, carteFils, palette, BIAIS_FIL, type Img, type Choix, type Reglages } from "./tracer";
 import { sanitize, buildDesign, policesDuPlan, retirerTissu, type Plan } from "./plan";
 import { chargerPolices } from "./fonts";
 import { stats, type Pattern } from "./design";
@@ -13,7 +13,10 @@ export type Resultat = {
   designId: string; plan: Plan; pattern: Pattern; stats: ReturnType<typeof stats>;
   dst: Blob; exp: Blob; apercu: Blob; apercuUrl: string;
   controle: Controle | null;
+  emplacement: string; autres: AutreEmplacement[];
 };
+/** Fichier d'un autre emplacement du vêtement (manche, dos…), brodé dans son propre cadre. */
+export type AutreEmplacement = { nom: string; plan: Plan; pattern: Pattern; stats: ReturnType<typeof stats>; dst: Blob; exp: Blob; apercu: Blob };
 /** Verdict du contrôle qualité par l'IA (elle règle le logiciel, elle ne dessine pas). */
 export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" };
 
@@ -106,35 +109,55 @@ export function aLaBonneTaille(photo: HTMLCanvasElement, largeurCm: number): HTM
 }
 
 /** L'IA repère la broderie sur la photo (vêtement entier, mannequin…) et on recadre dessus. */
-async function recadrerSurBroderie(photo: HTMLCanvasElement): Promise<{ cv: HTMLCanvasElement; motifs: string[]; zones: [number, number, number, number][] }> {
+/** Un emplacement du vêtement (devant, manche gauche…) : sa photo recadrée et les cadres de ses motifs. */
+export type Emplacement = { nom: string; cv: HTMLCanvasElement; zones: [number, number, number, number][]; largeurPx: number; cadrePx: number };
+const ORDRE_EMPLACEMENTS = ["devant", "poitrine", "col", "manche_gauche", "manche_droite", "dos", "autre"];
+export const NOMS_EMPLACEMENTS: Record<string, string> = { devant: "Devant", poitrine: "Poitrine", col: "Col", manche_gauche: "Manche gauche", manche_droite: "Manche droite", dos: "Dos", autre: "Autre" };
+
+/** L'IA repère chaque broderie et son emplacement sur le vêtement ; un recadrage par emplacement
+ *  (chaque emplacement se brode dans son propre cadre de machine). */
+async function reperer(photo: HTMLCanvasElement): Promise<Emplacement[]> {
+  const W = photo.width, H = photo.height;
+  const tout: Emplacement[] = [{ nom: "devant", cv: photo, zones: [], largeurPx: W, cadrePx: W }];
   try {
     const r = await fetch("/api/ia", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
       body: JSON.stringify({ kind: "localiser", images: [{ label: "Photo :", data: jpegBase64(photo, 0.85) }] }),
     });
-    if (!r.ok) return { cv: photo, motifs: [], zones: [] };
-    const { motifs } = (await r.json()) as { motifs?: { nom?: string; box_2d?: number[] }[] };
+    if (!r.ok) return tout;
+    const { motifs } = (await r.json()) as { motifs?: { nom?: string; emplacement?: string; box_2d?: number[] }[] };
     const ok = (motifs ?? []).filter((m) => Array.isArray(m.box_2d) && m.box_2d.length === 4 && m.box_2d.every((v) => Number.isFinite(v)));
-    if (!ok.length) return { cv: photo, motifs: [], zones: [] };
-    const W = photo.width, H = photo.height;
-    let y0 = 1000, x0 = 1000, y1 = 0, x1 = 0;
-    for (const m of ok) { const [a, b, c, d] = m.box_2d!; y0 = Math.min(y0, a!); x0 = Math.min(x0, b!); y1 = Math.max(y1, c!); x1 = Math.max(x1, d!); }
-    // marge large : un cadre de l'IA un peu trop serré ne doit jamais couper un motif
-    const mx = (x1 - x0) * 0.1 + 15, my = (y1 - y0) * 0.1 + 15;
-    const X0 = Math.max(0, Math.floor(((x0 - mx) / 1000) * W)), X1 = Math.min(W, Math.ceil(((x1 + mx) / 1000) * W));
-    const Y0 = Math.max(0, Math.floor(((y0 - my) / 1000) * H)), Y1 = Math.min(H, Math.ceil(((y1 + my) / 1000) * H));
-    // cadre de chaque motif, en fractions de l'image recadrée (marge de 4 %)
-    const cadre = (cx0: number, cy0: number, cw: number, ch: number) => ok.map((m) => {
-      const [a, b, c, d] = m.box_2d!; const px = (d! - b!) * 0.04, py = (c! - a!) * 0.04;
-      return [((b! - px) / 1000 * W - cx0) / cw, ((a! - py) / 1000 * H - cy0) / ch, ((d! + px) / 1000 * W - cx0) / cw, ((c! + py) / 1000 * H - cy0) / ch] as [number, number, number, number];
-    });
-    if (X1 - X0 < 20 || Y1 - Y0 < 20 || (X1 - X0) * (Y1 - Y0) > 0.85 * W * H) return { cv: photo, motifs: ok.map((m) => String(m.nom ?? "")), zones: cadre(0, 0, W, H) };
-    const cv = document.createElement("canvas");
-    cv.width = X1 - X0; cv.height = Y1 - Y0;
-    cv.getContext("2d")!.drawImage(photo, X0, Y0, cv.width, cv.height, 0, 0, cv.width, cv.height);
-    return { cv: toCanvas(cv, 1000), motifs: ok.map((m) => String(m.nom ?? "")), zones: cadre(X0, Y0, X1 - X0, Y1 - Y0) };
-  } catch { return { cv: photo, motifs: [], zones: [] }; }
+    if (!ok.length) return tout;
+    const groupes = new Map<string, typeof ok>();
+    for (const m of ok) {
+      const e = ORDRE_EMPLACEMENTS.includes(String(m.emplacement)) ? String(m.emplacement) : "devant";
+      groupes.set(e, [...(groupes.get(e) ?? []), m]);
+    }
+    const res: Emplacement[] = [];
+    for (const nom of ORDRE_EMPLACEMENTS) {
+      const g = groupes.get(nom);
+      if (!g) continue;
+      let y0 = 1000, x0 = 1000, y1 = 0, x1 = 0;
+      for (const m of g) { const [a, b, c, d] = m.box_2d!; y0 = Math.min(y0, a!); x0 = Math.min(x0, b!); y1 = Math.max(y1, c!); x1 = Math.max(x1, d!); }
+      // marge large : un cadre de l'IA un peu trop serré ne doit jamais couper un motif
+      const mx = (x1 - x0) * 0.1 + 15, my = (y1 - y0) * 0.1 + 15;
+      const X0 = Math.max(0, Math.floor(((x0 - mx) / 1000) * W)), X1 = Math.min(W, Math.ceil(((x1 + mx) / 1000) * W));
+      const Y0 = Math.max(0, Math.floor(((y0 - my) / 1000) * H)), Y1 = Math.min(H, Math.ceil(((y1 + my) / 1000) * H));
+      if (X1 - X0 < 12 || Y1 - Y0 < 12) continue;
+      const cw = X1 - X0, ch = Y1 - Y0;
+      // cadre de chaque motif, en fractions du recadrage (marge de 4 %) : hors de ces cadres, rien n'est brodé
+      const zones = g.map((m) => {
+        const [a, b, c, d] = m.box_2d!; const px = (d! - b!) * 0.04, py = (c! - a!) * 0.04;
+        return [((b! - px) / 1000 * W - X0) / cw, ((a! - py) / 1000 * H - Y0) / ch, ((d! + px) / 1000 * W - X0) / cw, ((c! + py) / 1000 * H - Y0) / ch] as [number, number, number, number];
+      });
+      const cv = document.createElement("canvas");
+      cv.width = cw; cv.height = ch;
+      cv.getContext("2d")!.drawImage(photo, X0, Y0, cw, ch, 0, 0, cw, ch);
+      res.push({ nom, cv: toCanvas(cv, 1000), zones, largeurPx: ((x1 - x0) / 1000) * W, cadrePx: cw });
+    }
+    return res.length ? res : tout;
+  } catch { return tout; }
 }
 
 const MISE_AU_PROPRE_IA = false;
@@ -180,11 +203,17 @@ async function vectoriser(designId: string, photo: HTMLCanvasElement, largeurCm:
 export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string): Promise<Resultat> {
   // 1. L'IA repère la broderie : on ne garde que le motif (pas le vêtement, le mannequin, le fond)
   onEtape({ message: "L'IA repère la broderie sur la photo…", progression: 0.05 });
-  const { cv: photo0, zones } = await recadrerSurBroderie(photoEntiere);
+  const emplacements = await reperer(photoEntiere);
+  const principal = emplacements[0]!;
+  const photo0 = principal.cv, zones = principal.zones;
+  // échelle commune : la largeur demandée est celle du motif principal ; les autres emplacements gardent
+  // la même échelle (mm par pixel de la photo) pour être brodés à la bonne taille
+  const mmParPx = (largeurCm * 10) / Math.max(1, principal.largeurPx);
+  const cadreMm = mmParPx * principal.cadrePx; // largeur réelle du recadrage (motifs + marge)
 
   onEtape({ message: "Lecture des couleurs de la photo…", progression: 0.12 });
   await pause();
-  const photo = aLaBonneTaille(photo0, largeurCm);
+  const photo = aLaBonneTaille(photo0, cadreMm / 10);
   const img: Img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
   const { carte, groupes, lab } = regrouper(img);
   let choix = choixAuto(groupes);
@@ -216,7 +245,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   const enCours: Promise<Plan | null> = MISE_AU_PROPRE_IA ? vectoriser(designId, photo0, largeurCm, tissus) : Promise.resolve(null);
   await pause();
   let reglages: Reglages = { symetrie: true, biais: BIAIS_FIL, zones };
-  const planA = tracer(img, carte, choix, largeurCm * 10, groupes, lab, reglages);
+  const planA = tracer(img, carte, choix, cadreMm, groupes, lab, reglages);
   const fA = planA.elements.length ? await fabriquer(planA, largeurCm, titre, tissu) : null;
   const planB = await enCours;
   const fB = planB ? await fabriquer(planB, largeurCm, titre, tissu).catch(() => null) : null;
@@ -252,7 +281,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
     if (change && (v.note ?? 0) < 9) {
       onEtape({ message: "Correction automatique du tracé…", progression: 0.72 });
       await pause();
-      const plan2 = tracer(img, carte, choix, largeurCm * 10, groupes, lab, suivant);
+      const plan2 = tracer(img, carte, choix, cadreMm, groupes, lab, suivant);
       if (plan2.elements.length) {
         const f2 = await fabriquer(plan2, largeurCm, titre, tissu);
         onEtape({ message: "Nouveau contrôle après correction…", progression: 0.82 });
@@ -271,6 +300,24 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   }
   void methode;
 
+  // Autres emplacements (manches, dos…) : même méthode fidèle, mêmes réglages, même échelle
+  const autres: AutreEmplacement[] = [];
+  for (const [k, e] of emplacements.slice(1).entries()) {
+    onEtape({ message: `Broderie ${NOMS_EMPLACEMENTS[e.nom] ?? e.nom} (${k + 2}/${emplacements.length})…`, progression: 0.86 });
+    await pause();
+    try {
+      const mmCadre = mmParPx * e.cadrePx, mmMotif = mmParPx * e.largeurPx;
+      const ph = aLaBonneTaille(e.cv, mmCadre / 10);
+      const im: Img = { data: ph.getContext("2d")!.getImageData(0, 0, ph.width, ph.height).data, width: ph.width, height: ph.height };
+      const rg = regrouper(im);
+      const filsPrincipaux = [...new Set(Object.values(choix).filter((v) => v !== "fond"))];
+      const pl = tracer(im, rg.carte, filsPrincipaux.length ? choixDepuisFils(rg.groupes, filsPrincipaux) : choixAuto(rg.groupes), mmCadre, rg.groupes, rg.lab, { ...reglages, zones: e.zones });
+      if (!pl.elements.length) continue;
+      const f = await fabriquer(pl, mmMotif / 10, `${titre} ${NOMS_EMPLACEMENTS[e.nom] ?? e.nom}`, tissu);
+      autres.push({ nom: e.nom, plan: pl, pattern: f.pattern, stats: stats(f.pattern), dst: new Blob([writeDST(f.pattern) as BlobPart]), exp: new Blob([writeEXP(f.pattern) as BlobPart]), apercu: await blob(f.cv) });
+    } catch { /* un emplacement raté n'empêche pas les autres */ }
+  }
+
   onEtape({ message: "Création du fichier machine…", progression: 0.9 });
   const st = stats(pattern);
   const dst = new Blob([writeDST(pattern) as BlobPart], { type: "application/octet-stream" });
@@ -287,11 +334,17 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   fd.append("stats", JSON.stringify(st));
   fd.append("plan", JSON.stringify(plan));
   if (controle) fd.append("controle", JSON.stringify({ ...controle, reglages }));
+  fd.append("emplacements", JSON.stringify([{ nom: principal.nom }, ...autres.map((a) => ({ nom: a.nom, stats: a.stats }))]));
+  autres.forEach((a, i) => {
+    fd.append(`dst_${i + 1}`, a.dst, `${a.nom}.dst`);
+    fd.append(`exp_${i + 1}`, a.exp, `${a.nom}.exp`);
+    fd.append(`preview_${i + 1}`, a.apercu, `${a.nom}.png`);
+  });
   const res = await fetch("/api/broderie", { method: "POST", headers: { authorization: `Bearer ${await token()}` }, body: fd });
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Enregistrement impossible.");
 
   onEtape({ message: "Terminé", progression: 1 });
-  return { designId, plan, pattern, stats: st, dst, exp, apercu, apercuUrl: URL.createObjectURL(apercu), controle };
+  return { designId, plan, pattern, stats: st, dst, exp, apercu, apercuUrl: URL.createObjectURL(apercu), controle, emplacement: principal.nom, autres };
 }
 
 export function telecharger(b: Blob, nom: string) {

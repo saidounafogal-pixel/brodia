@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { NOMS_EMPLACEMENTS } from "@/lib/broderie/numeriser";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Download, Store, ScanLine, Loader2 } from "lucide-react";
@@ -60,7 +61,7 @@ function Numerisations() {
   const { data, isLoading } = useQuery({
     queryKey: ["broderies"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("designs").select("id,title,status,width_mm,height_mm,preview_path,exp_path,created_at").eq("status", "pret").order("created_at", { ascending: false }).limit(100);
+      const { data, error } = await supabase.from("designs").select("id,title,status,width_mm,height_mm,preview_path,exp_path,created_at,stats").eq("status", "pret").order("created_at", { ascending: false }).limit(100);
       if (error) throw error;
       return Promise.all(data.map(async (d) => {
         const { data: s } = d.preview_path ? await supabase.storage.from("designs").createSignedUrl(d.preview_path, 3600) : { data: null };
@@ -68,10 +69,10 @@ function Numerisations() {
       }));
     },
   });
-  const dl = async (id: string, format: "dst" | "exp") => {
-    setBusy(id + format);
+  const dl = async (id: string, format: "dst" | "exp", emplacement?: number) => {
+    setBusy(id + format + (emplacement ?? ""));
     try {
-      const { url } = await lienFichier({ data: { designId: id, format } });
+      const { url } = await lienFichier({ data: { designId: id, format, ...(emplacement ? { emplacement } : {}) } });
       window.location.href = url;
     } catch (e) { toast.error(e instanceof Error ? e.message : "Fichier indisponible."); }
     finally { setBusy(null); }
@@ -88,6 +89,9 @@ function Numerisations() {
             <p className="text-xs text-muted-foreground">{d.width_mm ? `${(Number(d.width_mm) / 10).toFixed(1)} × ${(Number(d.height_mm) / 10).toFixed(1)} cm` : ""} · {new Date(d.created_at).toLocaleDateString("fr-FR")}</p>
             <button onClick={() => dl(d.id, "dst")} className="btn-or mt-2 w-full py-2 text-sm">{busy === d.id + "dst" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}DST</button>
             {d.exp_path && <button onClick={() => dl(d.id, "exp")} className="btn-ligne mt-1.5 w-full py-1.5 text-xs">EXP</button>}
+            {((d.stats as { emplacements?: { nom: string; dst?: string }[] } | null)?.emplacements ?? []).slice(1).map((e, i) => e.dst && (
+              <button key={i} onClick={() => dl(d.id, "dst", i + 1)} className="btn-ligne mt-1.5 w-full py-1.5 text-xs">DST {NOMS_EMPLACEMENTS[e.nom] ?? e.nom}</button>
+            ))}
             <Retour designId={d.id} />
           </div>
         </div>

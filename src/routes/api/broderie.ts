@@ -35,10 +35,23 @@ export const Route = createFileRoute("/api/broderie")({
           if (error) return Response.json({ error: "Enregistrement impossible." }, { status: 500 });
           paths[field] = path;
         }
+        // autres emplacements du vêtement (manches, dos…) : un fichier par cadre de machine
+        const emplacements: { nom: string; stats?: unknown; dst?: string; exp?: string; preview?: string }[] = [];
+        try { const e = JSON.parse(String(form.get("emplacements") ?? "[]")); if (Array.isArray(e)) for (const x of e.slice(0, 6)) emplacements.push({ nom: String(x?.nom ?? "").slice(0, 30), stats: x?.stats }); } catch { /* ignoré */ }
+        for (let n = 1; n < emplacements.length; n++) {
+          for (const [champ, ext, type] of [["dst", "dst", "application/octet-stream"], ["exp", "exp", "application/octet-stream"], ["preview", "png", "image/png"]] as const) {
+            const f = form.get(`${champ}_${n}`);
+            if (!(f instanceof File) || f.size === 0 || f.size > 12 * 1024 * 1024) continue;
+            const path = `${user.userId}/${id}/emplacement-${n}.${ext}`;
+            const { error } = await supabaseAdmin.storage.from("designs").upload(path, f, { contentType: type, upsert: true });
+            if (!error) emplacements[n]![champ] = path;
+          }
+        }
         let stats: any = {}, plan: any = null;
         try { stats = JSON.parse(String(form.get("stats") ?? "{}")); } catch { /* ignoré */ }
         try { plan = JSON.parse(String(form.get("plan") ?? "null")); } catch { /* ignoré */ }
         try { const c = JSON.parse(String(form.get("controle") ?? "null")); if (c && typeof c === "object") stats.controle = c; } catch { /* ignoré */ }
+        if (emplacements.length > 1) stats.emplacements = emplacements;
         await supabaseAdmin.from("designs").update({
           status: "pret",
           dst_path: paths["dst"] ?? null, exp_path: paths["exp"] ?? null,

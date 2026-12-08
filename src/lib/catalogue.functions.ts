@@ -38,14 +38,15 @@ export const planModele = createServerFn({ method: "POST" })
 /** Lien de téléchargement signé (10 min) pour un fichier d'une de mes numérisations. */
 export const lienFichier = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((i: unknown) => z.object({ designId: z.string().uuid(), format: z.enum(["dst", "exp", "preview", "source"]) }).parse(i))
+  .inputValidator((i: unknown) => z.object({ designId: z.string().uuid(), format: z.enum(["dst", "exp", "preview", "source"]), emplacement: z.number().int().min(0).max(6).optional() }).parse(i))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: d } = await supabaseAdmin.from("designs").select("user_id,title,dst_path,exp_path,preview_path,source_path").eq("id", data.designId).maybeSingle();
+    const { data: d } = await supabaseAdmin.from("designs").select("user_id,title,dst_path,exp_path,preview_path,source_path,stats").eq("id", data.designId).maybeSingle();
     if (!d || d.user_id !== context.userId) throw new Error("Fichier introuvable.");
-    const path = { dst: d.dst_path, exp: d.exp_path, preview: d.preview_path, source: d.source_path }[data.format];
+    const emp = data.emplacement ? ((d.stats as { emplacements?: Record<string, string>[] } | null)?.emplacements?.[data.emplacement] ?? null) : null;
+    const path = emp ? emp[data.format] : { dst: d.dst_path, exp: d.exp_path, preview: d.preview_path, source: d.source_path }[data.format];
     if (!path) throw new Error("Fichier indisponible.");
-    const nom = `${(d.title || "broderie").replace(/[^\p{L}\p{N}]+/gu, "_").slice(0, 40)}.${data.format === "preview" ? "png" : data.format === "source" ? "jpg" : data.format}`;
+    const nom = `${(d.title || "broderie").replace(/[^\p{L}\p{N}]+/gu, "_").slice(0, 40)}${emp?.["nom"] ? "_" + emp["nom"] : ""}.${data.format === "preview" ? "png" : data.format === "source" ? "jpg" : data.format}`;
     const { data: s, error } = await supabaseAdmin.storage.from("designs").createSignedUrl(path, 600, { download: nom });
     if (error || !s) throw new Error("Lien indisponible.");
     return { url: s.signedUrl };

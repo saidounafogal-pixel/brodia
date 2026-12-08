@@ -106,6 +106,19 @@ const dLab = (a: number[], b: number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1
  *     À défaut de bord net, on retombe sur « clair et peu coloré = tissu ».
  *  2. Les couleurs trop proches du tissu (ombres, plis, pixels de mélange au bord des fils) sont du tissu.
  *  3. Les ombres et reflets d'un même fil (même teinte) sont réunis sous la couleur la plus franche. */
+/** Mêmes fils que l'emplacement principal (choisis par l'IA) : un groupe est ce fil s'il en est proche,
+ *  sinon c'est du tissu ou du décor (fond de la photo, autre tissu). */
+export function choixDepuisFils(groupes: Groupe[], fils: string[]): Choix {
+  const refs = fils.map((h) => ({ h, lab: hexLab(h) }));
+  const choix: Choix = {};
+  for (const g of groupes) {
+    let best: string | null = null, bd = 18;
+    for (const r of refs) { const d = dLab(g.lab, r.lab); if (d < bd) { bd = d; best = r.h; } }
+    choix[g.index] = best ?? "fond";
+  }
+  return choix;
+}
+
 export function choixAuto(groupes: Groupe[]): Choix {
   const choix: Choix = {};
   const parBord = [...groupes].sort((a, b) => b.bord - a.bord);

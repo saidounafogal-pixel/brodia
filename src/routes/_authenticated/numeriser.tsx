@@ -7,7 +7,7 @@ import { Recadrage } from "@/components/Recadrage";
 import { Visionneuse } from "@/components/Visionneuse";
 import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { useProfile } from "@/lib/profile";
-import { numeriser, telecharger, type Resultat, type Etape } from "@/lib/broderie/numeriser";
+import { numeriser, telecharger, NOMS_EMPLACEMENTS, type Resultat, type Etape } from "@/lib/broderie/numeriser";
 import { toCanvas } from "@/lib/broderie/render";
 import { PageTitle, Stat, Fils, nomFichier } from "@/components/ui-brodia";
 
@@ -129,14 +129,29 @@ function EnCours({ etape }: { etape: Etape }) {
 
 function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: string; tissu: string; onAutre: () => void }) {
   const s = res.stats;
-  const nom = nomFichier(titre);
+  // un fichier par emplacement du vêtement (devant, manches…), chacun pour son propre cadre de machine
+  const fichiers = [{ nom: res.emplacement, pattern: res.pattern, dst: res.dst, exp: res.exp }, ...res.autres.map((a) => ({ nom: a.nom, pattern: a.pattern, dst: a.dst, exp: a.exp }))];
+  const [sel, setSel] = useState(0);
+  const f = fichiers[sel] ?? fichiers[0]!;
+  const nom = nomFichier(titre) + (fichiers.length > 1 ? `_${f.nom}` : "");
   return (
     <div className="space-y-4 animate-float-in">
       <div>
         <p className="eyebrow">Fichier prêt</p>
         <h1 className="font-display text-[1.9rem] font-bold leading-tight">{titre}</h1>
       </div>
-      <Visionneuse pattern={res.pattern} hauteur="h-[55vh]" tissu={tissu} titre={titre} />
+      {fichiers.length > 1 && (
+        <div className="card-atelier p-3">
+          <p className="px-1 text-sm font-semibold">{fichiers.length} emplacements : un fichier par cadre de machine</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {fichiers.map((x, i) => (
+              <button key={x.nom + i} onClick={() => setSel(i)} className={`chip ${i === sel ? "!border-primary !bg-primary !text-primary-foreground" : ""}`}>{i + 1}. {NOMS_EMPLACEMENTS[x.nom] ?? x.nom}</button>
+            ))}
+          </div>
+          <p className="mt-2 px-1 text-xs text-muted-foreground">Brodez dans l'ordre : quand un emplacement est fini, changez de cadre et lancez le suivant.</p>
+        </div>
+      )}
+      <Visionneuse key={sel} pattern={f.pattern} hauteur="h-[55vh]" tissu={tissu} titre={titre} />
       {res.controle && res.controle.note !== null && (
         <div className="card-atelier p-4">
           <div className="flex items-center justify-between">
@@ -153,10 +168,10 @@ function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: str
           {res.controle.note < 7 && <p className="mt-2 text-xs text-muted-foreground">Pour un meilleur résultat : une photo plus nette, prise de près et bien de face.</p>}
         </div>
       )}
-      <button onClick={() => telecharger(res.dst, `${nom}.dst`)} className="btn-or w-full py-4 text-lg">
+      <button onClick={() => telecharger(f.dst, `${nom}.dst`)} className="btn-or w-full py-4 text-lg">
         <Download className="h-5 w-5" /> Télécharger le .DST
       </button>
-      <button onClick={() => telecharger(res.exp, `${nom}.exp`)} className="btn-ligne w-full py-3">Format .EXP (Melco)</button>
+      <button onClick={() => telecharger(f.exp, `${nom}.exp`)} className="btn-ligne w-full py-3">Format .EXP (Melco)</button>
       <p className="text-center text-xs leading-relaxed text-muted-foreground">Faites toujours un essai sur une chute du même tissu, avec un entoilage adapté.</p>
       <button onClick={onAutre} className="w-full rounded-2xl py-3 font-semibold text-primary">Numériser une autre broderie</button>
     </div>
