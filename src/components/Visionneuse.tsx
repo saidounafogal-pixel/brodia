@@ -32,7 +32,7 @@ export function Visionneuse({ pattern, onCouleur, hauteur = "h-[62vh]", tissu, t
   const diag = useMemo(() => diagnostiquer(pattern), [pattern]);
   const [fond, setFond] = useState<(typeof FONDS)[number]["k"]>("sombre");
   const [grille, setGrille] = useState(false);
-  const [voirSauts, setVoirSauts] = useState(true);
+  const [voirSauts, setVoirSauts] = useState(false);
   const [rot, setRot] = useState(0);
   const [prog, setProg] = useState(1); // 0..1
   const [lecture, setLecture] = useState(false);

@@ -125,3 +125,25 @@ export function buildDesign(plan: Plan, widthMm: number, name = "BrodIA", tissu?
 export function policesDuPlan(plan: Plan): Police[] {
   return [...new Set(plan.elements.flatMap((e) => (e.type === "text" ? [e.font ?? "romaine"] : [])))] as Police[];
 }
+
+/** Retire du plan tout ce qui a la couleur du tissu (l'IA ne doit jamais broder le tissu lui-même)
+ *  et les surfaces géantes qui couvrent presque tout le cadre (fond du vêtement pris pour un motif). */
+export function retirerTissu(plan: Plan, tissus: string[]): Plan {
+  const lab = (h: string) => {
+    const c = [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    const X = (0.4124 * c[0]! + 0.3576 * c[1]! + 0.1805 * c[2]!) / 0.95047, Y = 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!, Z = (0.0193 * c[0]! + 0.1192 * c[1]! + 0.9505 * c[2]!) / 1.08883;
+    const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+  };
+  const refs = [plan.fabric, ...tissus].filter((h): h is string => !!h && HEX.test(h)).map(lab);
+  const proche = (h: string) => { const a = lab(h); return refs.some((b) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!) < 14); };
+  const [x0, y0, x1, y1] = planBounds(plan);
+  const cadre = Math.max(1, (x1 - x0) * (y1 - y0));
+  const elements = plan.elements.filter((e) => {
+    if (proche(e.color)) return false;
+    const r = ring(e);
+    if (r && polyArea({ outer: r, holes: [] }) > 0.6 * cadre) return false;
+    return true;
+  });
+  return { ...plan, elements: elements.length ? elements : plan.elements };
+}

@@ -2,7 +2,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { extractJson } from "./prompts";
 import { regrouper, choixAuto, tracer, carteFils, palette, BIAIS_FIL, type Img, type Choix, type Reglages } from "./tracer";
-import { sanitize, buildDesign, policesDuPlan, type Plan } from "./plan";
+import { sanitize, buildDesign, policesDuPlan, retirerTissu, type Plan } from "./plan";
 import { chargerPolices } from "./fonts";
 import { stats, type Pattern } from "./design";
 import { writeDST, writeEXP } from "./formats";
@@ -141,7 +141,7 @@ function zooms(photo: HTMLCanvasElement) {
 }
 
 /** Mise au propre par l'IA : formes nettes aux positions exactes de la photo (null si échec). */
-async function vectoriser(designId: string, photo: HTMLCanvasElement, largeurCm: number, plan?: Plan, rendu?: HTMLCanvasElement): Promise<Plan | null> {
+async function vectoriser(designId: string, photo: HTMLCanvasElement, largeurCm: number, tissus: string[], plan?: Plan, rendu?: HTMLCanvasElement): Promise<Plan | null> {
   try {
     const W = photo.width, H = photo.height;
     const images = plan && rendu
@@ -164,7 +164,7 @@ async function vectoriser(designId: string, photo: HTMLCanvasElement, largeurCm:
     const t = await r.text();
     const x = extractJson(t) as { elements?: unknown[] };
     if (!Array.isArray(x.elements)) return null;
-    const p = sanitize(x);
+    const p = retirerTissu(sanitize(x), tissus);
     return p.elements.length ? p : null;
   } catch { return null; }
 }
@@ -202,7 +202,8 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
 
   // 2. Deux versions en parallèle : la mise au propre par l'IA (formes nettes) et le tracé direct du logiciel
   onEtape({ message: "L'IA met le motif au propre (formes nettes)…", progression: 0.3 });
-  const enCours = vectoriser(designId, photo0, largeurCm);
+  const tissus = groupes.filter((g) => choix[g.index] === "fond" && g.part >= 0.05).map((g) => g.hex);
+  const enCours = vectoriser(designId, photo0, largeurCm, tissus);
   await pause();
   let reglages: Reglages = { symetrie: true, biais: BIAIS_FIL };
   const planA = tracer(img, carte, choix, largeurCm * 10, groupes, lab, reglages);
@@ -224,7 +225,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   if (methode === "ia" && v && (v.note ?? 0) < 9) {
     // 4a. l'IA corrige son propre plan en le voyant superposé à la photo
     onEtape({ message: "L'IA corrige les écarts avec la photo…", progression: 0.7 });
-    const planC = await vectoriser(designId, photo0, largeurCm, plan, cv);
+    const planC = await vectoriser(designId, photo0, largeurCm, tissus, plan, cv);
     const fC = planC ? await fabriquer(planC, largeurCm, titre, tissu).catch(() => null) : null;
     if (planC && fC) {
       const vC = await controler(designId, photo0, fC.cv);

@@ -80,7 +80,7 @@ Réponds uniquement en JSON : {"note": entier 0 à 10 (fidélité et propreté d
 /** Repérage : où est la broderie sur la photo (le reste = vêtement, mannequin, décor). */
 export const LOCALISER_SYSTEM = `Tu repères les broderies sur la photo d'un vêtement.
 Une broderie = des motifs cousus en fil sur le tissu (étoiles, damiers, losanges, rosaces, texte, galons brodés).
-Ce qui N'EST PAS de la broderie : le vêtement lui-même, ses coutures, plis, poches, boutons, le col (sauf motifs en fil visibles dessus), le mannequin, la personne, le pantalon, le fond, les accessoires.
+Ce qui N'EST PAS de la broderie : le vêtement lui-même, ses coutures, plis, poches et leurs passepoils ou liserés de couture, boutons, le col (sauf motifs en fil visibles dessus), le mannequin, la personne, le pantalon, le fond, les accessoires.
 Réponds uniquement en JSON : {"motifs": [{"nom": "description courte en français", "box_2d": [ymin, xmin, ymax, xmax]}]}
 Coordonnées normalisées de 0 à 1000 (0,0 = haut gauche de l'image). Un cadre par motif distinct, au plus près du motif, sans marge. Liste vide si aucune broderie.`;
 
