@@ -14,7 +14,6 @@ export const Route = createFileRoute("/api/ia")({
     handlers: {
       POST: async ({ request }) => {
         const apiKey = process.env["ANTHROPIC_API_KEY"];
-        if (!apiKey) return Response.json({ error: "L'IA n'est pas encore configurée sur le serveur." }, { status: 503 });
         const { getUserFromRequest } = await import("@/lib/auth.server");
         const user = await getUserFromRequest(request);
         if (!user) return Response.json({ error: "Connecte-toi pour numériser." }, { status: 401 });
@@ -45,6 +44,16 @@ export const Route = createFileRoute("/api/ia")({
           if (d.corrections >= max) return Response.json({ error: "Nombre de corrections atteint." }, { status: 429 });
           await supabaseAdmin.from("designs").update({ corrections: d.corrections + 1 }).eq("id", designId);
         } else return Response.json({ error: "Type inconnu." }, { status: 400 });
+
+        // Sans clé IA : le tracé direct fonctionne seul, avec le choix automatique des fils (aucun coût d'API).
+        if (!apiKey) {
+          if (body.kind === "fils") {
+            await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "fils_auto", model: "automatique", input_tokens: 0, output_tokens: 0, ok: true, duration_ms: 0 });
+            return new Response(JSON.stringify({ fils: body.proposition ?? {}, remarque: "Choix automatique des fils." }), { headers: { "content-type": "text/plain; charset=utf-8", "x-design-id": designId } });
+          }
+          if (debite) await supabaseAdmin.rpc("refund_design", { _design_id: designId });
+          return Response.json({ error: "L'IA n'est pas encore configurée sur le serveur." }, { status: 503 });
+        }
 
         const content: unknown[] = [];
         for (const im of images) {
