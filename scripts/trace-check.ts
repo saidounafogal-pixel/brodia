@@ -1,18 +1,22 @@
 // Tracé direct hors navigateur : photo -> plan -> DST (relu ensuite par pyembroidery)
 import { writeFileSync } from "node:fs";
 import sharp from "sharp";
-import { regrouper, choixAuto, tracer } from "../src/lib/broderie/tracer";
+import { regrouper, choixAuto, tracer, setBiaisFil } from "../src/lib/broderie/tracer";
+if (process.env.BIAIS) setBiaisFil(Number(process.env.BIAIS));
 import { buildDesign } from "../src/lib/broderie/plan";
 import { stats } from "../src/lib/broderie/design";
 import { writeDST } from "../src/lib/broderie/formats";
 const [src, out, w] = process.argv.slice(2);
 const t = Date.now();
-const { data, info } = await sharp(src!).resize(1000, 1000, { fit: "inside" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+const meta = await sharp(src!).metadata();
+const voulu = Math.min(1600, Math.round(Number(w ?? 200) / 0.12));
+const kk = Math.min(Math.max(1, voulu / meta.width!), 1800 / Math.max(meta.width!, meta.height!));
+const { data, info } = await sharp(src!).resize(Math.round(meta.width! * Math.max(kk, Math.min(1, 1000 / Math.max(meta.width!, meta.height!))))).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 const img = { data: new Uint8ClampedArray(data), width: info.width, height: info.height };
-const { carte, groupes } = regrouper(img);
+const { carte, groupes, lab } = regrouper(img);
 const choix = choixAuto(groupes);
 console.log(groupes.map((g) => `${g.hex} ${(g.part * 100).toFixed(1)}% -> ${choix[g.index]}`).join("\n"));
-const plan = tracer(img, carte, choix, Number(w ?? 200));
+const plan = tracer(img, carte, choix, Number(w ?? 200), groupes, lab);
 writeFileSync(out + ".json", JSON.stringify(plan));
 const p = buildDesign(plan, Number(w ?? 200)).build();
 writeFileSync(out + ".dst", writeDST(p));

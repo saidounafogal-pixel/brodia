@@ -111,7 +111,7 @@ function AjoutModele({ onClose, onDone }: { onClose: () => void; onDone: () => v
     setBusy("Lecture des couleurs…");
     try {
       const { toCanvas } = await import("@/lib/broderie/render");
-      const a = await analyserCouleurs(toCanvas(getCanvas.current(), 1000));
+      const a = await analyserCouleurs(toCanvas(getCanvas.current(), 1000), f.largeur);
       setAnalyse(a); setChoix(a.choix);
       await tracer(a, a.choix);
     } catch (e) { erreur(e); setBusy(null); }

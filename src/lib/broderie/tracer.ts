@@ -6,7 +6,7 @@ import { simplify, type Pt } from "./geom";
 import type { Plan } from "./plan";
 
 export type Img = { data: Uint8ClampedArray; width: number; height: number };
-export type Groupe = { index: number; lab: [number, number, number]; hex: string; part: number };
+export type Groupe = { index: number; lab: [number, number, number]; hex: string; part: number; bord: number };
 /** fil : "fond" ou une couleur hex. Plusieurs groupes peuvent partager le même fil. */
 export type Choix = Record<number, string>;
 
@@ -47,7 +47,7 @@ function adoucir(img: Img): Float32Array {
 }
 
 /** Réduction des couleurs (k-means dans l'espace Lab, initialisation k-means++). */
-export function regrouper(img: Img, K = 10): { carte: Int16Array; groupes: Groupe[] } {
+export function regrouper(img: Img, K = 10): { carte: Int16Array; groupes: Groupe[]; lab: Float32Array } {
   const N = img.width * img.height;
   const lab = adoucir(img);
   let seed = 12345;
@@ -84,18 +84,38 @@ export function regrouper(img: Img, K = 10): { carte: Int16Array; groupes: Group
     for (let k = 0; k < K; k++) { const d = d2(i, C[k]!); if (d < bd) { bd = d; bk = k; } }
     carte[i] = bk; cnt[bk]++;
   }
-  const groupes = C.map((c, k) => ({ index: k, lab: c as [number, number, number], hex: lab2hex(c as [number, number, number]), part: cnt[k] / N }))
+  // part de chaque couleur sur le bord de la photo recadrée : c'est presque toujours le tissu
+  const W = img.width, H = img.height, bordCnt = new Array(K).fill(0);
+  let nb = 0;
+  const m = Math.max(2, Math.round(Math.min(W, H) * 0.03));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (x >= m && y >= m && x < W - m && y < H - m) continue;
+    bordCnt[carte[y * W + x]!]++; nb++;
+  }
+  const groupes = C.map((c, k) => ({ index: k, lab: c as [number, number, number], hex: lab2hex(c as [number, number, number]), part: cnt[k] / N, bord: nb ? bordCnt[k] / nb : 0 }))
     .filter((g) => g.part > 0).sort((a, b) => b.part - a.part);
-  return { carte, groupes };
+  return { carte, groupes, lab };
 }
 
-/** Proposition automatique des fils : le tissu (clair et peu coloré) devient le fond,
- *  les ombres et reflets d'un même fil (même teinte) sont réunis sous la couleur la plus franche. */
+const dLab = (a: number[], b: number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+
+/** Proposition automatique des fils.
+ *  1. Le TISSU est la couleur qui domine le bord de la photo recadrée (clair ou foncé : bazin blanc, tissu noir, wax…).
+ *     À défaut de bord net, on retombe sur « clair et peu coloré = tissu ».
+ *  2. Les couleurs trop proches du tissu (ombres, plis, pixels de mélange au bord des fils) sont du tissu.
+ *  3. Les ombres et reflets d'un même fil (même teinte) sont réunis sous la couleur la plus franche. */
 export function choixAuto(groupes: Groupe[]): Choix {
   const choix: Choix = {};
+  const parBord = [...groupes].sort((a, b) => b.bord - a.bord);
+  const tissu = parBord[0] && parBord[0].bord >= 0.35 ? parBord[0] : null;
   const fils: { h: number; c: number; membres: Groupe[] }[] = [];
   for (const g of groupes) {
-    if (g.lab[0] > 51 && chroma(g.lab) < 10) { choix[g.index] = "fond"; continue; }
+    if (tissu) {
+      const d = dLab(g.lab, tissu.lab);
+      // proche du tissu, ou très présent sur le bord avec une couleur voisine : c'est du tissu
+      if (g === tissu || d < 14 || (g.bord > 0.15 && d < 24)) { choix[g.index] = "fond"; continue; }
+      // pixel de mélange : plus proche du tissu que de toute couleur franche (seulement sur tissu sombre ou clair très net)
+    } else if (g.lab[0] > 51 && chroma(g.lab) < 10) { choix[g.index] = "fond"; continue; }
     const f = fils.find((f) => {
       const dh = Math.min(Math.abs(teinte(g.lab) - f.h), 360 - Math.abs(teinte(g.lab) - f.h));
       return (chroma(g.lab) > 7 && f.c > 7 && dh < 35) || (chroma(g.lab) <= 7 && f.c <= 7);
@@ -104,12 +124,13 @@ export function choixAuto(groupes: Groupe[]): Choix {
   }
   for (const f of fils) {
     const ref = f.membres.reduce((a, b) => (score(b) > score(a) ? b : a));
-    for (const m of f.membres) choix[m.index] = ref.hex;
+    // dans un fil, les nuances bien plus proches du tissu que de la couleur du fil sont des pixels de mélange
+    for (const m of f.membres) choix[m.index] = tissu && dLab(m.lab, tissu.lab) < 0.45 * dLab(ref.lab, tissu.lab) ? "fond" : ref.hex;
   }
   // une « couleur » minuscule (reflet, saleté) ne mérite pas un fil
   for (const f of fils) if (f.membres.reduce((s, m) => s + m.part, 0) < 0.004) for (const m of f.membres) choix[m.index] = "fond";
   return choix;
-  function score(g: Groupe) { return g.part * (1 + chroma(g.lab) / 23) * (0.5 + g.lab[0] / 100); }
+  function score(g: Groupe) { return g.part * (1 + chroma(g.lab) / 23) * (0.5 + g.lab[0] / 100) * (tissu ? Math.min(1.6, dLab(g.lab, tissu.lab) / 40) : 1); }
 }
 
 /** Vote majoritaire local : supprime le grain du fil et les points isolés. */
@@ -133,44 +154,214 @@ function majorite(carte: Int16Array, W: number, H: number, n: number, r: number)
 const perimetre = (r: Pt[]) => { let s = 0; for (let i = 0; i < r.length; i++) { const a = r[i]!, b = r[(i + 1) % r.length]!; s += Math.hypot(b[0] - a[0], b[1] - a[1]); } return s || 1; };
 const aire = (r: Pt[]) => { let s = 0; for (let i = 0; i < r.length; i++) { const a = r[i]!, b = r[(i + 1) % r.length]!; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; };
 
-/** Carte des fils nettoyée (-1 = tissu) et liste des fils. */
-export function carteFils(img: Img, carte: Int16Array, choix: Choix) {
+export let BIAIS_FIL = 1.5;
+export function setBiaisFil(b: number) { BIAIS_FIL = b; }
+function hexLab(h: string): [number, number, number] { return rgb2lab(parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)); }
+
+/** Carte des fils nettoyée (-1 = tissu) et liste des fils.
+ *  Avec les couleurs de chaque pixel (lab), chaque pixel va au fil OU au tissu dont il est le plus proche :
+ *  les pixels de mélange au bord des fils fins (points dorés sur tissu noir…) sont tranchés net. */
+export function carteFils(img: Img, carte: Int16Array, choix: Choix, groupes?: Groupe[], lab?: Float32Array, mmPx = 0.2) {
   const W = img.width, H = img.height;
   const fils = [...new Set(Object.values(choix).filter((v) => v !== "fond"))];
   const m = new Int16Array(carte.length);
-  for (let i = 0; i < carte.length; i++) { const f = choix[carte[i]!] ?? "fond"; m[i] = f === "fond" ? -1 : fils.indexOf(f); }
-  const r = Math.max(2, Math.round(Math.max(W, H) / 470));
-  return { fils, carte: majorite(majorite(m, W, H, fils.length, r), W, H, fils.length, Math.max(1, r - 1)) };
+  if (groupes && lab) {
+    const refs: { lab: number[]; f: number }[] = [];
+    for (const g of groupes) if (choix[g.index] === "fond" && (g.bord >= 0.1 || g.part >= 0.15)) refs.push({ lab: g.lab, f: -1 });
+    if (!refs.some((r) => r.f === -1)) for (const g of groupes) if (choix[g.index] === "fond") refs.push({ lab: g.lab, f: -1 });
+    fils.forEach((hex, f) => {
+      const g = groupes.find((x) => x.hex === hex);
+      refs.push({ lab: g ? g.lab : hexLab(hex), f });
+    });
+    for (let i = 0; i < m.length; i++) {
+      const o = i * 3;
+      let bf = -1, bd = Infinity;
+      for (const r of refs) { const d = ((lab[o]! - r.lab[0]!) ** 2 + (lab[o + 1]! - r.lab[1]!) ** 2 + (lab[o + 2]! - r.lab[2]!) ** 2) * (r.f >= 0 ? BIAIS_FIL : 1); if (d < bd) { bd = d; bf = r.f; } }
+      m[i] = bf;
+    }
+  } else for (let i = 0; i < carte.length; i++) { const f = choix[carte[i]!] ?? "fond"; m[i] = f === "fond" ? -1 : fils.indexOf(f); }
+  // nettoyage léger : rayon ≈ 0,2 mm, pour garder les petits points et les traits fins
+  const r = Math.max(1, Math.round(0.2 / mmPx));
+  return { fils, carte: majorite(m, W, H, fils.length, r) };
 }
 
-/** Contours exacts de chaque zone (avec trous) -> plan pour le moteur de points. */
-export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: number): Plan {
+/** Distance (en pixels) de chaque pixel du masque au tissu le plus proche (chanfrein 3-4, approx. euclidienne). */
+function distance(mask: Uint8Array, W: number, H: number): Float32Array {
+  const d = new Float32Array(W * H);
+  const INF = 1e9;
+  for (let i = 0; i < d.length; i++) d[i] = mask[i] ? INF : 0;
+  const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : d[y * W + x]!);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x; if (!d[i]) continue;
+    d[i] = Math.min(d[i]!, at(x - 1, y) + 3, at(x, y - 1) + 3, at(x - 1, y - 1) + 4, at(x + 1, y - 1) + 4);
+  }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+    const i = y * W + x; if (!d[i]) continue;
+    d[i] = Math.min(d[i]!, at(x + 1, y) + 3, at(x, y + 1) + 3, at(x + 1, y + 1) + 4, at(x - 1, y + 1) + 4);
+  }
+  for (let i = 0; i < d.length; i++) d[i] = d[i]! / 3;
+  return d;
+}
+
+/** Squelette (amincissement de Zhang-Suen) : la ligne centrale d'un trait. */
+function squelette(mask: Uint8Array, W: number, H: number): Uint8Array {
+  const s = mask.slice();
+  const P = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : s[y * W + x]!);
+  let change = true;
+  while (change) {
+    change = false;
+    for (const pas of [0, 1]) {
+      const sup: number[] = [];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (!s[y * W + x]) continue;
+        const n = [P(x, y - 1), P(x + 1, y - 1), P(x + 1, y), P(x + 1, y + 1), P(x, y + 1), P(x - 1, y + 1), P(x - 1, y), P(x - 1, y - 1)];
+        const B = n.reduce((a, b) => a + b, 0);
+        if (B < 2 || B > 6) continue;
+        let A = 0; for (let k = 0; k < 8; k++) if (!n[k] && n[(k + 1) % 8]) A++;
+        if (A !== 1) continue;
+        if (pas === 0 ? n[0]! * n[2]! * n[4]! || n[2]! * n[4]! * n[6]! : n[0]! * n[2]! * n[6]! || n[0]! * n[4]! * n[6]!) continue;
+        sup.push(y * W + x);
+      }
+      for (const i of sup) s[i] = 0;
+      if (sup.length) change = true;
+    }
+  }
+  return s;
+}
+
+/** Transforme un squelette en tracés (suites de points), en partant des extrémités puis des boucles. */
+function traces(sk: Uint8Array, W: number, H: number): Pt[][] {
+  const vois = (i: number) => {
+    const x = i % W, y = (i - x) / W, out: number[] = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const xx = x + dx, yy = y + dy;
+      if (xx >= 0 && yy >= 0 && xx < W && yy < H && sk[yy * W + xx]) out.push(yy * W + xx);
+    }
+    return out;
+  };
+  const vu = new Uint8Array(sk.length);
+  const out: Pt[][] = [];
+  const suivre = (depart: number) => {
+    const ch: Pt[] = [];
+    let cur = depart;
+    while (cur >= 0) {
+      vu[cur] = 1; ch.push([cur % W + 0.5, Math.floor(cur / W) + 0.5]);
+      const n = vois(cur).filter((k) => !vu[k]);
+      cur = n.length ? n[0]! : -1;
+    }
+    if (ch.length > 1) out.push(ch);
+  };
+  const pts: number[] = [];
+  for (let i = 0; i < sk.length; i++) if (sk[i]) pts.push(i);
+  for (const i of pts) if (!vu[i] && vois(i).length === 1) suivre(i);
+  for (const i of pts) if (!vu[i]) suivre(i);
+  return out;
+}
+
+/** Contours exacts de chaque zone (avec trous) + traits fins en ligne/satin + petits points -> plan. */
+export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: number, groupes?: Groupe[], lab?: Float32Array): Plan {
   const W = img.width, H = img.height;
-  const { fils, carte: propre } = carteFils(img, carte, choix);
   const mm = largeurMm / W; // mm par pixel
-  const tol = Math.max(0.5, W / 2000);
-  const els: { e: Plan["elements"][number]; a: number }[] = [];
+  const { fils, carte: propre } = carteFils(img, carte, choix, groupes, lab, mm);
+  const tol = Math.max(0.5, 0.06 / mm);
+  const els: { e: Plan["elements"][number]; a: number; ordre: number }[] = [];
   const gen = contours().size([W, H]).thresholds([0.5]).smooth(true);
+  const LARGE = 2.2; // mm : au-delà, la zone est remplie (tatami) ; en dessous, c'est un trait (satin ou point droit)
+  const rW = LARGE / 2 / mm; // rayon en pixels
   fils.forEach((hex, f) => {
+    const mask = new Uint8Array(W * H);
+    for (let i = 0; i < mask.length; i++) mask[i] = propre[i] === f ? 1 : 0;
+    const dt = distance(mask, W, H);
+    // zones larges = tout ce qui est à moins de rW d'un « cœur » assez épais (ouverture morphologique)
+    const coeur = new Uint8Array(W * H);
+    for (let i = 0; i < coeur.length; i++) coeur[i] = dt[i]! >= rW ? 1 : 0;
+    const versCoeur = distance(coeur.map((v) => 1 - v) as Uint8Array, W, H);
+    const large = new Uint8Array(W * H); let fin = new Uint8Array(W * H);
+    for (let i = 0; i < mask.length; i++) if (mask[i]) { if (versCoeur[i]! <= rW + 1) large[i] = 1; else fin[i] = 1; }
+
+    // 1. zones larges : remplissage
     const v = new Float64Array(W * H);
-    for (let i = 0; i < v.length; i++) v[i] = propre[i] === f ? 1 : 0;
+    for (let i = 0; i < v.length; i++) v[i] = large[i]!;
     const mp = gen(v as unknown as number[])[0];
     for (const poly of mp?.coordinates ?? []) {
       const [ext, ...trous] = poly.map((r) => simplify(r.slice(0, -1) as Pt[], tol));
       if (!ext || ext.length < 3) continue;
       const a = aire(ext);
-      if (a * mm * mm < 4) continue; // < 4 mm² : poussière, pas brodable proprement
-      // zone trop fine (largeur moyenne < 0,8 mm) : un remplissage y empilerait les points -> nœuds et casses
+      if (a * mm * mm < 4) continue;
       if (((2 * a) / perimetre(ext)) * mm < 0.8) continue;
       const holes = trous.filter((t) => t.length >= 3 && aire(t) * mm * mm >= 2);
-      els.push({ a, e: { type: "polygon", points: ext, color: hex, style: "fill", ...(holes.length ? { holes } : {}) } as Plan["elements"][number] });
+      els.push({ a, ordre: 0, e: { type: "polygon", points: ext, color: hex, style: "fill", ...(holes.length ? { holes } : {}) } as Plan["elements"][number] });
+    }
+
+    // 2. parties fines : composantes connexes -> petit point (satin court) ou trait (squelette)
+    // fermeture (~0,35 mm) : relie les fragments et perles très proches -> moins de coupes de fil
+    const fin0 = fin;
+    fin = fermer(fin0, W, H, Math.max(1, Math.round(0.35 / mm)));
+    const lbl = new Int32Array(W * H).fill(-1);
+    let nc = 0;
+    for (let i0 = 0; i0 < fin.length; i0++) {
+      if (!fin[i0] || lbl[i0]! >= 0) continue;
+      const pile = [i0], comp: number[] = [];
+      lbl[i0] = nc;
+      while (pile.length) {
+        const i = pile.pop()!; comp.push(i);
+        const x = i % W, y = (i - x) / W;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const xx = x + dx, yy = y + dy, k = yy * W + xx;
+          if (xx >= 0 && yy >= 0 && xx < W && yy < H && fin[k] && lbl[k]! < 0) { lbl[k] = nc; pile.push(k); }
+        }
+      }
+      nc++;
+      const surf = comp.length * mm * mm;
+      if (surf < 0.5) continue; // poussière (< 0,5 mm²)
+      let x0 = W, y0 = H, x1 = 0, y1 = 0, dmax = 0;
+      for (const i of comp) { const x = i % W, y = (i - x) / W; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); dmax = Math.max(dmax, dt[i]!); }
+      const bw = (x1 - x0 + 1) * mm, bh = (y1 - y0 + 1) * mm;
+      if (Math.max(bw, bh) <= 2.6) {
+        // petit point (perle) : courte colonne satin dans le sens le plus long
+        const cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, L = Math.max(x1 - x0 + 1, y1 - y0 + 1) * 0.42;
+        const horiz = x1 - x0 >= y1 - y0;
+        const pts: Pt[] = horiz ? [[cx - L, cy], [cx + L, cy]] : [[cx, cy - L], [cx, cy + L]];
+        els.push({ a: comp.length, ordre: 2, e: { type: "polyline", points: pts, color: hex, width: Math.min(x1 - x0 + 1, y1 - y0 + 1) * 0.9 } as Plan["elements"][number] });
+        continue;
+      }
+      const sub = new Uint8Array(W * H);
+      for (const i of comp) sub[i] = 1;
+      for (const t of traces(squelette(sub, W, H), W, H)) {
+        const L = t.reduce((s2, p, k) => (k ? s2 + Math.hypot(p[0] - t[k - 1]![0], p[1] - t[k - 1]![1]) : 0), 0) * mm;
+        if (L < 1) continue;
+        const ds = t.map((p) => dt[Math.floor(p[1]) * W + Math.floor(p[0])]!).sort((a2, b2) => a2 - b2);
+        const largeurPx = Math.max(1.5, 2 * ds[Math.floor(ds.length / 2)]!);
+        els.push({ a: comp.length, ordre: 1, e: { type: "polyline", points: simplify(t, tol), color: hex, width: largeurPx } as Plan["elements"][number] });
+      }
     }
   });
-  els.sort((p, q) => q.a - p.a);
+  // remplissages d'abord (du plus grand au plus petit), puis traits, puis petits points
+  els.sort((p, q) => p.ordre - q.ordre || q.a - p.a);
   return { fabric: "#f3f2ee", elements: els.map((x) => x.e) } as Plan;
 }
 
 /** Image de contrôle : chaque groupe de couleur numéroté sur une bande, pour l'IA. */
 export function palette(groupes: Groupe[]) {
   return groupes.map((g) => ({ i: g.index, couleur: g.hex, part: Math.round(g.part * 1000) / 10 }));
+}
+
+/** Fermeture morphologique (dilatation puis érosion, carré de rayon r). */
+function fermer(m: Uint8Array, W: number, H: number, r: number) {
+  const passe = (src: Uint8Array, dil: boolean) => {
+    const h = new Uint8Array(W * H), o = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let v = dil ? 0 : 1;
+      for (let k = -r; k <= r; k++) { const xx = x + k; const b = xx < 0 || xx >= W ? (dil ? 0 : 1) : src[y * W + xx]!; if (dil ? b : !b) { v = dil ? 1 : 0; break; } }
+      h[y * W + x] = v;
+    }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let v = dil ? 0 : 1;
+      for (let k = -r; k <= r; k++) { const yy = y + k; const b = yy < 0 || yy >= H ? (dil ? 0 : 1) : h[yy * W + x]!; if (dil ? b : !b) { v = dil ? 1 : 0; break; } }
+      o[y * W + x] = v;
+    }
+    return o;
+  };
+  return passe(passe(m, true), false);
 }

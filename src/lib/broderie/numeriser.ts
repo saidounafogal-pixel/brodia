@@ -74,18 +74,31 @@ const pause = () => new Promise((r) => setTimeout(r, 30));
 
 /** Numérisation par tracé direct : la photo est suivie contour par contour (rien n'est redessiné).
  *  L'IA n'intervient que pour attribuer les fils (tissu, ombres, reflets) et vérifier. */
-export async function numeriser(photo: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string): Promise<Resultat> {
+/** Agrandit la photo si besoin pour qu'un pixel fasse au plus 0,12 mm sur le vêtement (détails fins : perles, traits). */
+export function aLaBonneTaille(photo: HTMLCanvasElement, largeurCm: number): HTMLCanvasElement {
+  const voulu = Math.min(1600, Math.round((largeurCm * 10) / 0.12));
+  const k = Math.min(voulu / photo.width, 1800 / Math.max(photo.width, photo.height));
+  if (k <= 1.05) return photo;
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(photo.width * k); cv.height = Math.round(photo.height * k);
+  const g = cv.getContext("2d")!; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  g.drawImage(photo, 0, 0, cv.width, cv.height);
+  return cv;
+}
+
+export async function numeriser(photo0: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string): Promise<Resultat> {
   onEtape({ message: "Lecture des couleurs de la photo…", progression: 0.08 });
   await pause();
+  const photo = aLaBonneTaille(photo0, largeurCm);
   const img: Img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
-  const { carte, groupes } = regrouper(img);
+  const { carte, groupes, lab } = regrouper(img);
   let choix = choixAuto(groupes);
 
   onEtape({ message: "L'IA choisit les fils et écarte le tissu…", progression: 0.3 });
   const a = await appelIA({
     kind: "fils", title: titre, widthCm: largeurCm, groupes: palette(groupes), proposition: choix,
     images: [
-      { label: "Photo de la broderie :", data: jpegBase64(photo, 0.85) },
+      { label: "Photo de la broderie :", data: jpegBase64(photo0, 0.85) },
       { label: "Carte des fils proposée (blanc = tissu) :", data: jpegBase64(imageCarte(img, carte, choix), 0.85) },
     ],
   });
@@ -102,7 +115,7 @@ export async function numeriser(photo: HTMLCanvasElement, largeurCm: number, tit
 
   onEtape({ message: "Tracé des contours, point par point…", progression: 0.55 });
   await pause();
-  const plan = tracer(img, carte, choix, largeurCm * 10);
+  const plan = tracer(img, carte, choix, largeurCm * 10, groupes, lab);
   if (!plan.elements.length) throw new Error("Aucune zone brodée trouvée sur la photo. Recadre au plus près de la broderie.");
   onEtape({ message: "Calcul des points de broderie…", progression: 0.75 });
   await pause();
@@ -138,18 +151,19 @@ export function telecharger(b: Blob, nom: string) {
 }
 
 // ---------------------------------------------------------------- Admin : ajout direct à la bibliothèque (sans IA, sans crédit)
-export type Analyse = { img: Img; carte: Int16Array; groupes: ReturnType<typeof regrouper>["groupes"]; choix: Choix };
+export type Analyse = { img: Img; carte: Int16Array; groupes: ReturnType<typeof regrouper>["groupes"]; lab: Float32Array; choix: Choix };
 
-export async function analyserCouleurs(photo: HTMLCanvasElement): Promise<Analyse> {
+export async function analyserCouleurs(photo0: HTMLCanvasElement, largeurCm = 15): Promise<Analyse> {
   await pause();
+  const photo = aLaBonneTaille(photo0, largeurCm);
   const img: Img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
-  const { carte, groupes } = regrouper(img);
-  return { img, carte, groupes, choix: choixAuto(groupes) };
+  const { carte, groupes, lab } = regrouper(img);
+  return { img, carte, groupes, lab, choix: choixAuto(groupes) };
 }
 
 export async function tracerModele(a: Analyse, choix: Choix, largeurCm: number, titre: string, tissu?: string) {
   await pause();
-  const plan = tracer(a.img, a.carte, choix, largeurCm * 10);
+  const plan = tracer(a.img, a.carte, choix, largeurCm * 10, a.groupes, a.lab);
   if (!plan.elements.length) throw new Error("Aucune zone brodée : vérifiez les couleurs marquées « tissu ».");
   const { pattern, cv } = await fabriquer(plan, largeurCm, titre, tissu);
   return { plan, pattern, stats: stats(pattern), cv };

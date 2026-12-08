@@ -1,6 +1,6 @@
 /** Assemblage : éléments -> ordre de couture (regroupement des couleurs) -> points machine (0,1 mm). */
 import { tissuPar, TISSU_DEFAUT, type Tissu } from "./tissus";
-import { type Pt, type Poly, inPoly, resample, pathLen, dist } from "./geom";
+import { type Pt, type Poly, inPoly, resample, pathLen, dist, simplify } from "./geom";
 import { tatami, satin, running, crossChain } from "./stitches";
 
 export const STITCH = 0, JUMP = 1, TRIM = 2, COLOR_CHANGE = 3, END = 4;
@@ -8,7 +8,7 @@ export type Cmd = typeof STITCH | typeof JUMP | typeof TRIM | typeof COLOR_CHANG
 export type Stitch = [number, number, Cmd]; // x, y en 0,1 mm
 export type Pattern = { stitches: Stitch[]; threads: string[]; name: string; fabric: string };
 
-type Op = { color: string; label: string; blocks: Pt[][]; poly?: Poly; ulCount: number };
+type Op = { color: string; label: string; blocks: Pt[][]; poly?: Poly; ulCount: number; trait?: { path: Pt[]; r: number } };
 
 export class Design {
   ops: Op[] = [];
@@ -33,7 +33,7 @@ export class Design {
   line(color: string, path: Pt[], width = 1.2, label = "ligne") {
     if (path.length < 2) return;
     const b = width <= 0.8 ? running(path, 2.0, true) : satin(path, Math.min(7, width), this.tissu.densiteSatin, true, this.tissu.compensation);
-    this.add({ color, label, blocks: [b], ulCount: 0 });
+    this.add({ color, label, blocks: [b], ulCount: 0, trait: { path, r: Math.max(0.5, Math.min(7, width) / 2) } });
   }
 
   cross(color: string, path: Pt[], cell = 3.2, label = "croix") {
@@ -60,10 +60,17 @@ export class Design {
     const done = new Set<number>();
     const seq: number[] = [];
     let cur: string | null = null;
+    let fin: Pt | null = null;
     while (seq.length < n) {
       const avail: number[] = [];
       for (let k = 0; k < n; k++) if (!done.has(k) && [...preds[k]!].every((p) => done.has(p))) avail.push(k);
-      let k = avail.find((a) => this.ops[a]!.color === cur);
+      // même fil : on prend l'objet dont le départ est le plus proche de l'endroit où l'aiguille s'est arrêtée (moins de sauts et de coupes)
+      const memes = avail.filter((a) => this.ops[a]!.color === cur);
+      let k: number | undefined;
+      if (memes.length && fin) {
+        let bd = Infinity;
+        for (const a of memes) { const b0 = this.ops[a]!.blocks[0]; const d = b0 && b0[0] ? dist(fin, b0[0]) : Infinity; if (d < bd) { bd = d; k = a; } }
+      } else k = memes[0];
       if (k === undefined) {
         const cnt = new Map<string, number>();
         for (const a of avail) cnt.set(this.ops[a]!.color, (cnt.get(this.ops[a]!.color) ?? 0) + 1);
@@ -71,6 +78,7 @@ export class Design {
         k = avail.find((a) => cnt.get(this.ops[a]!.color) === best)!;
       }
       seq.push(k); done.add(k); cur = this.ops[k]!.color;
+      const bl = this.ops[k]!.blocks; const lb = bl[bl.length - 1]; fin = lb && lb.length ? lb[lb.length - 1]! : fin;
     }
     this.ops = seq.map((k) => this.ops[k]!);
   }
@@ -88,11 +96,37 @@ export class Design {
       for (const f of [1, 0.4, 1, 0]) S([p[0] + u[0] * f, p[1] + u[1] * f]);
     };
     let piqures: Piqures = new Map();
+    let nVoyages = 0;
+    let traits: { path: Pt[]; r: number }[] = []; // traits déjà brodés de la couleur en cours (on peut voyager le long)
+    let couverts: Poly[] = []; // zones remplies de la couleur en cours (on peut voyager dessus sans que ça se voie)
     for (const op of this.ops) {
       if (op.color !== cur) {
-        piqures = new Map();
+        piqures = new Map(); couverts = []; traits = [];
         if (cur !== null && last && prev) { lock(last, prev); st.push([last[0] * 10, last[1] * 10, TRIM]); st.push([last[0] * 10, last[1] * 10, COLOR_CHANGE]); last = null; }
         threads.push(op.color); cur = op.color;
+      }
+      // remplissage : blocs enchaînés au plus proche (sens inversible) pour limiter les déplacements
+      if (op.poly && op.blocks.length > 2) {
+        const tri = (bs: Pt[][], from: Pt | null) => {
+          const reste = bs.slice(), out: Pt[][] = [];
+          let pos = from;
+          while (reste.length) {
+            let bi = 0, inv = false, bd = Infinity;
+            reste.forEach((b, i) => {
+              if (!pos) { bd = 0; return; }
+              const d0 = dist(pos, b[0]!), d1 = dist(pos, b[b.length - 1]!);
+              if (d0 < bd) { bd = d0; bi = i; inv = false; }
+              if (d1 < bd) { bd = d1; bi = i; inv = true; }
+            });
+            const b = reste.splice(bi, 1)[0]!;
+            const bb = inv ? b.slice().reverse() : b;
+            out.push(bb); pos = bb[bb.length - 1]!;
+          }
+          return out;
+        };
+        const ul = tri(op.blocks.slice(0, op.ulCount), last);
+        const fl = tri(op.blocks.slice(op.ulCount), ul.length ? ul[ul.length - 1]!.at(-1)! : last);
+        op.blocks = [...ul, ...fl];
       }
       op.blocks.forEach((b0, bi) => {
         // point de croix : jamais redécoupé (sinon chaque branche repasse par le centre de la croix)
@@ -104,9 +138,14 @@ export class Design {
         let tie = true;
         if (last) {
           const d = dist(last, p0);
-          const hidden = d > 0.2 && d < 12 && op.poly && bi === op.ulCount && bi > 0 &&
-            resample([last, p0], 0.5).every((p) => inPoly(p, op.poly!));
+          // déplacement caché : à l'intérieur de la zone en cours (couvert par les rangs suivants ou noyé dans la nappe), ou par-dessus une zone de même fil déjà brodée
+          const sousRemplissage = op.poly && bi > 0 && resample([last, p0], 0.5).every((p) => inPoly(p, op.poly!));
+          const surBrode = !sousRemplissage && d < 25 && (couverts.length > 0 || traits.length > 0) &&
+            resample([last, p0], 0.5).every((p) => couverts.some((q) => inPoly(p, q)) || traits.some((t) => procheTrait(p, t)));
+          const hidden = d > 0.2 && d < 25 && (sousRemplissage || surBrode);
+          const chemin = !hidden && d > 2 && op.poly && bi > 0 && d < 80 ? cheminDans(op.poly, last, p0) : null;
           if (d <= 2) tie = false;
+          else if (chemin) { for (const p of echantillonner(chemin, 3, (nVoyages++ * 0.37) % 1)) S(p); tie = false; }
           else if (hidden) { for (const p of resample([last, p0], 3).slice(1, -1)) S(p); tie = false; }
           else { lock(last, prev ?? last); st.push([last[0] * 10, last[1] * 10, TRIM]); S(p0, JUMP); }
         } else S(p0, JUMP);
@@ -115,10 +154,80 @@ export class Design {
         for (let i = 1; i < b.length; i++) S(b[i]!);
         last = b[b.length - 1]!; prev = b[b.length - 2] ?? last;
       });
+      if (op.poly && op.blocks.length > op.ulCount) couverts.push(op.poly);
+      if (op.trait) traits.push(op.trait);
     }
     if (last && prev) { lock(last, prev); st.push([last[0] * 10, last[1] * 10, TRIM]); }
     return normalize({ stitches: st, threads, name: this.name, fabric: this.fabric });
   }
+}
+
+/** Points intermédiaires tous les `pas` mm le long du chemin, avec un décalage de phase (évite de repiquer les mêmes trous). */
+function echantillonner(ch: Pt[], pas: number, phase: number): Pt[] {
+  const fin = resample(ch, 0.1), L = pathLen(fin), out: Pt[] = [];
+  let cible = pas * (0.5 + phase * 0.5), acc = 0;
+  for (let i = 1; i < fin.length && cible < L - 0.8; i++) {
+    acc += dist(fin[i - 1]!, fin[i]!);
+    if (acc >= cible) { out.push(fin[i]!); cible += pas; }
+  }
+  return out;
+}
+
+const grilles = new WeakMap<Poly, { x0: number; y0: number; nx: number; ny: number; dedans: Uint8Array }>();
+const PAS_G = 0.5;
+/** Chemin de déplacement qui reste dans la zone (contourne trous et creux) : BFS sur une grille de 0,5 mm. */
+function cheminDans(poly: Poly, a: Pt, b: Pt): Pt[] | null {
+  let g = grilles.get(poly);
+  if (!g) {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of poly.outer) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const nx = Math.ceil((x1 - x0) / PAS_G) + 1, ny = Math.ceil((y1 - y0) / PAS_G) + 1;
+    if (nx * ny > 400000) return null;
+    const dedans = new Uint8Array(nx * ny);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) dedans[j * nx + i] = inPoly([x0 + i * PAS_G, y0 + j * PAS_G], poly) ? 1 : 0;
+    g = { x0, y0, nx, ny, dedans };
+    grilles.set(poly, g);
+  }
+  const { x0, y0, nx, ny, dedans } = g;
+  const cel = (p: Pt) => {
+    const i = Math.round((p[0] - x0) / PAS_G), j = Math.round((p[1] - y0) / PAS_G);
+    let best = -1, bd = Infinity;
+    for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+      const ii = i + di, jj = j + dj;
+      if (ii < 0 || jj < 0 || ii >= nx || jj >= ny || !dedans[jj * nx + ii]) continue;
+      const dd = di * di + dj * dj;
+      if (dd < bd) { bd = dd; best = jj * nx + ii; }
+    }
+    return best;
+  };
+  const s0 = cel(a), s1 = cel(b);
+  if (s0 < 0 || s1 < 0) return null;
+  const prec = new Int32Array(nx * ny).fill(-1);
+  prec[s0] = s0;
+  const file = [s0];
+  for (let h = 0; h < file.length && prec[s1]! < 0; h++) {
+    const c = file[h]!, ci = c % nx, cj = (c - ci) / nx;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const ii = ci + di, jj = cj + dj, k = jj * nx + ii;
+      if ((di || dj) && ii >= 0 && jj >= 0 && ii < nx && jj < ny && dedans[k] && prec[k]! < 0) { prec[k] = c; file.push(k); }
+    }
+  }
+  if (prec[s1]! < 0) return null;
+  const pts: Pt[] = [];
+  for (let c = s1; ; c = prec[c]!) { const ci = c % nx; pts.push([x0 + ci * PAS_G, y0 + ((c - ci) / nx) * PAS_G]); if (c === s0) break; }
+  pts.reverse();
+  const ch = simplify([a, ...pts, b], 0.3);
+  return pathLen(ch) < dist(a, b) * 3 + 10 ? ch : null;
+}
+
+function procheTrait(p: Pt, t: { path: Pt[]; r: number }) {
+  for (let i = 1; i < t.path.length; i++) {
+    const a = t.path[i - 1]!, b = t.path[i]!;
+    const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy || 1e-9;
+    const u = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2));
+    if (Math.hypot(p[0] - a[0] - u * dx, p[1] - a[1] - u * dy) <= t.r * 0.8) return true;
+  }
+  return false;
 }
 
 /** Règles de production, appliquées à chaque bloc avant écriture, pour éviter casses de fil et nœuds (« nids d'oiseau ») :
