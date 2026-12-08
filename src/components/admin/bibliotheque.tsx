@@ -98,12 +98,13 @@ function AjoutModele({ onClose, onDone }: { onClose: () => void; onDone: () => v
   const [apercu, setApercu] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [perle, setPerle] = useState(false);
+  const [sym, setSym] = useState(false);
   const [f, setF] = useState({ title: "", description: "", category: "motif" as Cat, price: 2, largeur: 15, published: true, featured: false, tags: "" });
 
-  const tracer = async (a: Analyse, c: Choix, perles = perle) => {
+  const tracer = async (a: Analyse, c: Choix, perles = perle, symetrie = sym) => {
     setBusy("Tracé des contours…");
     try {
-      const r = await tracerModele(a, c, f.largeur, f.title || "Modèle", "coton", { perles });
+      const r = await tracerModele(a, c, f.largeur, f.title || "Modèle", "coton", { perles, symetrie });
       setRes(r); setApercu(r.cv.toDataURL("image/png"));
     } catch (e) { erreur(e); } finally { setBusy(null); }
   };
@@ -189,6 +190,10 @@ function AjoutModele({ onClose, onDone }: { onClose: () => void; onDone: () => v
                   <label className="mt-3 flex items-center gap-2 text-sm">
                     <input type="checkbox" checked={perle} onChange={(e) => { setPerle(e.target.checked); void tracer(analyse, choix, e.target.checked); }} className="accent-[var(--gold)]" />
                     Broderie perlée (rangs de petites perles, typique des boubous)
+                  </label>
+                  <label className="mt-2 flex items-center gap-2 text-sm">
+                    <input type="checkbox" checked={sym} onChange={(e) => { setSym(e.target.checked); void tracer(analyse, choix, perle, e.target.checked); }} className="accent-[var(--gold)]" />
+                    Correction par symétrie (rosaces floues ; inutile si le motif est net)
                   </label>
                   <div className="mt-3 flex gap-2">
                     <button disabled={!!busy} onClick={() => tracer(analyse, choix)} className="btn-ligne flex-1 py-2.5 text-sm">Recalculer</button>
