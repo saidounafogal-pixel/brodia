@@ -13,3 +13,12 @@
 - Numérisation photo = TRACÉ DIRECT (`src/lib/broderie/tracer.ts`) : k-means Lab, vote majoritaire, contours d3-contour avec trous, tatami par zone. L'IA (`/api/ia` kind `fils`, 1 crédit) ne fait qu'attribuer les fils (tissu/ombres/reflets) ; elle ne redessine jamais. Test hors navigateur : `npx tsx scripts/trace-check.ts photo.jpg sortie 200`.
 - Règles anti-casse (`nettoyerBloc` dans `design.ts`) : point ≥ 0,4 mm, ≤ 4 piqûres par carré de 0,4 mm et par fil, ≤ 4,5 mm dans un remplissage ; pointes < 0,4 mm non piquées (`tatami`) ; zones tracées de largeur moyenne < 0,8 mm écartées (`tracer.ts`) ; points d'arrêt 0,8 mm sans repiquer le même trou. Vérifier avec `scripts/seed-qualite.ts` (diagnostic `analyse.ts` : points courts, empilements, points longs).
 - Tissus (`tissus.ts`, façon « Auto Fabrics ») : bazin, coton/wax, voile, maille, épais, éponge -> espacement, longueur, compensation, sous-couche (double sur maille/éponge), densité satin + entoilage/aiguille. `buildDesign(plan, largeur, nom, tissu)`. Diagnostic de durabilité (`analyse.ts`) : points flottants > 7,5 mm, arrêts manquants avant coupe, sauts > 5 mm non coupés. Fiche de production (`FicheProduction.tsx`) : image PNG + partage WhatsApp.
+
+## Lois de fidélité (validées par le fondateur, décembre 2026)
+1. **La géométrie vient toujours des pixels de la photo.** L'IA ne redessine jamais un motif (`MISE_AU_PROPRE_IA = false`) : un dessin d'IA, même Opus, s'écarte de l'original.
+2. **L'IA guide, elle ne dessine pas** (Claude Opus 5.5 via OpenRouter, Gemini en secours) : repérer les broderies et leur emplacement, distinguer fil / tissu / couture, choisir les fils, contrôler le résultat et régler le moteur.
+3. **Jamais brodé :** le tissu, le col, l'encolure, la patte de boutonnage, les empiècements cousus, les boutons, les poches et leurs passepoils, le fond de la photo. Seuls les cadres de motifs repérés sont brodés.
+4. **Motifs répétés :** la copie la moins déformée (la plus symétrique) sert de modèle et remplace les autres, remise à leur taille et à leur place. Rosaces : correction par symétrie radiale.
+5. **Traits jusqu'à 4 mm :** colonne satin le long de l'axe du trait (nœuds, entrelacs). Au-delà : remplissage tatami.
+6. **Un fichier par emplacement** (devant, manche gauche, manche droite, dos…), même échelle pour tous, mêmes fils que le devant.
+7. **Tests :** d'abord sur poste (scripts/trace-check.ts, gratuit), puis sur le site comme un client, avec captures. Ne jamais annoncer un résultat sans l'avoir vu.
