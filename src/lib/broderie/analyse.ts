@@ -9,7 +9,7 @@ export type Diagnostic = {
   changementsCouleur: number; coupes: number; sauts: number; sautsLongs: number;
   couleurs: Couleur[]; fils: number;
   dureeMin: number; filM: number;
-  pointMaxMm: number; pointsTropLongs: number; pointsTropCourts: number; pointMoyenMm: number;
+  pointMaxMm: number; pointsTropLongs: number; pointsTropCourts: number; empilements: number; pointMoyenMm: number;
   densite: number; // points par cm² de surface brodée (approx.)
   note: number; // 0 à 100
   alertes: Alerte[];
@@ -26,8 +26,10 @@ export function diagnostiquer(p: Pattern): Diagnostic {
   // grille 2 mm pour estimer la surface réellement couverte
   const occ = new Set<number>();
   let jx: number | null = null, jy = 0;
+  // piqûres par carré de 0,4 mm et par fil : au-delà de 6, risque de nœud (« nid d'oiseau ») et d'aiguille cassée
+  let piqures = new Map<number, number>(); let empilements = 0;
   for (const [x, y, c] of p.stitches) {
-    if (c === COLOR_CHANGE) { cc++; ci++; px = null; continue; }
+    if (c === COLOR_CHANGE) { cc++; ci++; px = null; piqures = new Map(); continue; }
     if (c === TRIM) { coupes++; px = null; continue; }
     if (c === JUMP) {
       sauts++;
@@ -37,6 +39,7 @@ export function diagnostiquer(p: Pattern): Diagnostic {
     if (c !== STITCH) continue;
     if (jx !== null) { if (Math.hypot(x - jx, y - jy) > 100) sautsLongs++; jx = null; }
     points++;
+    { const k = (Math.floor(x / 4) * 73856093) ^ (Math.floor(y / 4) * 19349663); const n = (piqures.get(k) ?? 0) + 1; piqures.set(k, n); if (n === 7) empilements++; }
     x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
     occ.add((Math.floor(x / 20) << 16) ^ Math.floor(y / 20));
     const pc = parCouleur.get(ci) ?? { points: 0, long: 0 };
@@ -46,7 +49,7 @@ export function diagnostiquer(p: Pattern): Diagnostic {
       longTot += d; pc.long += d;
       if (d > max) max = d;
       if (d > 12.1) tropLongs++;
-      else if (d < 0.15) tropCourts++; // les demi-tours du remplissage (≈ 0,2 mm) sont normaux
+      else if (d < 0.3) tropCourts++;
     }
     parCouleur.set(ci, pc);
     px = x; py = y;
@@ -65,7 +68,8 @@ export function diagnostiquer(p: Pattern): Diagnostic {
   let note = 100;
   const a = (niveau: Alerte["niveau"], titre: string, detail: string, malus: number) => { alertes.push({ niveau, titre, detail }); note -= malus; };
   if (tropLongs) a("probleme", "Points trop longs", `${tropLongs} point(s) dépassent 12 mm : le fil risque de faire des boucles.`, Math.min(25, tropLongs * 2));
-  if (tropCourts > points * 0.02) a("attention", "Beaucoup de points minuscules", `${tropCourts} points font moins de 0,15 mm (points superposés) : risque de casse du fil et de nœuds.`, 10);
+  if (tropCourts > points * 0.02) a("attention", "Beaucoup de points minuscules", `${tropCourts} points font moins de 0,3 mm : l'aiguille repique presque au même trou, risque de casse du fil et de nœuds.`, 10);
+  if (empilements) a(empilements > 20 ? "probleme" : "attention", "Points empilés", `${empilements} endroit(s) où l'aiguille pique plus de 6 fois au même point : risque de nœud sous le tissu et d'aiguille cassée.`, Math.min(25, empilements));
   if (densite > 260) a("attention", "Broderie très dense", `${densite} points/cm² : le tissu peut gondoler. Utilisez un bon entoilage (stabilisateur).`, 8);
   const coupesParMille = points ? (coupes / points) * 1000 : 0;
   if (coupesParMille > 8) a("attention", "Nombreuses coupes de fil", `${coupes} coupes : la broderie sera plus lente et la machine coupera souvent.`, 10);
@@ -77,7 +81,7 @@ export function diagnostiquer(p: Pattern): Diagnostic {
   return {
     points, largeurMm: Math.round(largeurMm * 10) / 10, hauteurMm: Math.round(hauteurMm * 10) / 10, surfaceCm2: Math.round(surfaceCm2),
     changementsCouleur: cc, coupes, sauts, sautsLongs, couleurs, fils, dureeMin, filM,
-    pointMaxMm: Math.round(max * 10) / 10, pointsTropLongs: tropLongs, pointsTropCourts: tropCourts, pointMoyenMm, densite,
+    pointMaxMm: Math.round(max * 10) / 10, pointsTropLongs: tropLongs, pointsTropCourts: tropCourts, empilements, pointMoyenMm, densite,
     note: Math.max(0, Math.round(note)), alertes,
   };
 }

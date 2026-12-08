@@ -81,16 +81,23 @@ export class Design {
     const S = (p: Pt, c: Cmd = STITCH) => st.push([p[0] * 10, p[1] * 10, c]);
     const lock = (p: Pt, q: Pt) => {
       const L = dist(p, q) || 1;
-      const u: Pt = [((q[0] - p[0]) / L) * 0.6, ((q[1] - p[1]) / L) * 0.6];
-      for (const f of [1, 0, 1, 0]) S([p[0] + u[0] * f, p[1] + u[1] * f]);
+      // point d'arrêt : aller-retour de 0,8 mm sans repiquer plusieurs fois le même trou
+      const u: Pt = [((q[0] - p[0]) / L) * 0.8, ((q[1] - p[1]) / L) * 0.8];
+      for (const f of [1, 0.4, 1, 0]) S([p[0] + u[0] * f, p[1] + u[1] * f]);
     };
+    let piqures: Piqures = new Map();
     for (const op of this.ops) {
       if (op.color !== cur) {
+        piqures = new Map();
         if (cur !== null && last && prev) { lock(last, prev); st.push([last[0] * 10, last[1] * 10, TRIM]); st.push([last[0] * 10, last[1] * 10, COLOR_CHANGE]); last = null; }
         threads.push(op.color); cur = op.color;
       }
       op.blocks.forEach((b0, bi) => {
-        const b = pathLen(b0) ? resample(b0, 4.5) : b0;
+        // point de croix : jamais redécoupé (sinon chaque branche repasse par le centre de la croix)
+        const croix = op.label.startsWith("croix");
+        const r = !croix && pathLen(b0) ? resample(b0, 4.5) : b0;
+        const b = croix ? r : nettoyerBloc(r, piqures);
+        if (b.length < 2) return;
         const p0 = b[0]!;
         let tie = true;
         if (last) {
@@ -110,6 +117,31 @@ export class Design {
     if (last && prev) { lock(last, prev); st.push([last[0] * 10, last[1] * 10, TRIM]); }
     return normalize({ stitches: st, threads, name: this.name, fabric: this.fabric });
   }
+}
+
+/** Règles de production, appliquées à chaque bloc avant écriture, pour éviter casses de fil et nœuds (« nids d'oiseau ») :
+ *  1. aucun point plus court que 0,4 mm : l'aiguille repiquerait presque dans le même trou, le fil s'use et casse ;
+ *  2. jamais plus de 4 piqûres d'un même fil dans un carré de 0,4 mm : l'empilement fait des nœuds et casse l'aiguille ;
+ *  3. aucun point plus long que 4,5 mm dans un remplissage ou un contour (découpage automatique).
+ *  Le point de croix, qui partage volontairement ses trous d'angle, est exempté. Les points d'arrêt ne passent pas par ici. */
+export const MIN_POINT_MM = 0.4, CASE_MM = 0.4, MAX_PIQURES = 4;
+export type Piqures = Map<number, number>;
+const caseDe = (p: Pt) => (Math.floor(p[0] / CASE_MM) * 73856093) ^ (Math.floor(p[1] / CASE_MM) * 19349663);
+export function nettoyerBloc(b: Pt[], piqures: Piqures): Pt[] {
+  if (b.length < 2) return b;
+  const out: Pt[] = [b[0]!];
+  piqures.set(caseDe(b[0]!), (piqures.get(caseDe(b[0]!)) ?? 0) + 1);
+  for (let i = 1; i < b.length; i++) {
+    const p = b[i]!, dernier = i === b.length - 1;
+    if (!dernier && dist(p, out[out.length - 1]!) < MIN_POINT_MM) continue;
+    const k = caseDe(p), n = piqures.get(k) ?? 0;
+    if (!dernier && n >= MAX_PIQURES) continue;
+    piqures.set(k, n + 1);
+    out.push(p);
+  }
+  // le dernier point ne doit pas non plus être trop proche de l'avant-dernier
+  if (out.length > 2 && dist(out[out.length - 1]!, out[out.length - 2]!) < MIN_POINT_MM) out.splice(out.length - 2, 1);
+  return out;
 }
 
 /** Arrondit au 0,1 mm, recentre sur l'origine, découpe les sauts > 12 mm (limite DST), ajoute la fin. */

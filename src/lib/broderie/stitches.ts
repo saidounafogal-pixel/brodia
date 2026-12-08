@@ -90,7 +90,8 @@ export function tatami(poly: Poly, angle = 45, spacing = 0.42, stitch = 3.2, und
   const blocks: Pt[][] = [];
   for (const reg of regions(rows(rp, spacing))) {
     const pts: Pt[] = [];
-    reg.forEach(([y, [a, b]], k) => {
+    // pointes plus fines que 0,4 mm : on ne pique pas (sinon empilement et nœud à la pointe)
+    reg.filter(([, [a, b]]) => b - a >= 0.4).forEach(([y, [a, b]], k) => {
       a -= comp; b += comp;
       let x0 = a, x1 = b;
       if (k % 2) { x0 = b; x1 = a; }
@@ -123,7 +124,7 @@ export function tatami(poly: Poly, angle = 45, spacing = 0.42, stitch = 3.2, und
 }
 
 /** Chaîne de points de croix alignés sur la trame (branches répétées, passage caché par le centre). */
-export function crossChain(path: Pt[], cell = 3.2, legs = 3): Pt[] {
+export function crossChain(path: Pt[], cell = 3.2, legs = 2): Pt[] {
   const pts = resample(simplify(path, 0.01), 0.2);
   const W = new PathWalker(pts);
   const L = W.total;
@@ -134,6 +135,8 @@ export function crossChain(path: Pt[], cell = 3.2, legs = 3): Pt[] {
     const c = W.at((L * i) / n).p;
     if (!cc.length || dist(c, cc[cc.length - 1]!) > cell * 0.5) cc.push(c);
   }
+  // tracé fermé : la dernière croix retombe sur la première, on ne la brode pas deux fois
+  if (cc.length > 2 && dist(cc[0]!, cc[cc.length - 1]!) < cell * 0.6) cc.pop();
   const out: Pt[] = [];
   let cur = cc[0]!;
   const opp = [1, 0, 3, 2];

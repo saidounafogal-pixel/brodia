@@ -130,6 +130,7 @@ function majorite(carte: Int16Array, W: number, H: number, n: number, r: number)
   return out;
 }
 
+const perimetre = (r: Pt[]) => { let s = 0; for (let i = 0; i < r.length; i++) { const a = r[i]!, b = r[(i + 1) % r.length]!; s += Math.hypot(b[0] - a[0], b[1] - a[1]); } return s || 1; };
 const aire = (r: Pt[]) => { let s = 0; for (let i = 0; i < r.length; i++) { const a = r[i]!, b = r[(i + 1) % r.length]!; s += a[0] * b[1] - b[0] * a[1]; } return Math.abs(s) / 2; };
 
 /** Carte des fils nettoyée (-1 = tissu) et liste des fils. */
@@ -159,6 +160,8 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
       if (!ext || ext.length < 3) continue;
       const a = aire(ext);
       if (a * mm * mm < 4) continue; // < 4 mm² : poussière, pas brodable proprement
+      // zone trop fine (largeur moyenne < 0,8 mm) : un remplissage y empilerait les points -> nœuds et casses
+      if (((2 * a) / perimetre(ext)) * mm < 0.8) continue;
       const holes = trous.filter((t) => t.length >= 3 && aire(t) * mm * mm >= 2);
       els.push({ a, e: { type: "polygon", points: ext, color: hex, style: "fill", ...(holes.length ? { holes } : {}) } as Plan["elements"][number] });
     }
