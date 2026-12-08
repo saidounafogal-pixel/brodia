@@ -45,6 +45,7 @@ Si tout est déjà exact, renvoie exactement {"ok": true}. Sinon renvoie le JSON
 
 /** Extrait l'objet JSON d'une réponse (avec ou sans bloc \`\`\`json). */
 export function extractJson(text: string): unknown {
+  try { return JSON.parse(text.trim()); } catch { /* texte autour du JSON */ }
   const m = text.match(/```(?:json)?\s*(\{[\s\S]*\})\s*```/);
   const raw = m ? m[1]! : text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
   return JSON.parse(raw);

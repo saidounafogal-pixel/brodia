@@ -18,7 +18,7 @@ async function gemini(system: string, images: Img[], consigne: string, maxTokens
   const parts: unknown[] = [];
   for (const im of images) { parts.push({ text: String(im.label).slice(0, 300) }); parts.push({ inline_data: { mime_type: "image/jpeg", data: im.data } }); }
   parts.push({ text: consigne });
-  let derniere = "erreur";
+  let derniere = "";
   for (const model of modeles) {
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -31,10 +31,10 @@ async function gemini(system: string, images: Img[], consigne: string, maxTokens
       try { j = JSON.parse(brut); } catch { j = { error: { message: brut.slice(0, 120) } }; }
       const texte = (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
       if (r.ok && texte) return { texte, tin: j.usageMetadata?.promptTokenCount ?? 0, tout: j.usageMetadata?.candidatesTokenCount ?? 0, erreur: null, model };
-      derniere = `${model}: ${(j.error?.message ?? `réponse vide (${j.candidates?.[0]?.finishReason ?? r.status})`).slice(0, 150)}`;
-    } catch (e) { derniere = `${model}: ${e instanceof Error ? e.message.slice(0, 120) : "erreur"}`; }
+      derniere += ` | ${model}: ${(j.error?.message ?? `réponse vide (${j.candidates?.[0]?.finishReason ?? r.status})`).slice(0, 70)}`;
+    } catch (e) { derniere += ` | ${model}: ${e instanceof Error ? e.message.slice(0, 60) : "erreur"}`; }
   }
-  return { texte: "", tin: 0, tout: 0, erreur: derniere.slice(0, 200), model: modeles[0]! };
+  return { texte: "", tin: 0, tout: 0, erreur: derniere.slice(3, 400) || "erreur", model: modeles[0]! };
 }
 
 /** Mémoire d'atelier : les derniers avis de couturiers après la vraie broderie, avec les réglages utilisés.
@@ -76,8 +76,13 @@ export const Route = createFileRoute("/api/ia")({
         if (body.kind === "localiser") {
           const g = await gemini(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 2048, 0);
           let motifs: unknown[] = [];
-          try { const x = extractJson(g.texte) as { motifs?: unknown[] }; if (Array.isArray(x.motifs)) motifs = x.motifs.slice(0, 20); } catch { /* vide */ }
-          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: null, kind: "localiser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ok: !g.erreur && motifs.length > 0, error: g.erreur });
+          try {
+            const x = extractJson(g.texte) as unknown;
+            // l'IA renvoie parfois directement la liste, ou un autre nom de clé
+            const liste = Array.isArray(x) ? x : Object.values((x ?? {}) as Record<string, unknown>).find(Array.isArray);
+            if (Array.isArray(liste)) motifs = liste.slice(0, 20);
+          } catch { /* vide */ }
+          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: null, kind: "localiser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ok: !g.erreur && motifs.length > 0, error: g.erreur ?? (motifs.length ? null : "aucun motif : " + g.texte.slice(0, 300)) });
           return Response.json({ motifs });
         }
 
