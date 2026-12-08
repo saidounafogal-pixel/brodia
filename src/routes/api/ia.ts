@@ -10,7 +10,10 @@ const MAX_PAYLOAD = 8 * 1024 * 1024;
 async function gemini(system: string, images: Img[], consigne: string, maxTokens = 8192, reflexion = 0, delai = 55_000) {
   const key = process.env["GEMINI_API_KEY"];
   // modèle principal puis secours : si l'un est saturé (« high demand ») ou trop lent, on passe au suivant
-  const modeles = [...new Set([process.env["GEMINI_MODEL"] || "gemini-2.5-flash", "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.5-flash-lite"])];
+  // tâches légères (repérage, fils, contrôle) : modèles « lite » rapides ; mise au propre : le modèle Flash complet
+  const leger = reflexion === 0;
+  const liste = leger ? ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-flash-latest"] : ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"];
+  const modeles = [...new Set([...(process.env["GEMINI_MODEL"] && !leger ? [process.env["GEMINI_MODEL"]] : []), ...liste])];
   if (!key) return { texte: "", tin: 0, tout: 0, erreur: "pas de clé Gemini", model: modeles[0]! };
   const parts: unknown[] = [];
   for (const im of images) { parts.push({ text: String(im.label).slice(0, 300) }); parts.push({ inline_data: { mime_type: "image/jpeg", data: im.data } }); }
@@ -20,7 +23,7 @@ async function gemini(system: string, images: Img[], consigne: string, maxTokens
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: maxTokens, temperature: 0, thinkingConfig: { thinkingBudget: reflexion } } }),
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: leger ? "minimal" : "low" } } }),
         signal: AbortSignal.timeout(delai),
       });
       const brut = await r.text();
@@ -29,8 +32,6 @@ async function gemini(system: string, images: Img[], consigne: string, maxTokens
       const texte = (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
       if (r.ok && texte) return { texte, tin: j.usageMetadata?.promptTokenCount ?? 0, tout: j.usageMetadata?.candidatesTokenCount ?? 0, erreur: null, model };
       derniere = `${model}: ${(j.error?.message ?? `réponse vide (${j.candidates?.[0]?.finishReason ?? r.status})`).slice(0, 150)}`;
-      // erreur de requête (400) : inutile d'essayer un autre modèle
-      if (r.status === 400) break;
     } catch (e) { derniere = `${model}: ${e instanceof Error ? e.message.slice(0, 120) : "erreur"}`; }
   }
   return { texte: "", tin: 0, tout: 0, erreur: derniere.slice(0, 200), model: modeles[0]! };
