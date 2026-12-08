@@ -45,7 +45,32 @@ export const Route = createFileRoute("/api/ia")({
           await supabaseAdmin.from("designs").update({ corrections: d.corrections + 1 }).eq("id", designId);
         } else return Response.json({ error: "Type inconnu." }, { status: 400 });
 
-        // Sans clé IA : le tracé direct fonctionne seul, avec le choix automatique des fils (aucun coût d'API).
+        // Sans clé Claude : Gemini (si GEMINI_API_KEY), sinon choix automatique des fils. Le tracé direct fonctionne dans tous les cas.
+        const geminiKey = process.env["GEMINI_API_KEY"];
+        if (!apiKey && geminiKey && body.kind === "fils") {
+          const gModel = process.env["GEMINI_MODEL"] || "gemini-flash-latest";
+          const t1 = Date.now();
+          let sortie = "", ok = false, erreur: string | null = null, tin = 0, tout = 0;
+          try {
+            const parts: unknown[] = [];
+            for (const im of images) { parts.push({ text: String(im.label).slice(0, 200) }); parts.push({ inline_data: { mime_type: "image/jpeg", data: im.data } }); }
+            parts.push({ text: filsPrompt((body.groupes ?? []).slice(0, 16), body.proposition ?? {}) });
+            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gModel}:generateContent`, {
+              method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": geminiKey },
+              body: JSON.stringify({ systemInstruction: { parts: [{ text: FILS_SYSTEM }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: 1500, temperature: 0 } }),
+            });
+            const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number }; error?: { message?: string } };
+            tin = j.usageMetadata?.promptTokenCount ?? 0; tout = j.usageMetadata?.candidatesTokenCount ?? 0;
+            sortie = (j.candidates?.[0]?.content?.parts ?? []).map((x) => x.text ?? "").join("");
+            const f = (extractJson(sortie) as { fils?: Record<string, unknown> }).fils;
+            ok = r.ok && !!f && Object.keys(f).length > 0;
+            if (!ok) erreur = j.error?.message?.slice(0, 200) ?? "réponse inexploitable";
+          } catch (e) { erreur = e instanceof Error ? e.message.slice(0, 200) : "erreur"; }
+          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "fils", model: gModel, input_tokens: tin, output_tokens: tout, ok, error: erreur, duration_ms: Date.now() - t1 });
+          // si Gemini échoue, on garde la proposition automatique : l'utilisateur obtient quand même son fichier
+          const texte = ok ? sortie : JSON.stringify({ fils: body.proposition ?? {}, remarque: "Choix automatique des fils." });
+          return new Response(texte, { headers: { "content-type": "text/plain; charset=utf-8", "x-design-id": designId } });
+        }
         if (!apiKey) {
           if (body.kind === "fils") {
             await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "fils_auto", model: "automatique", input_tokens: 0, output_tokens: 0, ok: true, duration_ms: 0 });
