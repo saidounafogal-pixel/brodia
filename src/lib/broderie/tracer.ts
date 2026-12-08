@@ -2,6 +2,7 @@
  *  chaque zone de couleur de la photo devient une zone de points qui suit exactement son contour.
  *  Rien n'est redessiné. Fonctions pures (testables hors navigateur). */
 import { symetriser, type Rosace } from "./symetrie";
+import { flou } from "./texture";
 import { contours } from "d3-contour";
 import { simplify, type Pt } from "./geom";
 import type { Plan } from "./plan";
@@ -164,6 +165,7 @@ function hexLab(h: string): [number, number, number] { return rgb2lab(parseInt(h
  *  les pixels de mélange au bord des fils fins (points dorés sur tissu noir…) sont tranchés net. */
 export function carteFils(img: Img, carte: Int16Array, choix: Choix, groupes?: Groupe[], lab?: Float32Array, mmPx = 0.2, biais = BIAIS_FIL) {
   const W = img.width, H = img.height;
+  if (groupes && lab && tonSurTon(groupes)) return carteTonSurTon(lab, W, H, mmPx);
   const fils = [...new Set(Object.values(choix).filter((v) => v !== "fond"))];
   const m = new Int16Array(carte.length);
   let purete: Float32Array | null = null;
@@ -211,6 +213,73 @@ export function carteFils(img: Img, carte: Int16Array, choix: Choix, groupes?: G
   // nettoyage léger : rayon ≈ 0,2 mm, pour garder les petits points et les traits fins
   const r = Math.max(1, Math.round(0.2 / mmPx));
   return { fils, carte: majorite(m, W, H, fils.length, r), purete };
+}
+
+/** Broderie « ton sur ton » (fil gris sur tissu gris, fil noir sur noir…) : même couleur que le tissu, seules
+ *  la clarté et la brillance changent, et le tissu lui-même a des ombres. Aucun groupe de couleur ne domine le bord. */
+export function tonSurTon(groupes: Groupe[]) {
+  const sig = groupes.filter((g) => g.part >= 0.01);
+  if (!sig.length || sig.some((g) => chroma(g.lab) > 10)) return false;
+  const hMax = Math.max(...sig.map((g) => g.bord));
+  const Ls = sig.map((g) => g.lab[0]);
+  // tissu éclaté en plusieurs nuances (aucune ne tient le bord) et faible écart de clarté entre toutes les nuances
+  return hMax < 0.35 && Math.max(...Ls) - Math.min(...Ls) < 55;
+}
+
+/** Ton sur ton : le fil est ce qui est nettement plus clair OU plus sombre que le tissu autour (contraste local).
+ *  Le fond est estimé en excluant progressivement la broderie (convolution normalisée), pour ne pas être
+ *  « tiré » par les grandes zones brodées. */
+function carteTonSurTon(lab: Float32Array, W: number, H: number, mm: number) {
+  const N = W * H, L = new Float32Array(N);
+  for (let i = 0; i < N; i++) L[i] = lab[i * 3]!;
+  const R = Math.max(3, Math.round(4 / mm));
+  let fond = flou(L, W, H, R);
+  let masque = new Uint8Array(N);
+  // écart typique du tissu (bruit, grain) pour fixer le seuil
+  const ecarts: number[] = [];
+  for (let i = 0; i < N; i += 7) ecarts.push(Math.abs(L[i]! - fond[i]!));
+  ecarts.sort((a, b) => a - b);
+  const seuil = Math.max(3.5, ecarts[Math.floor(ecarts.length * 0.5)]! * 2.5);
+  for (let passe = 0; passe < 3; passe++) {
+    for (let i = 0; i < N; i++) masque[i] = Math.abs(L[i]! - fond[i]!) > seuil ? 1 : 0;
+    const poids = new Float32Array(N), val = new Float32Array(N);
+    for (let i = 0; i < N; i++) { const w = masque[i] ? 0 : 1; poids[i] = w; val[i] = L[i]! * w; }
+    const fp = flou(poids, W, H, R * (passe + 1)), fv = flou(val, W, H, R * (passe + 1));
+    fond = fond.map((f, i) => (fp[i]! > 0.05 ? fv[i]! / fp[i]! : f));
+  }
+  const m = new Int16Array(N);
+  // détail fin : un creux plus sombre que ses voisins immédiats (entre deux traits clairs) reste du tissu,
+  // sinon les traits parallèles serrés (carrés concentriques, losanges) fusionnent en une seule masse
+  const proche = flou(L, W, H, Math.max(1, Math.round(0.45 / mm)));
+  // les parties SOMBRES ne sont du fil que si elles sont larges (côté ombré d'un satin) : un trait sombre fin
+  // est l'ombre portée d'un fil en relief, pas du fil
+  const sombre = new Uint8Array(N);
+  for (let i = 0; i < N; i++) { const d = L[i]! - fond[i]!, f = L[i]! - proche[i]!; sombre[i] = d < -seuil && f < seuil * 0.35 ? 1 : 0; }
+  const rs = Math.max(1, Math.round(0.5 / mm));
+  const sombreLarge = ouvrir(sombre, W, H, rs);
+  let sL = 0, sa = 0, sb = 0, n = 0;
+  for (let i = 0; i < N; i++) {
+    const d = L[i]! - fond[i]!, f = L[i]! - proche[i]!;
+    m[i] = (d > seuil && f > -seuil * 0.35) || sombreLarge[i] ? 0 : -1;
+    if (d > seuil) { sL += L[i]!; sa += lab[i * 3 + 1]!; sb += lab[i * 3 + 2]!; n++; }
+  }
+  const hex = n ? lab2hex([sL / n, sa / n, sb / n]) : "#9a9aa0";
+  const r = Math.max(1, Math.round(0.25 / mm));
+  const c = majorite(m, W, H, 1, r);
+  // les plis et ombres du vêtement touchent le bord du cadrage : la broderie, elle, est au milieu
+  const vu = new Uint8Array(N);
+  for (let s0 = 0; s0 < N; s0++) {
+    if (c[s0]! < 0 || vu[s0]) continue;
+    const pile = [s0], comp: number[] = []; vu[s0] = 1; let bord = false;
+    while (pile.length) {
+      const i = pile.pop()!; comp.push(i);
+      const x = i % W, y = (i - x) / W;
+      if (x === 0 || y === 0 || x === W - 1 || y === H - 1) bord = true;
+      for (const k of [i - 1, i + 1, i - W, i + W]) if (k >= 0 && k < N && c[k]! >= 0 && !vu[k] && Math.abs((k % W) - x) <= 1) { vu[k] = 1; pile.push(k); }
+    }
+    if (bord) for (const i of comp) c[i] = -1;
+  }
+  return { fils: [hex], carte: c, purete: null as Float32Array | null };
 }
 
 /** Distance (en pixels) de chaque pixel du masque au tissu le plus proche (chanfrein 3-4, approx. euclidienne). */
@@ -308,6 +377,7 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
     propre = s.carte; derniereRosaces = s.rosaces;
   }
   const tol = Math.max(0.5, 0.06 / mm);
+  const tolTrait = Math.max(1, 0.22 / mm); // traits : on redresse les tremblements (lignes droites, angles nets)
   const els: { e: Plan["elements"][number]; a: number; ordre: number }[] = [];
   const gen = contours().size([W, H]).thresholds([0.5]).smooth(true);
   const LARGE = 2.2; // mm : au-delà, la zone est remplie (tatami) ; en dessous, c'est un trait (satin ou point droit)
@@ -404,8 +474,8 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
       const ds = t.map((p) => dt[Math.min(H - 1, Math.max(0, Math.floor(p[1]))) * W + Math.min(W - 1, Math.max(0, Math.floor(p[0])))]!).sort((a2, b2) => a2 - b2);
       const largeurPx = Math.max(1.5, 2 * ds[Math.floor(ds.length / 2)]!);
       els.push({ a, ordre: 1, e: reglages.perles
-        ? { type: "polyline", points: simplify(t, tol), color: hex, width: TAILLE_PERLE / mm, style: "perles" } as Plan["elements"][number]
-        : { type: "polyline", points: simplify(t, tol), color: hex, width: largeurPx } as Plan["elements"][number] });
+        ? { type: "polyline", points: simplify(t, tolTrait), color: hex, width: TAILLE_PERLE / mm, style: "perles" } as Plan["elements"][number]
+        : { type: "polyline", points: simplify(t, tolTrait), color: hex, width: largeurPx } as Plan["elements"][number] });
     }
   });
   // remplissages d'abord (du plus grand au plus petit), puis traits, puis petits points
@@ -416,6 +486,12 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
 /** Image de contrôle : chaque groupe de couleur numéroté sur une bande, pour l'IA. */
 export function palette(groupes: Groupe[]) {
   return groupes.map((g) => ({ i: g.index, couleur: g.hex, part: Math.round(g.part * 1000) / 10 }));
+}
+
+/** Ouverture morphologique (érosion puis dilatation) : supprime ce qui est plus fin que 2r. */
+function ouvrir(m: Uint8Array, W: number, H: number, r: number) {
+  const inv = (a: Uint8Array) => a.map((v) => 1 - v) as Uint8Array;
+  return inv(fermer(inv(m), W, H, r));
 }
 
 /** Fermeture morphologique (dilatation puis érosion, carré de rayon r). */
