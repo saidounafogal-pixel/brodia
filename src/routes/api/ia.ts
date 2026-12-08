@@ -7,7 +7,7 @@ type Body = { kind: "analyse" | "correction" | "fils" | "controle" | "localiser"
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 
 /** Appel Gemini (réponse JSON). Renvoie le texte, les jetons et l'erreur éventuelle. */
-async function gemini(system: string, images: Img[], consigne: string, maxTokens = 8192) {
+async function gemini(system: string, images: Img[], consigne: string, maxTokens = 8192, reflexion = 0) {
   const key = process.env["GEMINI_API_KEY"];
   const model = process.env["GEMINI_MODEL"] || "gemini-flash-latest";
   if (!key) return { texte: "", tin: 0, tout: 0, erreur: "pas de clé Gemini", model };
@@ -17,9 +17,12 @@ async function gemini(system: string, images: Img[], consigne: string, maxTokens
     parts.push({ text: consigne });
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: maxTokens, temperature: 0 } }),
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: maxTokens, temperature: 0, thinkingConfig: { thinkingBudget: reflexion } } }),
+      signal: AbortSignal.timeout(90_000),
     });
-    const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number }; error?: { message?: string } };
+    const brut = await r.text();
+    let j: { candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number }; error?: { message?: string } } = {};
+    try { j = JSON.parse(brut); } catch { j = { error: { message: brut.slice(0, 120) } }; }
     const texte = (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
     const erreur = !r.ok || !texte ? (j.error?.message ?? `réponse vide (${j.candidates?.[0]?.finishReason ?? r.status})`).slice(0, 200) : null;
     return { texte, tin: j.usageMetadata?.promptTokenCount ?? 0, tout: j.usageMetadata?.candidatesTokenCount ?? 0, erreur, model };
@@ -63,7 +66,7 @@ export const Route = createFileRoute("/api/ia")({
 
         // Repérage de la broderie sur la photo entière (avant toute numérisation, sans crédit)
         if (body.kind === "localiser") {
-          const g = await gemini(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 4096);
+          const g = await gemini(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 2048, 0);
           let motifs: unknown[] = [];
           try { const x = extractJson(g.texte) as { motifs?: unknown[] }; if (Array.isArray(x.motifs)) motifs = x.motifs.slice(0, 20); } catch { /* vide */ }
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: null, kind: "localiser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ok: !g.erreur && motifs.length > 0, error: g.erreur });
@@ -96,7 +99,7 @@ export const Route = createFileRoute("/api/ia")({
           const consigne = body.plan
             ? CORRECTION_PROMPT + "\n" + VECTORISER_REGLES + "\n\nPlan actuel :\n" + JSON.stringify(body.plan).slice(0, 150_000)
             : analysePrompt(Number(body.W) || 0, Number(body.H) || 0, Number(body.widthCm) || 15) + "\n" + VECTORISER_REGLES;
-          const g = await gemini(SYSTEM, images, consigne, 32768);
+          const g = await gemini(SYSTEM, images, consigne, 24000, 2048);
           let ok = false;
           try { const x = extractJson(g.texte) as { elements?: unknown[]; ok?: boolean }; ok = Array.isArray(x.elements) ? x.elements.length > 0 : x.ok === true; } catch { /* illisible */ }
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "vectoriser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ok, error: ok ? null : (g.erreur ?? "plan illisible") });
@@ -107,26 +110,15 @@ export const Route = createFileRoute("/api/ia")({
           if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });
           if (d.corrections >= 10) return Response.json({ note: null, defauts: [], finesse: "ok", symetrie: true, rendu: "plein", limite: true });
           await supabaseAdmin.from("designs").update({ corrections: d.corrections + 1 }).eq("id", designId);
-          const gKey = process.env["GEMINI_API_KEY"];
-          if (!gKey) return Response.json({ note: null, defauts: [], finesse: "ok", symetrie: true, rendu: "plein" });
-          const gModel = process.env["GEMINI_MODEL"] || "gemini-flash-latest";
           const t1 = Date.now();
-          let ok = false, erreur: string | null = null, tin = 0, tout = 0, rep: unknown = null;
-          try {
-            const parts: unknown[] = [];
-            for (const im of images.slice(0, 2)) { parts.push({ text: String(im.label).slice(0, 200) }); parts.push({ inline_data: { mime_type: "image/jpeg", data: im.data } }); }
-            parts.push({ text: "Contrôle la simulation et donne les réglages." + (await memoireAtelier(supabaseAdmin)) });
-            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gModel}:generateContent`, {
-              method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": gKey },
-              body: JSON.stringify({ systemInstruction: { parts: [{ text: CONTROLE_SYSTEM }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: 8192, temperature: 0 } }),
-            });
-            const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number }; error?: { message?: string } };
-            tin = j.usageMetadata?.promptTokenCount ?? 0; tout = j.usageMetadata?.candidatesTokenCount ?? 0;
-            const brut = (j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
-            if (!brut) throw new Error(`réponse vide (${(j.candidates?.[0] as { finishReason?: string } | undefined)?.finishReason ?? j.error?.message ?? r.status})`);
-            const x = extractJson(brut) as { note?: unknown; defauts?: unknown; finesse?: unknown; symetrie?: unknown; rendu?: unknown };
+          let ok = false, erreur: string | null = null, rep: unknown = null;
+          const g = await gemini(CONTROLE_SYSTEM, images.slice(0, 2), "Contrôle la simulation et donne les réglages." + (await memoireAtelier(supabaseAdmin)), 2048, 0);
+          const gModel = g.model, tin = g.tin, tout = g.tout;
+          erreur = g.erreur;
+          if (!erreur) try {
+            const x = extractJson(g.texte) as { note?: unknown; defauts?: unknown; finesse?: unknown; symetrie?: unknown; rendu?: unknown };
             const note = Number(x.note);
-            if (r.ok && Number.isFinite(note)) {
+            if (Number.isFinite(note)) {
               ok = true;
               rep = {
                 note: Math.max(0, Math.min(10, Math.round(note))),
@@ -135,7 +127,7 @@ export const Route = createFileRoute("/api/ia")({
                 symetrie: x.symetrie !== false,
                 rendu: x.rendu === "perles" ? "perles" : "plein",
               };
-            } else erreur = j.error?.message?.slice(0, 200) ?? "réponse inexploitable";
+            } else erreur = "note absente";
           } catch (e) { erreur = e instanceof Error ? e.message.slice(0, 200) : "erreur"; }
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "controle", model: gModel, input_tokens: tin, output_tokens: tout, ok, error: erreur, duration_ms: Date.now() - t1 });
           return Response.json(rep ?? { note: null, defauts: [], finesse: "ok", symetrie: true, rendu: "plein" });
@@ -144,23 +136,14 @@ export const Route = createFileRoute("/api/ia")({
         // Sans clé Claude : Gemini (si GEMINI_API_KEY), sinon choix automatique des fils. Le tracé direct fonctionne dans tous les cas.
         const geminiKey = process.env["GEMINI_API_KEY"];
         if (!apiKey && geminiKey && body.kind === "fils") {
-          const gModel = process.env["GEMINI_MODEL"] || "gemini-flash-latest";
           const t1 = Date.now();
-          let sortie = "", ok = false, erreur: string | null = null, tin = 0, tout = 0;
-          try {
-            const parts: unknown[] = [];
-            for (const im of images) { parts.push({ text: String(im.label).slice(0, 200) }); parts.push({ inline_data: { mime_type: "image/jpeg", data: im.data } }); }
-            parts.push({ text: filsPrompt((body.groupes ?? []).slice(0, 16), body.proposition ?? {}) });
-            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gModel}:generateContent`, {
-              method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": geminiKey },
-              body: JSON.stringify({ systemInstruction: { parts: [{ text: FILS_SYSTEM }] }, contents: [{ role: "user", parts }], generationConfig: { responseMimeType: "application/json", maxOutputTokens: 8192, temperature: 0 } }),
-            });
-            const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number }; error?: { message?: string } };
-            tin = j.usageMetadata?.promptTokenCount ?? 0; tout = j.usageMetadata?.candidatesTokenCount ?? 0;
-            sortie = (j.candidates?.[0]?.content?.parts ?? []).map((x) => x.text ?? "").join("");
+          const g = await gemini(FILS_SYSTEM, images, filsPrompt((body.groupes ?? []).slice(0, 16), body.proposition ?? {}), 2048, 0);
+          const gModel = g.model, tin = g.tin, tout = g.tout, sortie = g.texte;
+          let ok = false, erreur: string | null = g.erreur;
+          if (!erreur) try {
             const f = (extractJson(sortie) as { fils?: Record<string, unknown> }).fils;
-            ok = r.ok && !!f && Object.keys(f).length > 0;
-            if (!ok) erreur = j.error?.message?.slice(0, 200) ?? "réponse inexploitable";
+            ok = !!f && Object.keys(f).length > 0;
+            if (!ok) erreur = "réponse inexploitable";
           } catch (e) { erreur = e instanceof Error ? e.message.slice(0, 200) : "erreur"; }
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "fils", model: gModel, input_tokens: tin, output_tokens: tout, ok, error: erreur, duration_ms: Date.now() - t1 });
           // si Gemini échoue, on garde la proposition automatique : l'utilisateur obtient quand même son fichier
