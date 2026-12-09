@@ -24,14 +24,13 @@ function Numeriser() {
   const getCanvas = useRef<(() => HTMLCanvasElement) | null>(null);
   const [src, setSrc] = useState<string | null>(null);
   const [modeTest, setModeTest] = useState(false);
-  const [moteur, setMoteur] = useState<MoteurNumerisation>("claude");
-  const [modeles, setModeles] = useState<{atelier?:string;modele?:string;openrouter?:boolean}|null>(null);
+  const moteur: MoteurNumerisation = moteurDepuisAdresse("");
+  const [modeles, setModeles] = useState<{atelier?:string;openrouter?:boolean}|null>(null);
   const [reference, setReference] = useState("");
   const [importEnCours, setImportEnCours] = useState(false);
   useEffect(()=>{
     const params=new URLSearchParams(location.search);
     setModeTest(params.get("test")==="1");
-    setMoteur(moteurDepuisAdresse(location.search));
     if(params.get("test")==="1"){
       fetch("/api/ia",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(setModeles).catch(()=>setModeles(null));
     }
@@ -91,10 +90,8 @@ function Numeriser() {
 
       {modeTest && <section className="card-atelier space-y-3 p-4" aria-label="Mode de test BrodIA">
         <p className="font-semibold text-primary">Mode test Atelier · v1</p>
-        <label className="block text-sm">Moteur de numérisation
-          <select className="field mt-2" value={moteur} onChange={e=>setMoteur(e.target.value==="claude"?"claude":"atelier")}><option value="atelier">Atelier (GPT)</option><option value="claude">Moteur historique (Claude)</option></select>
-        </label>
-        <p className="text-xs text-muted-foreground" role="status">Modèle configuré côté serveur : {modeles ? (moteur==="atelier"?modeles.atelier:modeles.modele)??"non confirmé" : "non confirmé"}{modeles?.openrouter===false?" · OpenRouter indisponible":""}</p>
+        <p className="text-sm font-semibold">Moteur actif : Atelier (GPT)</p>
+        <p className="text-xs text-muted-foreground" role="status">Modèle configuré côté serveur : {modeles ? modeles.atelier??"non confirmé" : "non confirmé"}{modeles?.openrouter===false?" · OpenRouter indisponible":""}</p>
         <label className="block text-sm" htmlFor="reference-photo">Importer une photo de référence (URL HTTPS autorisant CORS ou données image base64)</label>
         <textarea id="reference-photo" className="field min-h-20" rows={3} value={reference} onChange={e=>setReference(e.target.value)} placeholder="https://… ou data:image/jpeg;base64,…" autoComplete="off" spellCheck={false}/>
         <button type="button" className="btn-ligne w-full py-3" disabled={importEnCours||!reference.trim()} onClick={()=>void chargerReference()}>{importEnCours?"Import en cours…":"Charger la photo de référence"}</button>
@@ -180,7 +177,7 @@ function ResultatVue({ res, titre, tissu, onAutre, moteur }: { res: Resultat; ti
   return (
     <div className="space-y-4 animate-float-in">
       <div>
-        <p className="eyebrow">Fichier prêt · {moteur==="atelier"?"Atelier (GPT)":"Historique (Claude)"}</p>
+        <p className="eyebrow">Fichier prêt · Atelier (GPT)</p>
         <h1 className="font-display text-[1.9rem] font-bold leading-tight">{titre}</h1>
       </div>
       {fichiers.length > 1 && (
@@ -284,7 +281,7 @@ function ValiderDessin({ photo, dessin, nom, repondre, moteur }: { photo: string
       <button onClick={() => repondre("dessin")} className="btn-or w-full py-4 text-lg">Oui, c'est mon motif</button>
       <div className="grid grid-cols-2 gap-3">
         <button onClick={() => repondre("refaire")} className="btn-ligne py-3 text-sm">Refaire le dessin</button>
-        <button onClick={() => repondre("photo")} className="btn-ligne py-3 text-sm">{moteur === "claude" ? "Utiliser ma photo telle quelle" : "Refuser le dessin"}</button>
+        <button onClick={() => repondre("photo")} className="btn-ligne py-3 text-sm">Refuser le dessin</button>
       </div>
     </div>
   );
