@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM, LOCALISER_SYSTEM, VECTORISER_REGLES, RECONSTITUER_LOIS, FICHE_SYSTEM } from "@/lib/broderie/prompts";
+import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM, LOCALISER_SYSTEM, VECTORISER_REGLES, RECONSTITUER_LOIS, FICHE_SYSTEM, GEOMETRIE_SYSTEM } from "@/lib/broderie/prompts";
 
 type Img = { label: string; data: string };
-type Body = { kind: "analyse" | "correction" | "fils" | "controle" | "localiser" | "vectoriser" | "reconstituer" | "fiche"; consigne?: string; modeleFiche?: "gpt" | "claude"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown };
+type Body = { kind: "analyse" | "correction" | "fils" | "controle" | "localiser" | "vectoriser" | "reconstituer" | "fiche" | "geometrie"; consigne?: string; modeleFiche?: "gpt" | "claude"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown };
 
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 
@@ -38,7 +38,7 @@ async function gemini(system: string, images: Img[], consigne: string, maxTokens
 }
 
 /** Claude (via OpenRouter), réponse complète en une fois : pour les tâches courtes (repérage, fils, contrôle). */
-async function claude(system: string, images: Img[], consigne: string, maxTokens = 2048, modele?: string) {
+async function claude(system: string, images: Img[], consigne: string, maxTokens = 2048, modele?: string, delai = 80_000) {
   const key = process.env["OPENROUTER_API_KEY"];
   const model = modele || process.env["OPENROUTER_MODEL"] || "anthropic/claude-opus-5.5";
   if (!key) return { texte: "", tin: 0, tout: 0, erreur: "pas de clé OpenRouter", model, cout: null as number | null };
@@ -50,7 +50,7 @@ async function claude(system: string, images: Img[], consigne: string, maxTokens
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-title": "BrodIA" },
       body: JSON.stringify({ model, max_tokens: maxTokens, usage: { include: true }, messages: [{ role: "system", content: system }, { role: "user", content }] }),
-      signal: AbortSignal.timeout(80_000),
+      signal: AbortSignal.timeout(delai),
     });
     const j = (await r.json().catch(() => ({}))) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number }; error?: { message?: string } };
     const texte = j.choices?.[0]?.message?.content ?? "";
@@ -206,6 +206,26 @@ export const Route = createFileRoute("/api/ia")({
           try { const x = extractJson(g.texte) as { elements?: unknown[]; ok?: boolean }; ok = Array.isArray(x.elements) ? x.elements.length > 0 : x.ok === true; } catch { /* illisible */ }
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "vectoriser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ok, error: ok ? null : (g.erreur ?? "plan illisible") });
           return new Response(ok ? g.texte : "", { status: ok ? 200 : 502, headers: { "content-type": "text/plain; charset=utf-8" } });
+        } else if (body.kind === "geometrie") {
+          const { data: d } = await supabaseAdmin.from("designs").select("id,user_id").eq("id", designId).maybeSingle();
+          if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });
+          const t0 = Date.now();
+          // la description peut dépasser 100 s : connexion gardée ouverte (espaces), puis le JSON
+          const travail = (async () => {
+            const g = await claude(GEOMETRIE_SYSTEM, images.slice(0, 4), `Photo de ${Number(body.W) || 0} × ${Number(body.H) || 0} pixels. Décris les formes.`, 12000, undefined, 170_000);
+            let formes: unknown[] = [], geometrique = false;
+            try { const x = extractJson(g.texte) as { geometrique?: unknown; formes?: unknown[] }; geometrique = x.geometrique === true; if (Array.isArray(x.formes)) formes = x.formes.slice(0, 200); } catch { /* illisible */ }
+            await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "geometrie", model: g.model, input_tokens: g.tin, output_tokens: g.tout, cost_usd: g.cout ?? null, ok: !g.erreur, error: g.erreur ?? (geometrique ? null : "non géométrique"), duration_ms: Date.now() - t0 } as never);
+            return { geometrique, formes };
+          })();
+          const enc = new TextEncoder();
+          const flux = new ReadableStream({
+            async start(c) {
+              const tic = setInterval(() => c.enqueue(enc.encode(" ")), 8000);
+              try { c.enqueue(enc.encode(JSON.stringify(await travail))); } finally { clearInterval(tic); c.close(); }
+            },
+          });
+          return new Response(flux, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
         } else if (body.kind === "fiche") {
           const { data: d } = await supabaseAdmin.from("designs").select("id,user_id").eq("id", designId).maybeSingle();
           if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });

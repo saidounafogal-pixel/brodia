@@ -131,3 +131,24 @@ Points possibles :
 - "chainette" : chaînette (lignes de petites boucles).
 Règles : couvre TOUTES les parties brodées, une entrée par partie (les copies identiques peuvent partager une entrée seulement si un seul cadre les contient toutes sans rien d'autre). Les cadres sont en fractions 0..1 du DESSIN (x0,y0 = haut gauche), serrés autour de la partie. "largeur_mm" = largeur du trait ou taille de la croix telle qu'elle doit être brodée, pour une broderie de la largeur indiquée.
 Réponds uniquement en JSON : {"elements": [{"nom": "galon gauche", "box": [x0, y0, x1, y1], "point": "croix", "largeur_mm": 2.5}]}`;
+
+/** Numérisation géométrique : Claude décrit les formes, le logiciel les ajuste sur les pixels puis les dessine parfaites. */
+export const GEOMETRIE_SYSTEM = `Tu es numériseur de broderie professionnel. On te donne la photo d'une broderie (avec un quadrillage gradué en pixels).
+
+1. Décide d'abord si la broderie se décrit ENTIÈREMENT par des formes géométriques simples : disques (ou disques coupés par une droite), arcs de cercle, traits droits, rectangles (éventuellement entaillés par un disque), polygones à côtés droits. Exemples OUI : art moderne fait de cercles et de traits, motifs Bauhaus, logos géométriques. Exemples NON : arabesques, fleurs, entrelacs, points de croix fins, lettres, motifs perlés, dentelle. Si NON : réponds {"geometrique": false, "formes": []}.
+
+2. Si OUI, liste TOUTES les formes brodées, sans en oublier, dans l'ordre de superposition (la première est dessous, la dernière dessus). Coordonnées en pixels de la photo fournie (origine en haut à gauche, x vers la droite, y vers le bas). Mesure avec le quadrillage, au pixel près.
+- disque : {"type":"disque","c":[x,y],"r":R,"couleur":"#rrggbb"} ; disque coupé (demi-disque, segment) : ajoute "garder":[x0,y0,x1,y1] (rectangle gardé, null = sans limite de ce côté).
+- arc : {"type":"arc","c":[x,y],"r":R,"de":A1,"a":A2,"couleur":"#rrggbb","epaisseur":E} ; angles en degrés, 0 = vers la droite, 90 = vers le BAS ; l'arc va de "de" à "a" en tournant dans le sens des angles croissants. Si un arc change de couleur, fais un arc par couleur.
+- trait : {"type":"trait","de":[x,y],"a":[x,y],"couleur":"#rrggbb","epaisseur":E}.
+- rectangle : {"type":"rectangle","box":[x0,y0,x1,y1],"couleur":"#rrggbb","moins":[{"c":[x,y],"r":R}]} (moins = disques retirés, pour une entaille arrondie).
+- polygone : {"type":"polygone","points":[[x,y],...],"couleur":"#rrggbb"}.
+- épaisseur E en pixels de la photo (largeur réelle du fil sur la photo).
+
+Règles :
+- Couleur = couleur du FIL (sans ombre ni reflet), la même valeur exacte pour toutes les formes du même fil.
+- Ne décris JAMAIS : le tissu, l'ouverture de l'encolure et sa fente, les coutures, boutons, poches, étiquettes, logos de marque, le mannequin, le fond.
+- Un trait fin qui passe derrière ou devant un disque est un trait entier : ne le coupe pas.
+- N'invente rien : seulement ce qui est brodé sur la photo.
+
+Réponds uniquement en JSON : {"geometrique": true, "formes": [...]}`;

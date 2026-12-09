@@ -4,6 +4,7 @@ import { extractJson } from "./prompts";
 import { regrouper, choixAuto, choixDepuisFils, tracer, carteFils, palette, BIAIS_FIL, type Img, type Choix, type Reglages } from "./tracer";
 import { sanitize, buildDesign, policesDuPlan, retirerTissu, type Plan } from "./plan";
 import { lireFiche, appliquerFiche, type FicheEl } from "./fiche";
+import { lireFormes, ajuster, dessiner } from "./geometrie";
 import { chargerPolices } from "./fonts";
 import { stats, type Pattern } from "./design";
 import { writeDST, writeEXP } from "./formats";
@@ -276,6 +277,47 @@ async function demanderFiche(designId: string, dessin: HTMLCanvasElement, photo:
 }
 const MODELE_FICHE: "gpt" | "claude" = "claude";
 
+/** Numérisation géométrique (comme Claude à la main) : Claude décrit les formes, le logiciel les ajuste au pixel
+ *  et dessine le motif parfait, dans le même cadre que la photo. null si la broderie n'est pas géométrique. */
+async function dessinGeometrique(designId: string, photo0: HTMLCanvasElement, cadreMm: number, onEtape: (e: Etape) => void, progression: number): Promise<{ cv: HTMLCanvasElement; couleurs: string[] } | null> {
+  onEtape({ message: "L'IA mesure les formes de la broderie…", progression });
+  try {
+    const W = photo0.width, H = photo0.height;
+    const r = await fetch("/api/ia", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
+      body: JSON.stringify({ kind: "geometrie", designId, W, H, images: [
+        { label: `Photo de la broderie (${W}×${H} px) :`, data: jpegBase64(photo0, 0.9) },
+        { label: "Même photo avec quadrillage gradué en pixels :", data: jpegBase64(gridded(photo0), 0.85) },
+        ...zooms(photo0),
+      ] }),
+    });
+    if (!r.ok) return null;
+    const j = JSON.parse((await r.text()).trim()) as { geometrique?: boolean; formes?: unknown };
+    if (!j.geometrique) return null;
+    const f0 = lireFormes(j.formes);
+    if (f0.length < 3) return null;
+    onEtape({ message: "Ajustement des formes sur la photo…", progression });
+    await pause();
+    const img0: Img = { data: photo0.getContext("2d")!.getImageData(0, 0, W, H).data, width: W, height: H };
+    const f1 = ajuster(img0, f0);
+    const couleurs = [...new Set(f1.map((f) => f.couleur))];
+    // fond du dessin : la teinte la plus éloignée de tous les fils
+    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const fond = ["#efece6", "#1e1e1e", "#3a6ea5", "#9fd18b"].reduce((best, c) => {
+      const d = (x: string) => Math.min(...couleurs.map((k) => Math.hypot(...rgb(x).map((v, i) => v - rgb(k)[i]!))));
+      return d(c) > d(best) ? c : best;
+    });
+    const mmPx = cadreMm / W;
+    const k = Math.min(8, mmPx / 0.12, 2400 / Math.max(W, H));
+    const d = dessiner(f1, W, H, k, fond, 0.9 / mmPx);
+    const cv = document.createElement("canvas");
+    cv.width = d.width; cv.height = d.height;
+    const id = cv.getContext("2d")!.createImageData(d.width, d.height); id.data.set(d.data); cv.getContext("2d")!.putImageData(id, 0, 0);
+    return { cv, couleurs };
+  } catch { return null; }
+}
+
 /** Propose le dessin reconstitué au client (2 essais au plus). Renvoie le dessin accepté, ou null pour garder la photo. */
 async function dessinValide(designId: string, cv: HTMLCanvasElement, nom: string, valider: Validation, onEtape: (e: Etape) => void, progression: number, zones: [number, number, number, number][] = []): Promise<HTMLCanvasElement | null> {
   for (let essai = 0; essai < 2; essai++) {
@@ -332,7 +374,24 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   // 1 bis. Dessin reconstitué par l'IA d'image, validé par le client : le tracé se fait alors sur ce dessin net
   const filsIA = [...new Set(Object.values(choix).filter((v) => v !== "fond"))];
   let reconstitue = false;
+  // 1 bis a. Broderie géométrique (cercles, arcs, traits) : formes décrites par Claude, ajustées au pixel, dessin parfait
+  let essayerGPT = !!valider;
   if (valider) {
+    const geo = await dessinGeometrique(designId, photo0, cadreMm, onEtape, 0.24);
+    if (geo) {
+      onEtape({ message: "Vérifiez le dessin…", progression: 0.26 });
+      const rep = await valider(photo0, geo.cv, principal.nom);
+      if (rep === "dessin") {
+        reconstitue = true; essayerGPT = false;
+        zones = [];
+        photo = geo.cv; // même cadre que la photo : cadreMm inchangé
+        img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
+        ({ carte, groupes, lab } = regrouper(img));
+        choix = choixDepuisFils(groupes, geo.couleurs);
+      } else if (rep === "photo") essayerGPT = false;
+    }
+  }
+  if (valider && essayerGPT) {
     const d = await dessinValide(designId, photo0, principal.nom, valider, onEtape, 0.26, zones);
     if (d) {
       reconstitue = true;
