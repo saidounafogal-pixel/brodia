@@ -379,7 +379,7 @@ function traces(sk: Uint8Array, W: number, H: number): Pt[][] {
  *  symetrie : corrige les rosaces par leur symétrie ; biais : > 1 sépare mieux les détails fins (perles, jours),
  *  < 1 garde davantage de fil (traits pâles ou flous). */
 export type Reglages = { symetrie?: boolean; biais?: number; perles?: boolean; zones?: [number, number, number, number][]; net?: boolean };
-// net : dessin propre (reconstitué) : pas de fermeture qui collerait deux traits voisins, renflements (boules) conservés
+// net : dessin propre (reconstitué) : renflements (boules) conservés en points pleins
 // zones : cadres des motifs repérés par l'IA (fractions 0..1 de l'image) ; hors de ces cadres, rien n'est brodé
 // (empiècement cousu, patte de boutonnage, poche… de la même couleur que le fil)
 export let derniereRosaces: Rosace[] = [];
@@ -474,7 +474,7 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
     // 2. parties fines : composantes connexes -> petit point (satin court) ou trait (squelette)
     // fermeture (~0,35 mm) : relie les fragments et perles très proches -> moins de coupes de fil
     const fin0 = fin;
-    if (!reglages.net) fin = fermer(fin0, W, H, Math.max(1, Math.round(0.35 / mm)));
+    fin = fermer(fin0, W, H, Math.max(1, Math.round(0.35 / mm)));
     const lbl = new Int32Array(W * H).fill(-1);
     const brut: { t: Pt[]; a: number }[] = [];
     let nc = 0;
