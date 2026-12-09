@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM, LOCALISER_SYSTEM, VECTORISER_REGLES, RECONSTITUER_LOIS } from "@/lib/broderie/prompts";
+import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM, LOCALISER_SYSTEM, VECTORISER_REGLES, RECONSTITUER_LOIS, FICHE_SYSTEM } from "@/lib/broderie/prompts";
 
 type Img = { label: string; data: string };
-type Body = { kind: "analyse" | "correction" | "fils" | "controle" | "localiser" | "vectoriser" | "reconstituer"; consigne?: string; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown };
+type Body = { kind: "analyse" | "correction" | "fils" | "controle" | "localiser" | "vectoriser" | "reconstituer" | "fiche"; consigne?: string; modeleFiche?: "gpt" | "claude"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown };
 
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 
@@ -38,9 +38,9 @@ async function gemini(system: string, images: Img[], consigne: string, maxTokens
 }
 
 /** Claude (via OpenRouter), réponse complète en une fois : pour les tâches courtes (repérage, fils, contrôle). */
-async function claude(system: string, images: Img[], consigne: string, maxTokens = 2048) {
+async function claude(system: string, images: Img[], consigne: string, maxTokens = 2048, modele?: string) {
   const key = process.env["OPENROUTER_API_KEY"];
-  const model = process.env["OPENROUTER_MODEL"] || "anthropic/claude-opus-5.5";
+  const model = modele || process.env["OPENROUTER_MODEL"] || "anthropic/claude-opus-5.5";
   if (!key) return { texte: "", tin: 0, tout: 0, erreur: "pas de clé OpenRouter", model };
   try {
     const content: unknown[] = [];
@@ -206,6 +206,16 @@ export const Route = createFileRoute("/api/ia")({
           try { const x = extractJson(g.texte) as { elements?: unknown[]; ok?: boolean }; ok = Array.isArray(x.elements) ? x.elements.length > 0 : x.ok === true; } catch { /* illisible */ }
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "vectoriser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ok, error: ok ? null : (g.erreur ?? "plan illisible") });
           return new Response(ok ? g.texte : "", { status: ok ? 200 : 502, headers: { "content-type": "text/plain; charset=utf-8" } });
+        } else if (body.kind === "fiche") {
+          const { data: d } = await supabaseAdmin.from("designs").select("id,user_id").eq("id", designId).maybeSingle();
+          if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });
+          const modele = body.modeleFiche === "gpt" ? (process.env["OPENROUTER_GPT_MODEL"] || "openai/gpt-5.6-sol") : undefined;
+          const t0 = Date.now();
+          const g = await claude(FICHE_SYSTEM, images.slice(0, 2), `Largeur de la broderie : ${Number(body.widthCm) || 15} cm. Écris la fiche.`, 6000, modele);
+          let elements: unknown[] = [];
+          try { const x = extractJson(g.texte) as { elements?: unknown[] }; if (Array.isArray(x.elements)) elements = x.elements.slice(0, 60); } catch { /* illisible */ }
+          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "fiche", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ok: elements.length > 0, error: g.erreur ?? (elements.length ? null : "fiche vide"), duration_ms: Date.now() - t0 });
+          return Response.json({ elements });
         } else if (body.kind === "reconstituer") {
           // dessin reconstitué par le modèle d'image d'OpenAI (via OpenRouter), validé ensuite par le client
           const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,corrections").eq("id", designId).maybeSingle();

@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { extractJson } from "./prompts";
 import { regrouper, choixAuto, choixDepuisFils, tracer, carteFils, palette, BIAIS_FIL, type Img, type Choix, type Reglages } from "./tracer";
 import { sanitize, buildDesign, policesDuPlan, retirerTissu, type Plan } from "./plan";
+import { lireFiche, appliquerFiche, type FicheEl } from "./fiche";
 import { chargerPolices } from "./fonts";
 import { stats, type Pattern } from "./design";
 import { writeDST, writeEXP } from "./formats";
@@ -112,7 +113,7 @@ export function aLaBonneTaille(photo: HTMLCanvasElement, largeurCm: number): HTM
 /** Un emplacement du vêtement (devant, manche gauche…) : sa photo recadrée et les cadres de ses motifs. */
 export type Emplacement = { nom: string; cv: HTMLCanvasElement; zones: [number, number, number, number][]; largeurPx: number; cadrePx: number };
 const ORDRE_EMPLACEMENTS = ["devant", "poitrine", "col", "manche_gauche", "manche_droite", "dos", "autre"];
-export const NOMS_EMPLACEMENTS: Record<string, string> = { devant: "Devant", poitrine: "Poitrine", col: "Col", manche_gauche: "Manche gauche", manche_droite: "Manche droite", dos: "Dos", autre: "Autre" };
+export const NOMS_EMPLACEMENTS: Record<string, string> = { methode_gpt: "Fiche GPT", methode_claude: "Fiche Claude", devant: "Devant", poitrine: "Poitrine", col: "Col", manche_gauche: "Manche gauche", manche_droite: "Manche droite", dos: "Dos", autre: "Autre" };
 
 /** L'IA repère chaque broderie et son emplacement sur le vêtement ; un recadrage par emplacement
  *  (chaque emplacement se brode dans son propre cadre de machine). */
@@ -257,6 +258,23 @@ function auxProportions(d: HTMLCanvasElement, zones: [number, number, number, nu
   return out;
 }
 
+/** Fiche de numérisation écrite par l'IA (GPT ou Claude) à partir du dessin net et de la photo. */
+async function demanderFiche(designId: string, dessin: HTMLCanvasElement, photo: HTMLCanvasElement, modele: "gpt" | "claude", largeurCm: number): Promise<FicheEl[]> {
+  try {
+    const r = await fetch("/api/ia", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
+      body: JSON.stringify({ kind: "fiche", designId, modeleFiche: modele, widthCm: largeurCm, images: [
+        { label: "1) Dessin net de la broderie :", data: jpegBase64(dessin, 0.9) },
+        { label: "2) Photo d'origine :", data: jpegBase64(photo, 0.85) },
+      ] }),
+    });
+    if (!r.ok) return [];
+    return lireFiche(((await r.json()) as { elements?: unknown }).elements);
+  } catch { return []; }
+}
+const MODELE_FICHE: "gpt" | "claude" = "gpt";
+
 /** Propose le dessin reconstitué au client (2 essais au plus). Renvoie le dessin accepté, ou null pour garder la photo. */
 async function dessinValide(designId: string, cv: HTMLCanvasElement, nom: string, valider: Validation, onEtape: (e: Etape) => void, progression: number, zones: [number, number, number, number][] = []): Promise<HTMLCanvasElement | null> {
   for (let essai = 0; essai < 2; essai++) {
@@ -335,7 +353,24 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   const enCours: Promise<Plan | null> = MISE_AU_PROPRE_IA ? vectoriser(designId, photo0, largeurCm, tissus) : Promise.resolve(null);
   await pause();
   let reglages: Reglages = { symetrie: !reconstitue, biais: BIAIS_FIL, zones };
-  const planA = tracer(img, carte, choix, cadreMm, groupes, lab, reglages);
+  let planA = tracer(img, carte, choix, cadreMm, groupes, lab, reglages);
+  // Dessin net : l'IA écrit la fiche de numérisation (point par zone), le logiciel l'applique.
+  // Mode comparatif (?comparatif=1) : fiche GPT et fiche Claude sur le même tracé, les deux résultats sont rendus.
+  const comparatif = typeof location !== "undefined" && new URLSearchParams(location.search).get("comparatif") === "1";
+  let planClaude: Plan | null = null;
+  if (reconstitue) {
+    onEtape({ message: comparatif ? "GPT et Claude écrivent la fiche de numérisation…" : "L'IA écrit la fiche de numérisation…", progression: 0.4 });
+    const mmPx = cadreMm / photo.width;
+    if (comparatif) {
+      const [fg, fc] = await Promise.all([demanderFiche(designId, photo, photo0, "gpt", largeurCm), demanderFiche(designId, photo, photo0, "claude", largeurCm)]);
+      console.log("COMPARATIF fiche GPT", JSON.stringify(fg));
+      console.log("COMPARATIF fiche Claude", JSON.stringify(fc));
+      planClaude = appliquerFiche(planA, fc, photo.width, photo.height, mmPx);
+      planA = appliquerFiche(planA, fg, photo.width, photo.height, mmPx);
+    } else {
+      planA = appliquerFiche(planA, await demanderFiche(designId, photo, photo0, MODELE_FICHE, largeurCm), photo.width, photo.height, mmPx);
+    }
+  }
   const fA = planA.elements.length ? await fabriquer(planA, largeurCm, titre, tissu) : null;
   const planB = await enCours;
   const fB = planB ? await fabriquer(planB, largeurCm, titre, tissu).catch(() => null) : null;
@@ -351,7 +386,16 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   let v = methode === "ia" ? vB : vA;
   let controle: Controle | null = v ? { ...v, passes: 1, corrige: [], methode } : null;
 
-  if (methode === "ia" && v && (v.note ?? 0) < 9) {
+  const compare: AutreEmplacement[] = [];
+  if (planClaude) {
+    const fC = await fabriquer(planClaude, largeurCm, titre, tissu);
+    const vC = await controler(designId, photo0, fC.cv);
+    console.log("COMPARATIF note GPT", v?.note, JSON.stringify(v?.defauts ?? []));
+    console.log("COMPARATIF note Claude", vC?.note, JSON.stringify(vC?.defauts ?? []));
+    compare.push({ nom: "methode_claude", plan: planClaude, pattern: fC.pattern, stats: stats(fC.pattern), dst: new Blob([writeDST(fC.pattern) as BlobPart]), exp: new Blob([writeEXP(fC.pattern) as BlobPart]), apercu: await blob(fC.cv) });
+  }
+  if (planClaude) { /* comparaison équitable : pas de correction automatique */ }
+  else if (methode === "ia" && v && (v.note ?? 0) < 9) {
     // 4a. l'IA corrige son propre plan en le voyant superposé à la photo
     onEtape({ message: "L'IA corrige les écarts avec la photo…", progression: 0.7 });
     const planC = await vectoriser(designId, photo0, largeurCm, tissus, plan, cv);
@@ -363,7 +407,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
         controle = { ...(vC ?? v), passes: 2, corrige: ["écarts avec la photo corrigés par l'IA"], methode };
       }
     }
-  } else if (methode === "trace" && v) {
+  } else if (methode === "trace" && v && !reconstitue) {
     // 4b. tracé direct : l'IA règle le logiciel qui refait le tracé
     const biais = reglages.biais ?? BIAIS_FIL;
     const suivant: Reglages = { zones, symetrie: v.symetrie && !reconstitue, perles: v.rendu === "perles" && v.photo_suffisante !== false, biais: v.finesse === "plus_fin" ? biais * 1.7 : v.finesse === "plus_plein" ? biais / 1.5 : biais };
@@ -391,7 +435,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   void methode;
 
   // Autres emplacements (manches, dos…) : même méthode fidèle, mêmes réglages, même échelle
-  const autres: AutreEmplacement[] = [];
+  const autres: AutreEmplacement[] = [...compare];
   for (const [k, e] of emplacements.slice(1).entries()) {
     onEtape({ message: `Broderie ${NOMS_EMPLACEMENTS[e.nom] ?? e.nom} (${k + 2}/${emplacements.length})…`, progression: 0.86 });
     await pause();
@@ -440,7 +484,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Enregistrement impossible.");
 
   onEtape({ message: "Terminé", progression: 1 });
-  return { designId, plan, pattern, stats: st, dst, exp, apercu, apercuUrl: URL.createObjectURL(apercu), controle, emplacement: principal.nom, autres };
+  return { designId, plan, pattern, stats: st, dst, exp, apercu, apercuUrl: URL.createObjectURL(apercu), controle, emplacement: compare.length ? "methode_gpt" : principal.nom, autres };
 }
 
 export function telecharger(b: Blob, nom: string) {

@@ -116,3 +116,18 @@ ABSOLUTE RULES (fidelity first):
 5. Only the embroidery. Remove the garment, the person, skin, beard, hands, buttons, pockets, seams, labels, logos, mannequin and background. Garment openings with embroidered borders keep only the embroidery.
 6. Output: plain uniform background of the exact FABRIC color, embroidery in the exact THREAD colors only (no gradients, no shading, no 3D, no texture, no shadows, no glow). Crisp hard edges, solid flat colors, like vector artwork. No text, no watermark, no frame.
 7. Fill the canvas with the embroidery, centered, with a small margin, keeping its true aspect ratio.`;
+
+/** Fiche de numérisation : l'IA qui voit le dessin net dit, zone par zone, quel point de broderie utiliser.
+ *  Le logiciel applique ces consignes à la lettre (il calcule seul les positions d'aiguille). */
+export const FICHE_SYSTEM = `Tu es numériseur professionnel de broderie machine (style Wilcom), spécialiste des boubous et tenues africaines.
+Tu reçois : 1) le dessin net de la broderie (fond = tissu) ; 2) la photo d'origine du vêtement brodé.
+Écris la FICHE DE NUMÉRISATION : pour chaque partie distincte du dessin, le point de broderie qui reproduit le mieux l'aspect de la photo.
+Points possibles :
+- "croix" : point de croix (galons, bandes en treillis, aspect de petites croix) ;
+- "satin" : colonne satin brillante (traits et bordures de 1 à 6 mm, contours doubles de losanges) ;
+- "contour" : seulement le contour de la forme en satin fin (forme ajourée, intérieur non brodé) ;
+- "remplissage" : remplissage tatami (grandes surfaces pleines) ;
+- "point_droit" : point droit triple (traits très fins, tiges, détails < 1 mm) ;
+- "chainette" : chaînette (lignes de petites boucles).
+Règles : couvre TOUTES les parties brodées, une entrée par partie (les copies identiques peuvent partager une entrée seulement si un seul cadre les contient toutes sans rien d'autre). Les cadres sont en fractions 0..1 du DESSIN (x0,y0 = haut gauche), serrés autour de la partie. "largeur_mm" = largeur du trait ou taille de la croix telle qu'elle doit être brodée, pour une broderie de la largeur indiquée.
+Réponds uniquement en JSON : {"elements": [{"nom": "galon gauche", "box": [x0, y0, x1, y1], "point": "croix", "largeur_mm": 2.5}]}`;
