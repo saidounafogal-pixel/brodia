@@ -4,7 +4,7 @@ import { extractJson } from "./prompts";
 import { regrouper, choixAuto, choixDepuisFils, tracer, carteFils, palette, BIAIS_FIL, type Img, type Choix, type Reglages } from "./tracer";
 import { sanitize, buildDesign, policesDuPlan, retirerTissu, type Plan } from "./plan";
 import { lireFiche, appliquerFiche, type FicheEl } from "./fiche";
-import { lireFormes, ajuster, dessiner } from "./geometrie";
+import { lireFormes, ajuster, dessiner, traitsEnVecteurs, surfaces, type Forme } from "./geometrie";
 import { chargerPolices } from "./fonts";
 import { stats, type Pattern } from "./design";
 import { writeDST, writeEXP } from "./formats";
@@ -279,7 +279,7 @@ const MODELE_FICHE: "gpt" | "claude" = "claude";
 
 /** Numérisation géométrique (comme Claude à la main) : Claude décrit les formes, le logiciel les ajuste au pixel
  *  et dessine le motif parfait, dans le même cadre que la photo. null si la broderie n'est pas géométrique. */
-async function dessinGeometrique(designId: string, photo0: HTMLCanvasElement, cadreMm: number, onEtape: (e: Etape) => void, progression: number): Promise<{ cv: HTMLCanvasElement; couleurs: string[] } | null> {
+async function dessinGeometrique(designId: string, photo0: HTMLCanvasElement, cadreMm: number, onEtape: (e: Etape) => void, progression: number): Promise<{ cv: HTMLCanvasElement; fondCv: HTMLCanvasElement; couleurs: string[]; formes: Forme[]; k: number } | null> {
   onEtape({ message: "L'IA mesure les formes de la broderie…", progression });
   try {
     const W = photo0.width, H = photo0.height;
@@ -310,11 +310,16 @@ async function dessinGeometrique(designId: string, photo0: HTMLCanvasElement, ca
     });
     const mmPx = cadreMm / W;
     const k = Math.min(8, mmPx / 0.12, 2400 / Math.max(W, H));
-    const d = dessiner(f1, W, H, k, fond, 0.9 / mmPx);
-    const cv = document.createElement("canvas");
-    cv.width = d.width; cv.height = d.height;
-    const id = cv.getContext("2d")!.createImageData(d.width, d.height); id.data.set(d.data); cv.getContext("2d")!.putImageData(id, 0, 0);
-    return { cv, couleurs };
+    const versCanvas = (d: Img) => {
+      const cv = document.createElement("canvas");
+      cv.width = d.width; cv.height = d.height;
+      const id = cv.getContext("2d")!.createImageData(d.width, d.height); id.data.set(d.data); cv.getContext("2d")!.putImageData(id, 0, 0);
+      return cv;
+    };
+    // dessin complet pour la validation du client ; surfaces seules pour le tracé (traits et arcs posés en vecteurs)
+    const cv = versCanvas(dessiner(f1, W, H, k, fond, 0.9 / mmPx));
+    const fondCv = versCanvas(dessiner(surfaces(f1), W, H, k, fond));
+    return { cv, fondCv, couleurs, formes: f1, k };
   } catch { return null; }
 }
 
@@ -376,6 +381,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   let reconstitue = false;
   // 1 bis a. Broderie géométrique (cercles, arcs, traits) : formes décrites par Claude, ajustées au pixel, dessin parfait
   let essayerGPT = !!valider;
+  let geoTraits: Plan["elements"] = [];
   if (valider) {
     const geo = await dessinGeometrique(designId, photo0, cadreMm, onEtape, 0.24);
     if (geo) {
@@ -384,7 +390,8 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
       if (rep === "dessin") {
         reconstitue = true; essayerGPT = false;
         zones = [];
-        photo = geo.cv; // même cadre que la photo : cadreMm inchangé
+        photo = geo.fondCv; // même cadre que la photo : cadreMm inchangé
+        geoTraits = traitsEnVecteurs(geo.formes, geo.k, cadreMm / geo.fondCv.width);
         img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
         ({ carte, groupes, lab } = regrouper(img));
         choix = choixDepuisFils(groupes, geo.couleurs);
@@ -415,6 +422,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   // dessin reconstitué (net) : seuil neutre fil/fond et pas de fermeture -> les doubles contours fins restent séparés
   let reglages: Reglages = reconstitue ? { symetrie: false, biais: 1, zones, net: true } : { symetrie: true, biais: BIAIS_FIL, zones };
   let planA = tracer(img, carte, choix, cadreMm, groupes, lab, reglages);
+  if (geoTraits.length) planA = { ...planA, elements: [...planA.elements, ...geoTraits] };
   // Dessin net : l'IA écrit la fiche de numérisation (point par zone), le logiciel l'applique.
   // Mode comparatif (?comparatif=1) : fiche GPT et fiche Claude sur le même tracé, les deux résultats sont rendus.
   const comparatif = typeof location !== "undefined" && new URLSearchParams(location.search).get("comparatif") === "1";

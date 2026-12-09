@@ -4,6 +4,7 @@
 // 3. le logiciel dessine le motif parfait (cercles ronds, traits droits) en haute définition ;
 // 4. ce dessin net passe au tracé habituel (mode net), après validation du client.
 import { rgb2lab, type Img } from "./tracer";
+import type { Plan } from "./plan";
 
 type Pt = [number, number];
 export type Forme =
@@ -304,3 +305,26 @@ export function cadreFormes(formes: Forme[]): [number, number, number, number] {
   for (const f of formes) { const b = cadreForme(f); x0 = Math.min(x0, b[0]); y0 = Math.min(y0, b[1]); x1 = Math.max(x1, b[2]); y1 = Math.max(y1, b[3]); }
   return [x0, y0, x1, y1];
 }
+
+/** Traits et arcs posés directement en vecteurs (continus, épaisseur maîtrisée), sans passer par le tracé des pixels.
+ *  Coordonnées du dessin à l'échelle k ; mmPx = millimètres par pixel du dessin. */
+export function traitsEnVecteurs(formes: Forme[], k: number, mmPx: number): Plan["elements"] {
+  const out: Plan["elements"] = [];
+  const largeur = (e: number) => Math.max(0.85, Math.min(3, e * k * mmPx)) / mmPx;
+  for (const f of formes) {
+    if (f.type === "trait") {
+      out.push({ type: "polyline", points: [[f.de[0] * k, f.de[1] * k], [f.a[0] * k, f.a[1] * k]], color: f.couleur, width: largeur(f.epaisseur) });
+    } else if (f.type === "arc") {
+      const ouv = ((f.a - f.de + 720) % 360) || 360;
+      const L = (ouv * Math.PI / 180) * f.r * k * mmPx; // mm
+      const n = Math.max(4, Math.ceil(L / 1.2));
+      const pts: [number, number][] = [];
+      for (let i = 0; i <= n; i++) { const t = ((f.de + (ouv * i) / n) * Math.PI) / 180; pts.push([(f.c[0] + Math.cos(t) * f.r) * k, (f.c[1] + Math.sin(t) * f.r) * k]); }
+      out.push({ type: "polyline", points: pts, color: f.couleur, width: largeur(f.epaisseur) });
+    }
+  }
+  return out;
+}
+
+/** Surfaces seules (disques, rectangles, polygones) : ce sont elles que le tracé découpe proprement. */
+export const surfaces = (formes: Forme[]) => formes.filter((f) => f.type !== "trait" && f.type !== "arc");
