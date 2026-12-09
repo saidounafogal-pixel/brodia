@@ -78,6 +78,8 @@ export class Design {
         let bd = Infinity;
         for (const a of memes) { const b0 = this.ops[a]!.blocks[0]; const d = b0 && b0[0] ? dist(fin, b0[0]) : Infinity; if (d < bd) { bd = d; k = a; } }
       } else k = memes[0];
+      // repères de découpage (morceaux d'un grand motif) : brodés en tout premier pour caler le cadre
+      if (k === undefined) k = avail.find((a) => this.ops[a]!.color === "#e5484d");
       if (k === undefined) {
         const cnt = new Map<string, number>();
         for (const a of avail) cnt.set(this.ops[a]!.color, (cnt.get(this.ops[a]!.color) ?? 0) + 1);

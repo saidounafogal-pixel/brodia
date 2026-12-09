@@ -378,7 +378,8 @@ function traces(sk: Uint8Array, W: number, H: number): Pt[][] {
 /** Réglages du tracé (choisis par le contrôle qualité de l'IA) :
  *  symetrie : corrige les rosaces par leur symétrie ; biais : > 1 sépare mieux les détails fins (perles, jours),
  *  < 1 garde davantage de fil (traits pâles ou flous). */
-export type Reglages = { symetrie?: boolean; biais?: number; perles?: boolean; zones?: [number, number, number, number][] };
+export type Reglages = { symetrie?: boolean; biais?: number; perles?: boolean; zones?: [number, number, number, number][]; net?: boolean };
+// net : dessin propre (reconstitué) : pas de fermeture qui collerait deux traits voisins, renflements (boules) conservés
 // zones : cadres des motifs repérés par l'IA (fractions 0..1 de l'image) ; hors de ces cadres, rien n'est brodé
 // (empiècement cousu, patte de boutonnage, poche… de la même couleur que le fil)
 export let derniereRosaces: Rosace[] = [];
@@ -473,7 +474,7 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
     // 2. parties fines : composantes connexes -> petit point (satin court) ou trait (squelette)
     // fermeture (~0,35 mm) : relie les fragments et perles très proches -> moins de coupes de fil
     const fin0 = fin;
-    fin = fermer(fin0, W, H, Math.max(1, Math.round(0.35 / mm)));
+    if (!reglages.net) fin = fermer(fin0, W, H, Math.max(1, Math.round(0.35 / mm)));
     const lbl = new Int32Array(W * H).fill(-1);
     const brut: { t: Pt[]; a: number }[] = [];
     let nc = 0;
@@ -512,11 +513,46 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
       for (const t0 of traces(squelette(sub, sw, sh), sw, sh)) brut.push({ t: t0.map(([x, y]) => [x + bx0, y + by0] as Pt), a: comp.length });
     }
     // continuité : les traits coupés (flou, reflet) sont reliés quand ils se prolongent l'un l'autre
-    for (const { t, a } of relierTraits(brut, 1.2 / mm, 0.35 / mm)) {
+    for (const { t: t00, a } of relierTraits(brut, 1.2 / mm, 0.35 / mm)) {
+      let t = t00;
       const L = t.reduce((s2, p, k) => (k ? s2 + Math.hypot(p[0] - t[k - 1]![0], p[1] - t[k - 1]![1]) : 0), 0) * mm;
       if (L < 1) continue;
       const ds = t.map((p) => dt[Math.min(H - 1, Math.max(0, Math.floor(p[1]))) * W + Math.min(W - 1, Math.max(0, Math.floor(p[0])))]!).sort((a2, b2) => a2 - b2);
       const largeurPx = Math.max(1.5, 2 * ds[Math.floor(ds.length / 2)]!);
+      if (reglages.net && !reglages.perles) {
+        // boules au bout ou sur le trait (croix perlées, fleurons) : bien plus larges que le trait -> point plein
+        const med = ds[Math.floor(ds.length / 2)]!;
+        let dernier = -1e9;
+        const boules: [number, number, number][] = [];
+        t.forEach((p, k) => {
+          const r = dt[Math.min(H - 1, Math.max(0, Math.floor(p[1]))) * W + Math.min(W - 1, Math.max(0, Math.floor(p[0])))]!;
+          if (r < med * 1.6 || r * mm < 0.6 || r * mm > LARGE / 2) return;
+          const voisins = [t[k - 2], t[k + 2]].filter(Boolean).map((q) => dt[Math.min(H - 1, Math.max(0, Math.floor(q![1]))) * W + Math.min(W - 1, Math.max(0, Math.floor(q![0])))]!);
+          if (voisins.some((v) => v > r)) return;
+          // vraie boule : autour, un seul départ de trait (bout de croix) ; un croisement en a 3 ou 4
+          let runs = 0, prev = -1, premier = -1;
+          for (let q = 0; q < 32; q++) {
+            const an = (q / 32) * 2 * Math.PI, xx = Math.round(p[0] + Math.cos(an) * r * 1.8), yy = Math.round(p[1] + Math.sin(an) * r * 1.8);
+            const v = xx >= 0 && yy >= 0 && xx < W && yy < H && mask[yy * W + xx] ? 1 : 0;
+            if (q === 0) premier = v; else if (v && !prev) runs++;
+            prev = v;
+          }
+          if (premier && !prev) runs++;
+          if (runs > 1) return;
+          if (k - dernier < (2 * r) && Math.hypot(p[0] - t[Math.max(0, dernier)]![0], p[1] - t[Math.max(0, dernier)]![1]) < 2 * r) return;
+          dernier = k;
+          const d0 = r * 0.85;
+          boules.push([p[0], p[1], r]);
+          els.push({ a, ordre: 2, e: { type: "polyline", points: [[p[0], p[1] - d0], [p[0], p[1] + d0]], color: hex, width: 2 * r * 0.9 } as Plan["elements"][number] });
+        });
+        // le trait s'arrête au bord de la boule (sinon les deux se superposent et le limiteur de piqûres efface la boule)
+        const dedans = (p: Pt) => boules.some(([x, y, r]) => Math.hypot(p[0] - x, p[1] - y) < r * 0.9);
+        let i0 = 0, i1 = t.length;
+        while (i0 < i1 && dedans(t[i0]!)) i0++;
+        while (i1 > i0 && dedans(t[i1 - 1]!)) i1--;
+        t = t.slice(i0, i1);
+        if (t.length < 2) continue;
+      }
       els.push({ a, ordre: 1, e: reglages.perles
         ? { type: "polyline", points: simplify(t, tolTrait), color: hex, width: TAILLE_PERLE / mm, style: "perles" } as Plan["elements"][number]
         : { type: "polyline", points: simplify(t, tolTrait), color: hex, width: largeurPx } as Plan["elements"][number] });

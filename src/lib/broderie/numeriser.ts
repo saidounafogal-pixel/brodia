@@ -14,10 +14,10 @@ export type Resultat = {
   designId: string; plan: Plan; pattern: Pattern; stats: ReturnType<typeof stats>;
   dst: Blob; exp: Blob; apercu: Blob; apercuUrl: string;
   controle: Controle | null;
-  emplacement: string; autres: AutreEmplacement[];
+  emplacement: string; autres: AutreEmplacement[]; largeurMm: number;
 };
 /** Fichier d'un autre emplacement du vêtement (manche, dos…), brodé dans son propre cadre. */
-export type AutreEmplacement = { nom: string; plan: Plan; pattern: Pattern; stats: ReturnType<typeof stats>; dst: Blob; exp: Blob; apercu: Blob };
+export type AutreEmplacement = { nom: string; plan: Plan; pattern: Pattern; stats: ReturnType<typeof stats>; dst: Blob; exp: Blob; apercu: Blob; largeurMm: number };
 /** Verdict du contrôle qualité par l'IA (elle règle le logiciel, elle ne dessine pas). */
 export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; photo_suffisante?: boolean; reconstitue?: boolean; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" };
 
@@ -352,7 +352,8 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   // son dessin « au propre » s'écartait de l'original (test boubou bleu ciel). Elle guide seulement.
   const enCours: Promise<Plan | null> = MISE_AU_PROPRE_IA ? vectoriser(designId, photo0, largeurCm, tissus) : Promise.resolve(null);
   await pause();
-  let reglages: Reglages = { symetrie: !reconstitue, biais: BIAIS_FIL, zones };
+  // dessin reconstitué (net) : seuil neutre fil/fond et pas de fermeture -> les doubles contours fins restent séparés
+  let reglages: Reglages = reconstitue ? { symetrie: false, biais: 1, zones, net: true } : { symetrie: true, biais: BIAIS_FIL, zones };
   let planA = tracer(img, carte, choix, cadreMm, groupes, lab, reglages);
   // Dessin net : l'IA écrit la fiche de numérisation (point par zone), le logiciel l'applique.
   // Mode comparatif (?comparatif=1) : fiche GPT et fiche Claude sur le même tracé, les deux résultats sont rendus.
@@ -393,7 +394,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
     const vC = await controler(designId, photo0, fC.cv);
     console.log("COMPARATIF note GPT", v?.note, JSON.stringify(v?.defauts ?? []));
     console.log("COMPARATIF note Claude", vC?.note, JSON.stringify(vC?.defauts ?? []));
-    compare.push({ nom: "methode_claude", plan: planClaude, pattern: fC.pattern, stats: stats(fC.pattern), dst: new Blob([writeDST(fC.pattern) as BlobPart]), exp: new Blob([writeEXP(fC.pattern) as BlobPart]), apercu: await blob(fC.cv) });
+    compare.push({ nom: "methode_claude", largeurMm: largeurCm * 10, plan: planClaude, pattern: fC.pattern, stats: stats(fC.pattern), dst: new Blob([writeDST(fC.pattern) as BlobPart]), exp: new Blob([writeEXP(fC.pattern) as BlobPart]), apercu: await blob(fC.cv) });
   }
   if (planClaude) { /* comparaison équitable : pas de correction automatique */ }
   else if (methode === "ia" && v && (v.note ?? 0) < 9) {
@@ -443,19 +444,19 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
     try {
       let mmCadre = mmParPx * e.cadrePx;
       const mmMotif = mmParPx * e.largeurPx;
-      let source = e.cv, zonesE = e.zones;
+      let source = e.cv, zonesE = e.zones, netE = false;
       if (reconstitue && valider) {
         const d = await dessinValide(designId, e.cv, e.nom, valider, onEtape, 0.86, e.zones);
-        if (d) { source = d; zonesE = []; mmCadre = mmMotif * 1.08; }
+        if (d) { source = d; zonesE = []; mmCadre = mmMotif * 1.08; netE = true; }
       }
       const ph = aLaBonneTaille(source, mmCadre / 10);
       const im: Img = { data: ph.getContext("2d")!.getImageData(0, 0, ph.width, ph.height).data, width: ph.width, height: ph.height };
       const rg = regrouper(im);
       const filsPrincipaux = [...new Set(Object.values(choix).filter((v) => v !== "fond"))];
-      const pl = tracer(im, rg.carte, filsPrincipaux.length ? choixDepuisFils(rg.groupes, filsPrincipaux) : choixAuto(rg.groupes), mmCadre, rg.groupes, rg.lab, { ...reglages, zones: zonesE });
+      const pl = tracer(im, rg.carte, filsPrincipaux.length ? choixDepuisFils(rg.groupes, filsPrincipaux) : choixAuto(rg.groupes), mmCadre, rg.groupes, rg.lab, netE ? { ...reglages, zones: zonesE, net: true, biais: 1, symetrie: false } : { ...reglages, zones: zonesE, net: false, biais: reglages.net ? BIAIS_FIL : (reglages.biais ?? BIAIS_FIL), symetrie: reglages.net ? true : reglages.symetrie !== false });
       if (!pl.elements.length) continue;
       const f = await fabriquer(pl, mmMotif / 10, `${titre} ${NOMS_EMPLACEMENTS[e.nom] ?? e.nom}`, tissu);
-      autres.push({ nom: e.nom, plan: pl, pattern: f.pattern, stats: stats(f.pattern), dst: new Blob([writeDST(f.pattern) as BlobPart]), exp: new Blob([writeEXP(f.pattern) as BlobPart]), apercu: await blob(f.cv) });
+      autres.push({ nom: e.nom, largeurMm: mmMotif, plan: pl, pattern: f.pattern, stats: stats(f.pattern), dst: new Blob([writeDST(f.pattern) as BlobPart]), exp: new Blob([writeEXP(f.pattern) as BlobPart]), apercu: await blob(f.cv) });
     } catch { /* un emplacement raté n'empêche pas les autres */ }
   }
 
@@ -485,7 +486,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Enregistrement impossible.");
 
   onEtape({ message: "Terminé", progression: 1 });
-  return { designId, plan, pattern, stats: st, dst, exp, apercu, apercuUrl: URL.createObjectURL(apercu), controle, emplacement: compare.length ? "methode_gpt" : principal.nom, autres };
+  return { designId, plan, pattern, stats: st, dst, exp, apercu, apercuUrl: URL.createObjectURL(apercu), controle, emplacement: compare.length ? "methode_gpt" : principal.nom, autres, largeurMm: largeurCm * 10 };
 }
 
 export function telecharger(b: Blob, nom: string) {

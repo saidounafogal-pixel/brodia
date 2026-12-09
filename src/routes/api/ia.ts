@@ -41,7 +41,7 @@ async function gemini(system: string, images: Img[], consigne: string, maxTokens
 async function claude(system: string, images: Img[], consigne: string, maxTokens = 2048, modele?: string) {
   const key = process.env["OPENROUTER_API_KEY"];
   const model = modele || process.env["OPENROUTER_MODEL"] || "anthropic/claude-opus-5.5";
-  if (!key) return { texte: "", tin: 0, tout: 0, erreur: "pas de clé OpenRouter", model };
+  if (!key) return { texte: "", tin: 0, tout: 0, erreur: "pas de clé OpenRouter", model, cout: null as number | null };
   try {
     const content: unknown[] = [];
     for (const im of images) { content.push({ type: "text", text: String(im.label).slice(0, 300) }); content.push({ type: "image_url", image_url: { url: `data:image/jpeg;base64,${im.data}` } }); }
@@ -49,13 +49,13 @@ async function claude(system: string, images: Img[], consigne: string, maxTokens
     const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-title": "BrodIA" },
-      body: JSON.stringify({ model, max_tokens: maxTokens, messages: [{ role: "system", content: system }, { role: "user", content }] }),
+      body: JSON.stringify({ model, max_tokens: maxTokens, usage: { include: true }, messages: [{ role: "system", content: system }, { role: "user", content }] }),
       signal: AbortSignal.timeout(80_000),
     });
-    const j = (await r.json().catch(() => ({}))) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number }; error?: { message?: string } };
+    const j = (await r.json().catch(() => ({}))) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number }; error?: { message?: string } };
     const texte = j.choices?.[0]?.message?.content ?? "";
     const erreur = !r.ok || !texte ? `${r.status} ${j.error?.message ?? "réponse vide"}`.slice(0, 200) : null;
-    return { texte, tin: j.usage?.prompt_tokens ?? 0, tout: j.usage?.completion_tokens ?? 0, erreur, model };
+    return { texte, tin: j.usage?.prompt_tokens ?? 0, tout: j.usage?.completion_tokens ?? 0, erreur, model, cout: Number(j.usage?.cost ?? 0) || null };
   } catch (e) { return { texte: "", tin: 0, tout: 0, erreur: e instanceof Error ? e.message.slice(0, 200) : "erreur", model }; }
 }
 
@@ -63,7 +63,7 @@ async function claude(system: string, images: Img[], consigne: string, maxTokens
 async function ia(system: string, images: Img[], consigne: string, maxTokens = 2048) {
   const c = await claude(system, images, consigne, maxTokens);
   if (!c.erreur) return c;
-  const g = await gemini(system, images, consigne, maxTokens, 0);
+  const g = { ...(await gemini(system, images, consigne, maxTokens, 0)), cout: c.cout };
   // on garde la trace de l'échec de Claude même quand le secours réussit
   return { ...g, erreur: g.erreur ? `Claude : ${c.erreur} / secours : ${g.erreur}`.slice(0, 300) : null, noteClaude: c.erreur };
 }
@@ -118,7 +118,7 @@ export const Route = createFileRoute("/api/ia")({
             const liste = Array.isArray(x) ? x : Object.values((x ?? {}) as Record<string, unknown>).find(Array.isArray);
             if (Array.isArray(liste)) motifs = liste.slice(0, 20);
           } catch { /* vide */ }
-          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: null, kind: "localiser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ok: !g.erreur && motifs.length > 0, error: g.erreur ?? (motifs.length ? null : "aucun motif : " + g.texte.slice(0, 300)) });
+          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: null, kind: "localiser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ...({ cost_usd: g.cout ?? null } as object), ok: !g.erreur && motifs.length > 0, error: g.erreur ?? (motifs.length ? null : "aucun motif : " + g.texte.slice(0, 300)) });
           return Response.json({ motifs });
         }
 
@@ -214,7 +214,7 @@ export const Route = createFileRoute("/api/ia")({
           const g = await claude(FICHE_SYSTEM, images.slice(0, 2), `Largeur de la broderie : ${Number(body.widthCm) || 15} cm. Écris la fiche.`, 6000, modele);
           let elements: unknown[] = [];
           try { const x = extractJson(g.texte) as { elements?: unknown[] }; if (Array.isArray(x.elements)) elements = x.elements.slice(0, 60); } catch { /* illisible */ }
-          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "fiche", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ok: elements.length > 0, error: g.erreur ?? (elements.length ? null : "fiche vide"), duration_ms: Date.now() - t0 });
+          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "fiche", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ...({ cost_usd: g.cout ?? null } as object), ok: elements.length > 0, error: g.erreur ?? (elements.length ? null : "fiche vide"), duration_ms: Date.now() - t0 });
           return Response.json({ elements });
         } else if (body.kind === "reconstituer") {
           // dessin reconstitué par le modèle d'image d'OpenAI (via OpenRouter), validé ensuite par le client
@@ -282,7 +282,7 @@ export const Route = createFileRoute("/api/ia")({
               };
             } else erreur = "note absente";
           } catch (e) { erreur = e instanceof Error ? e.message.slice(0, 200) : "erreur"; }
-          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "controle", model: gModel, input_tokens: tin, output_tokens: tout, ok, error: erreur, duration_ms: Date.now() - t1 });
+          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "controle", model: gModel, input_tokens: tin, output_tokens: tout, ...({ cost_usd: g.cout ?? null } as object), ok, error: erreur, duration_ms: Date.now() - t1 });
           return Response.json(rep ?? { note: null, defauts: [], finesse: "ok", symetrie: true, rendu: "plein" });
         } else return Response.json({ error: "Type inconnu." }, { status: 400 });
 
@@ -298,7 +298,7 @@ export const Route = createFileRoute("/api/ia")({
             ok = !!f && Object.keys(f).length > 0;
             if (!ok) erreur = "réponse inexploitable";
           } catch (e) { erreur = e instanceof Error ? e.message.slice(0, 200) : "erreur"; }
-          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "fils", model: gModel, input_tokens: tin, output_tokens: tout, ok, error: erreur, duration_ms: Date.now() - t1 });
+          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "fils", model: gModel, input_tokens: tin, output_tokens: tout, ...({ cost_usd: g.cout ?? null } as object), ok, error: erreur, duration_ms: Date.now() - t1 });
           // si Gemini échoue, on garde la proposition automatique : l'utilisateur obtient quand même son fichier
           const texte = ok ? sortie : JSON.stringify({ fils: body.proposition ?? {}, remarque: "Choix automatique des fils." });
           return new Response(texte, { headers: { "content-type": "text/plain; charset=utf-8", "x-design-id": designId } });

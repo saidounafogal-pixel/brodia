@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Camera, Sparkles, Download, RotateCcw, Ruler, Wand2, ShieldCheck } from "lucide-react";
 import { Recadrage } from "@/components/Recadrage";
@@ -9,6 +9,9 @@ import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { useProfile } from "@/lib/profile";
 import { numeriser, telecharger, NOMS_EMPLACEMENTS, type Resultat, type Etape, type Validation } from "@/lib/broderie/numeriser";
 import { toCanvas } from "@/lib/broderie/render";
+import { CADRES, tenue, decouper, fabriquerMorceaux } from "@/lib/broderie/decoupe";
+import { writeDST, writeEXP } from "@/lib/broderie/formats";
+import { stats as statsPattern } from "@/lib/broderie/design";
 import { PageTitle, Stat, Fils, nomFichier } from "@/components/ui-brodia";
 
 export const Route = createFileRoute("/_authenticated/numeriser")({ component: Numeriser });
@@ -136,7 +139,7 @@ function EnCours({ etape }: { etape: Etape }) {
 function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: string; tissu: string; onAutre: () => void }) {
   const s = res.stats;
   // un fichier par emplacement du vêtement (devant, manches…), chacun pour son propre cadre de machine
-  const fichiers = [{ nom: res.emplacement, pattern: res.pattern, dst: res.dst, exp: res.exp }, ...res.autres.map((a) => ({ nom: a.nom, pattern: a.pattern, dst: a.dst, exp: a.exp }))];
+  const fichiers = [{ nom: res.emplacement, pattern: res.pattern, dst: res.dst, exp: res.exp, plan: res.plan, largeurMm: res.largeurMm, stats: res.stats }, ...res.autres.map((a) => ({ nom: a.nom, pattern: a.pattern, dst: a.dst, exp: a.exp, plan: a.plan, largeurMm: a.largeurMm, stats: a.stats }))];
   const [sel, setSel] = useState(0);
   const f = fichiers[sel] ?? fichiers[0]!;
   const nom = nomFichier(titre) + (fichiers.length > 1 ? `_${f.nom}` : "");
@@ -176,6 +179,7 @@ function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: str
           ) : res.controle.note < 7 && <p className="mt-2 text-xs text-muted-foreground">Pour un meilleur résultat : une photo plus nette, prise de près et bien de face.</p>}
         </div>
       )}
+      <CadreMachine f={f} titre={titre} tissu={tissu} nom={nom} />
       <button onClick={() => telecharger(f.dst, `${nom}.dst`)} className="btn-or w-full py-4 text-lg">
         <Download className="h-5 w-5" /> Télécharger le .DST
       </button>
@@ -186,6 +190,49 @@ function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: str
   );
 }
 
+/** Taille du cadre de la machine : si le motif ne tient pas, il est découpé en plusieurs fichiers à la même échelle,
+ *  avec des croix de repère identiques de part et d'autre de chaque coupe. */
+function CadreMachine({ f, titre, tissu, nom }: { f: { plan: Resultat["plan"]; largeurMm: number; stats: Resultat["stats"] }; titre: string; tissu: string; nom: string }) {
+  const [id, setId] = useState(() => { try { return localStorage.getItem("brodia_cadre") ?? "20x30"; } catch { return "20x30"; } });
+  const cadre = CADRES.find((c) => c.id === id) ?? CADRES[2]!;
+  const t = tenue(f.stats.largeur_mm, f.stats.hauteur_mm, cadre);
+  const morceaux = useMemo(() => {
+    if (t.etat !== "decouper" || t.morceaux < 2) return [];
+    try { return fabriquerMorceaux(decouper(f.plan, f.largeurMm, cadre), titre, tissu); } catch { return []; }
+  }, [f.plan, f.largeurMm, cadre, titre, tissu, t.etat, t.morceaux]);
+  const choisir = (v: string) => { setId(v); try { localStorage.setItem("brodia_cadre", v); } catch { /* stockage indisponible */ } };
+  return (
+    <div className="card-atelier p-4">
+      <label className="flex items-center justify-between gap-3 text-sm font-semibold">
+        Cadre de ma machine
+        <select value={id} onChange={(e) => choisir(e.target.value)} className="rounded-lg border border-border bg-background px-2 py-1.5 text-sm">
+          {CADRES.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
+        </select>
+      </label>
+      {t.etat === "ok" && <p className="mt-2 text-sm text-emerald-400">Le motif ({(f.stats.largeur_mm / 10).toFixed(1)} × {(f.stats.hauteur_mm / 10).toFixed(1)} cm) tient dans ce cadre.</p>}
+      {t.etat === "pivoter" && <p className="mt-2 text-sm text-amber-200">Le motif tient si vous le faites pivoter de 90° sur la machine.</p>}
+      {t.etat === "decouper" && !morceaux.length && <p className="mt-2 text-sm text-amber-200">Le motif ({(f.stats.largeur_mm / 10).toFixed(1)} × {(f.stats.hauteur_mm / 10).toFixed(1)} cm) est trop large pour ce cadre, même découpé. Choisissez un cadre plus grand ou une largeur plus petite.</p>}
+      {morceaux.length > 1 && (
+        <div className="mt-2 space-y-2">
+          <p className="text-sm text-amber-200">Trop grand pour ce cadre : le motif est découpé en {morceaux.length} fichiers, à la même taille.</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">Chaque fichier commence par des petites croix de repère (fil de couleur à retirer ensuite). Brodez le morceau 1, puis recadrez le tissu et placez l'aiguille sur les croix du morceau 1 avant de lancer le morceau 2.</p>
+          {morceaux.map((m) => {
+            const st = statsPattern(m.pattern);
+            return (
+              <div key={m.index} className="flex items-center justify-between gap-2 rounded-xl border border-border p-2">
+                <span className="text-sm">Morceau {m.index + 1} · {(st.largeur_mm / 10).toFixed(1)} × {(st.hauteur_mm / 10).toFixed(1)} cm</span>
+                <span className="flex gap-2">
+                  <button onClick={() => telecharger(new Blob([writeDST(m.pattern) as BlobPart]), `${nom}_morceau${m.index + 1}.dst`)} className="btn-or px-3 py-1.5 text-sm">.DST</button>
+                  <button onClick={() => telecharger(new Blob([writeEXP(m.pattern) as BlobPart]), `${nom}_morceau${m.index + 1}.exp`)} className="btn-ligne px-3 py-1.5 text-sm">.EXP</button>
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** Le client vérifie que le dessin reconstitué par l'IA est bien son motif, avant tout tracé. */
 function ValiderDessin({ photo, dessin, nom, repondre }: { photo: string; dessin: string; nom: string; repondre: (r: "dessin" | "photo" | "refaire") => void }) {

@@ -17,8 +17,9 @@ const { data, info } = await sharp(src!).resize(Math.round(meta.width! * Math.ma
 const img = { data: new Uint8ClampedArray(data), width: info.width, height: info.height };
 const { carte, groupes, lab } = regrouper(img);
 const choix = choixAuto(groupes);
+if (process.env.MONO) { const h = Object.values(choix).find((c) => c !== "fond"); for (const k of Object.keys(choix)) if (choix[k as unknown as number] !== "fond") (choix as Record<string, string>)[k] = h as string; }
 console.log(groupes.map((g) => `${g.hex} ${(g.part * 100).toFixed(1)}% -> ${choix[g.index]}`).join("\n"));
-const plan = tracer(img, carte, choix, Number(w ?? 200), groupes, lab, { symetrie: process.env.SYM !== "0", perles: process.env.PERLES === "1", ...(process.env.ZONES ? { zones: JSON.parse(process.env.ZONES) } : {}) });
+const plan = tracer(img, carte, choix, Number(w ?? 200), groupes, lab, { symetrie: process.env.SYM !== "0", perles: process.env.PERLES === "1", net: process.env.NET === "1", ...(process.env.ZONES ? { zones: JSON.parse(process.env.ZONES) } : {}) });
 console.log("rosaces", JSON.stringify(derniereRosaces.map((r) => ({ c: [Math.round(r.cx), Math.round(r.cy)], n: r.couronnes.map((c) => c.n + "@" + c.accord.toFixed(2)) }))));
 writeFileSync(out + ".json", JSON.stringify(plan));
 const p = buildDesign(plan, Number(w ?? 200)).build();
