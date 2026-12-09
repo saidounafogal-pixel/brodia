@@ -273,7 +273,7 @@ async function demanderFiche(designId: string, dessin: HTMLCanvasElement, photo:
     return lireFiche(((await r.json()) as { elements?: unknown }).elements);
   } catch { return []; }
 }
-const MODELE_FICHE: "gpt" | "claude" = "gpt";
+const MODELE_FICHE: "gpt" | "claude" = "claude";
 
 /** Propose le dessin reconstitué au client (2 essais au plus). Renvoie le dessin accepté, ou null pour garder la photo. */
 async function dessinValide(designId: string, cv: HTMLCanvasElement, nom: string, valider: Validation, onEtape: (e: Etape) => void, progression: number, zones: [number, number, number, number][] = []): Promise<HTMLCanvasElement | null> {
@@ -358,7 +358,8 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   // Mode comparatif (?comparatif=1) : fiche GPT et fiche Claude sur le même tracé, les deux résultats sont rendus.
   const comparatif = typeof location !== "undefined" && new URLSearchParams(location.search).get("comparatif") === "1";
   let planClaude: Plan | null = null;
-  if (reconstitue) {
+  // Fiche de numérisation : seulement en mode comparatif (test du 9/12/2026 : sans fiche 7/10, fiche Claude 5/10, fiche GPT 4/10).
+  if (reconstitue && comparatif) {
     onEtape({ message: comparatif ? "GPT et Claude écrivent la fiche de numérisation…" : "L'IA écrit la fiche de numérisation…", progression: 0.4 });
     const mmPx = cadreMm / photo.width;
     if (comparatif) {

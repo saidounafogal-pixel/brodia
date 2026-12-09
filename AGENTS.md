@@ -23,3 +23,4 @@
 6. **Un fichier par emplacement** (devant, manche gauche, manche droite, dos…), même échelle pour tous, mêmes fils que le devant.
 7. **Tests :** d'abord sur poste (scripts/trace-check.ts, gratuit), puis sur le site comme un client, avec captures. Ne jamais annoncer un résultat sans l'avoir vu.
 8. **Dessin reconstitué (OpenAI GPT Image 2.6 Sunburst via OpenRouter)** : pour les photos floues ou éloignées, l'IA d'image remet la broderie au propre selon des lois strictes (`RECONSTITUER_LOIS`) ; le client DOIT valider le dessin (photo et dessin côte à côte) avant tout tracé. Le logiciel trace ensuite ce dessin pixel par pixel ; Claude contrôle par rapport à la photo d'origine.
+9. **Pas de fiche de numérisation par défaut** (comparatif du 9/12/2026 sur le boubou marine : dessin GPT tracé sans fiche 7/10, fiche Claude 5/10, fiche GPT 4/10). La fiche ne tourne qu'avec `?comparatif=1`.
