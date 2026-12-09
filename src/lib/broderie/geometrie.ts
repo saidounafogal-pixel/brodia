@@ -184,6 +184,11 @@ function ajusterTrait(p: Photo, f: Extract<Forme, { type: "trait" }>): Forme {
     for (let k = 0; k < L * 0.3 + 10; k++) { s += sens * 0.5; if (surTrait(s)) { dernier = s; manque = 0; } else if (++manque > 4) break; }
     return dernier;
   };
+  // garde-fou : l'ajustement ne doit ni pivoter le trait (> 3°) ni le déplacer de plus de 2 épaisseurs
+  // (un trait sombre sur une surface sombre attire le profil vers la surface)
+  const pivot = Math.acos(Math.min(1, Math.abs(dx * ux + dy * uy))) * 180 / Math.PI;
+  const decal = Math.abs((cx - f.de[0]) * -uy + (cy - f.de[1]) * ux);
+  if (pivot > 3 || decal > Math.max(3, f.epaisseur * 2)) return f;
   const s0 = bout(proj(f.de), -1), s1 = bout(proj(f.a), 1);
   const ep = Math.min(Math.max(1, mediane(largeurs)), Math.max(3, f.epaisseur * 1.6));
   return { ...f, de: [cx + dx * s0, cy + dy * s0], a: [cx + dx * s1, cy + dy * s1], epaisseur: ep };
@@ -311,7 +316,7 @@ export function cadreFormes(formes: Forme[]): [number, number, number, number] {
 export function traitsEnVecteurs(formes: Forme[], k: number, mmPx: number): Plan["elements"] {
   const out: Plan["elements"] = [];
   // filets (< 2,5 mm mesurés : le flou de la photo épaissit les traits, un filet brodé est fin) : point triple (bean), fin et bien visible ; au-delà : satin à la largeur mesurée
-  const largeur = (e: number) => { const mm = e * k * mmPx; return (mm < 2.5 ? 0.7 : Math.min(3, mm * 0.7)) / mmPx; };
+  const largeur = (e: number) => { const mm = e * k * mmPx; void mm; return 0.7 / mmPx; };
   for (const f of formes) {
     if (f.type === "trait") {
       out.push({ type: "polyline", points: [[f.de[0] * k, f.de[1] * k], [f.a[0] * k, f.a[1] * k]], color: f.couleur, width: largeur(f.epaisseur) });
