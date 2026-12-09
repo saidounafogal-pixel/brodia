@@ -3,7 +3,9 @@ import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extr
 
 import { ATELIER_SYSTEM } from "@/lib/broderie/atelier-prompt";
 import { requeteAtelierAutorisee } from "@/lib/broderie/import-test";
-const modeleAtelier = () => process.env["OPENROUTER_ATELIER_MODEL"] || "openai/gpt-6.2-astra";
+import { ATELIER_MODELES, ATELIER_MAX_APPELS_DESIGN, politiqueAtelier, messageAtelier } from "@/lib/broderie/politique-atelier";
+import { lirePlanAtelier } from "@/lib/broderie/atelier";
+const modeleAtelier = () => ATELIER_MODELES.principal.model;
 
 type Img = { label: string; data: string };
 type Body = { moteur?: "atelier"; kind: "analyse" | "correction" | "fils" | "controle" | "localiser" | "vectoriser" | "reconstituer" | "fiche" | "geometrie"; consigne?: string; modeleFiche?: "gpt" | "claude"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown; formes?: unknown[] };
@@ -42,7 +44,7 @@ async function gemini(system: string, images: Img[], consigne: string, maxTokens
 }
 
 /** Claude (via OpenRouter), réponse complète en une fois : pour les tâches courtes (repérage, fils, contrôle). */
-async function claude(system: string, images: Img[], consigne: string, maxTokens = 2048, modele?: string, delai = 80_000) {
+async function claude(system: string, images: Img[], consigne: string, maxTokens = 2048, modele?: string, delai = 80_000, provider?: {max_price:{prompt:number;completion:number}}) {
   const key = process.env["OPENROUTER_API_KEY"];
   const model = modele || process.env["OPENROUTER_MODEL"] || "anthropic/claude-opus-5.5";
   if (!key) return { texte: "", tin: 0, tout: 0, erreur: "pas de clé OpenRouter", model, cout: null as number | null };
@@ -53,14 +55,20 @@ async function claude(system: string, images: Img[], consigne: string, maxTokens
     const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "x-title": "BrodIA" },
-      body: JSON.stringify({ model, max_tokens: maxTokens, usage: { include: true }, messages: [{ role: "system", content: system }, { role: "user", content }] }),
+      body: JSON.stringify({ model, max_tokens: maxTokens, ...(provider ? {provider} : {}), usage: { include: true }, messages: [{ role: "system", content: system }, { role: "user", content }] }),
       signal: AbortSignal.timeout(delai),
     });
-    const j = (await r.json().catch(() => ({}))) as { choices?: { message?: { content?: string } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number }; error?: { message?: string } };
+    const j = (await r.json().catch(() => ({}))) as { choices?: { message?: { content?: string }; finish_reason?: string }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number }; error?: { message?: string } };
     const texte = j.choices?.[0]?.message?.content ?? "";
-    const erreur = !r.ok || !texte ? `${r.status} ${j.error?.message ?? "réponse vide"}`.slice(0, 200) : null;
+    const erreur = !r.ok || !texte ? `${r.status} ${j.error?.message ?? "réponse vide"}`.slice(0, 200) : j.choices?.[0]?.finish_reason === "length" ? "Réponse tronquée" : null;
     return { texte, tin: j.usage?.prompt_tokens ?? 0, tout: j.usage?.completion_tokens ?? 0, erreur, model, cout: Number(j.usage?.cost ?? 0) || null };
   } catch (e) { return { texte: "", tin: 0, tout: 0, erreur: e instanceof Error ? e.message.slice(0, 200) : "erreur", model }; }
+}
+
+/** Appel Atelier plafonné ; aucun fallback vers le modèle historique. */
+async function appelAtelier(kind:"localiser"|"geometrie"|"controle",system:string,images:Img[],consigne:string,reprise=false){
+  const p=politiqueAtelier(kind,reprise);
+  return claude(system,images,consigne,p.maxTokens,p.model,kind==="geometrie"?170_000:80_000,p.provider);
 }
 
 /** Toutes les tâches vont à Claude ; Gemini ne sert qu'en secours si Claude est indisponible (clé absente, crédits épuisés, panne). */
@@ -96,7 +104,7 @@ export const Route = createFileRoute("/api/ia")({
       // diagnostic : quelles clés d'IA le serveur voit (oui/non seulement, jamais la valeur)
       GET: async () => Response.json({
         openrouter: !!process.env["OPENROUTER_API_KEY"],
-        modele: modeleAtelier(), atelier: modeleAtelier(), moteur_actif: "atelier",
+        modele: modeleAtelier(), atelier: modeleAtelier(), moteur_actif: "atelier", strategie: "economique-v1", modeles: ATELIER_MODELES,
       }),
       POST: async ({ request }) => {
         const apiKey = process.env["ANTHROPIC_API_KEY"];
@@ -118,7 +126,7 @@ export const Route = createFileRoute("/api/ia")({
 
         // Repérage de la broderie sur la photo entière (avant toute numérisation, sans crédit)
         if (body.kind === "localiser") {
-          const g = body.moteur === "atelier" ? await claude(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 4096, modeleAtelier()) : await ia(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 2048);
+          const g = body.moteur === "atelier" ? await appelAtelier("localiser",LOCALISER_SYSTEM,images.slice(0,1),"Repère les broderies.") : await ia(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 2048);
           let motifs: unknown[] = [];
           try {
             const x = extractJson(g.texte) as unknown;
@@ -127,6 +135,7 @@ export const Route = createFileRoute("/api/ia")({
             if (Array.isArray(liste)) motifs = liste.slice(0, 20);
           } catch { /* vide */ }
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: null, kind: "localiser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ...({ cost_usd: g.cout ?? null } as object), ok: !g.erreur && motifs.length > 0, error: g.erreur ?? (motifs.length ? null : "aucun motif : " + g.texte.slice(0, 300)) });
+          if(body.moteur==="atelier" && g.erreur)return Response.json({error:messageAtelier(g.erreur)},{status:g.erreur.startsWith("402")?402:502});
           return Response.json({ motifs });
         }
 
@@ -140,6 +149,8 @@ export const Route = createFileRoute("/api/ia")({
             return Response.json({ error: out ? "Tu n'as plus de crédits. Recharge ton compte pour continuer." : "Impossible de démarrer." }, { status: out ? 402 : 500 });
           }
           designId = data as string;
+          // Atelier reconstruit ses couleurs avec sa géométrie : le résultat de fils était ignoré.
+          if(body.moteur==="atelier"&&body.kind==="fils")return new Response(JSON.stringify({fils:{}}),{headers:{"content-type":"text/plain; charset=utf-8","x-design-id":designId}});
         } else if (body.kind === "correction") {
           const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,status,corrections").eq("id", designId).maybeSingle();
           if (!d || d.user_id !== user.userId || d.status !== "analyse") return Response.json({ error: "Broderie introuvable." }, { status: 404 });
@@ -219,7 +230,7 @@ export const Route = createFileRoute("/api/ia")({
           if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });
           if(body.moteur === "atelier") {
             if(d.status !== "analyse") return Response.json({error:"Broderie déjà terminée."},{status:409});
-            if(d.corrections >= 12) return Response.json({error:"Nombre maximal de reconstructions atteint."},{status:429});
+            if(d.corrections >= ATELIER_MAX_APPELS_DESIGN) return Response.json({error:"Nombre maximal de reconstructions atteint."},{status:429});
             const {data: reserve,error} = await supabaseAdmin.from("designs").update({corrections:d.corrections+1}).eq("id",designId).eq("corrections",d.corrections).eq("status","analyse").select("id").maybeSingle();
             if(error || !reserve) return Response.json({error:"Une reconstruction est déjà en cours."},{status:409});
           }
@@ -228,11 +239,23 @@ export const Route = createFileRoute("/api/ia")({
           const travail = (async () => {
             const correction = Array.isArray(body.formes);
             if (body.moteur === "atelier") {
-              const g = await claude(ATELIER_SYSTEM, images, `Photo de ${Number(body.W) || 0} × ${Number(body.H) || 0} pixels. Largeur du recadrage : ${Number(body.widthCm) || 15} cm. ${correction ? "Le client demande une nouvelle reconstruction : vérifie tous les détails." : ""}`, 18000, modeleAtelier(), 170_000);
-              let atelier: unknown = null;
-              try { if (!g.erreur) atelier = extractJson(g.texte); } catch { /* JSON invalide */ }
-              await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "geometrie", model: g.model, input_tokens: g.tin, output_tokens: g.tout, cost_usd: g.cout ?? null, ok: !!atelier && !g.erreur, error: g.erreur ?? (atelier ? null : "plan atelier illisible"), duration_ms: Date.now() - t0 } as never);
-              return { atelier, erreur: g.erreur ?? (atelier ? null : "Plan illisible") };
+              const W=Number(body.W),H=Number(body.H);
+              if(!Number.isFinite(W)||!Number.isFinite(H)||W<1||H<1||W>1600||H>1600)return {atelier:null,erreur:"Dimensions de photo invalides."};
+              const g=await appelAtelier("geometrie",ATELIER_SYSTEM,images,`Photo de ${W} × ${H} pixels. Largeur du recadrage : ${Number(body.widthCm)||15} cm. ${correction?"Nouvelle reconstruction : contrôle les proportions, les détails, les espaces vides et la répétition exacte.":""}`,correction);
+              let atelier:unknown=null, invalide:string|null=null, insuffisant=false;
+              if(!g.erreur)try{
+                const raw=extractJson(g.texte) as Record<string,unknown>;
+                insuffisant=raw?.["suffisant"]===false;
+                lirePlanAtelier(raw,W,H);
+                atelier=raw;
+              }catch(e){invalide=e instanceof Error?e.message:"Plan illisible";}
+              await supabaseAdmin.from("ai_calls").insert({user_id:user.userId,design_id:designId,kind:"geometrie",model:g.model,input_tokens:g.tin,output_tokens:g.tout,cost_usd:g.cout??null,ok:!!atelier,error:g.erreur??invalide,duration_ms:Date.now()-t0} as never);
+              if(atelier)return {atelier,erreur:null};
+              // Une seule reprise plus forte si le plan est illisible ; jamais sur un refus 402.
+              if(!correction&&!insuffisant&&(!g.erreur||g.erreur==="Réponse tronquée"))return {atelier:null,reprendre:true,erreur:"Plan à reconstruire."};
+              const {error:refundError}=await supabaseAdmin.rpc("refund_design",{_design_id:designId});
+              const msg=insuffisant?"Photo trop floue : rapprochez-vous de la broderie.":messageAtelier(g.erreur);
+              return {atelier:null,erreur:msg+(refundError?"":" Votre crédit a été rendu.")};
             }
             const g = correction
               ? await claude(GEOMETRIE_CORRECTION, images.slice(0, 3), `Photo de ${Number(body.W) || 0} × ${Number(body.H) || 0} pixels. Ta liste actuelle :\n${JSON.stringify(body.formes).slice(0, 30000)}\nVérifie et corrige.`, 14000, undefined, 170_000)
@@ -311,14 +334,15 @@ export const Route = createFileRoute("/api/ia")({
           return new Response(flux, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
         } else if (body.kind === "controle") {
           // contrôle qualité : compris dans le crédit de la numérisation, limité par broderie
-          const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,corrections").eq("id", designId).maybeSingle();
+          const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,status,corrections").eq("id", designId).maybeSingle();
           if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });
-          if (d.corrections >= 10) return Response.json({ note: null, defauts: [], finesse: "ok", symetrie: true, rendu: "plein", limite: true });
-          await supabaseAdmin.from("designs").update({ corrections: d.corrections + 1 }).eq("id", designId);
+          if(d.status!=="analyse"||d.corrections>=ATELIER_MAX_APPELS_DESIGN)return Response.json({note:null,limite:true});
+          const {data:reserve,error:reserveError}=await supabaseAdmin.from("designs").update({corrections:d.corrections+1}).eq("id",designId).eq("status","analyse").eq("corrections",d.corrections).select("id").maybeSingle();
+          if(reserveError||!reserve)return Response.json({note:null,limite:true});
           const t1 = Date.now();
           let ok = false, erreur: string | null = null, rep: unknown = null;
           const consigne = "Contrôle la simulation et donne les réglages." + (await memoireAtelier(supabaseAdmin));
-          const g = body.moteur === "atelier" ? await claude(CONTROLE_SYSTEM, images.slice(0, 2), consigne, 4096, modeleAtelier()) : await ia(CONTROLE_SYSTEM, images.slice(0, 2), consigne, 2048);
+          const g = body.moteur === "atelier" ? await appelAtelier("controle",CONTROLE_SYSTEM,images.slice(0,2),consigne) : await ia(CONTROLE_SYSTEM, images.slice(0, 2), consigne, 2048);
           const gModel = g.model, tin = g.tin, tout = g.tout;
           erreur = g.erreur;
           if (!erreur) try {
