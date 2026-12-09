@@ -373,7 +373,7 @@ async function dessinValide(designId: string, cv: HTMLCanvasElement, nom: string
 export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string, valider?: Validation, moteur?: MoteurNumerisation): Promise<Resultat> {
   // 1. L'IA repère la broderie : on ne garde que le motif (pas le vêtement, le mannequin, le fond)
   onEtape({ message: "L'IA repère la broderie sur la photo…", progression: 0.05 });
-  const atelier = (moteur ?? moteurDepuisAdresse(typeof location === "undefined" ? "" : location.search)) === "atelier";
+  const atelier = moteurDepuisAdresse("") === "atelier"; // aucun choix client ne réactive le moteur archivé
   if (atelier && !valider) throw Error("La validation du dessin est obligatoire.");
   const emplacements = await reperer(photoEntiere, atelier);
   const principal = emplacements[0]!;
@@ -632,7 +632,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
       onEtape({message:"Validez la reconstruction du motif…",progression});
       const reponse = await valider(e.cv,dessinAtelier(candidat,W,H),e.nom);
       if(reponse === "dessin"){ plan = candidat; break; }
-      if(reponse === "photo") throw Error("Dessin Atelier refusé. Aucun fichier fabriqué. Recadrez la photo ou choisissez le moteur Claude.");
+      if(reponse === "photo") throw Error("Dessin Atelier refusé. Aucun fichier fabriqué. Recadrez la photo puis relancez la reconstruction.");
     }
     if(!plan) throw Error("Le dessin n'a pas été validé. Aucun fichier fabriqué.");
     onEtape({message:"Calcul du satin, des remplissages et des points d'arrêt…",progression:progression+0.03});
