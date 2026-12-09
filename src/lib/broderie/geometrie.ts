@@ -388,7 +388,7 @@ export function deplier(formes: Forme[]): Forme[] {
       const [x0, y0, x1, y1] = f.box, c = f.cellule;
       for (let j = 0; y0 + j * c < y1 - 0.01; j++) for (let i = 0; x0 + i * c < x1 - 0.01; i++)
         // cases légèrement débordantes : les coins se touchent, le damier devient UNE zone (l'aiguille passe de case en case sans coupe)
-        if ((i + j) % 2 === 0) { const e = c * 0.08; out.push({ type: "rectangle", box: [x0 + i * c - e, y0 + j * c - e, Math.min(x1, x0 + (i + 1) * c) + e, Math.min(y1, y0 + (j + 1) * c) + e], couleur: f.couleur }); }
+        if ((i + j) % 2 === 0) { const e = c * 0.03; out.push({ type: "rectangle", box: [x0 + i * c - e, y0 + j * c - e, Math.min(x1, x0 + (i + 1) * c) + e, Math.min(y1, y0 + (j + 1) * c) + e], couleur: f.couleur }); }
       continue;
     }
     if (f.type !== "pose") { out.push(lisserForme(f)); continue; }
