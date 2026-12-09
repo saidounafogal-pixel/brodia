@@ -26,14 +26,14 @@ export type AutreEmplacement = { nom: string; plan: Plan; pattern: Pattern; stat
 /** Verdict du contrôle qualité par l'IA (elle règle le logiciel, elle ne dessine pas). */
 export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; photo_suffisante?: boolean; reconstitue?: boolean; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" };
 
-async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTMLCanvasElement, atelier = false): Promise<Omit<Controle, "passes" | "corrige"> | null> {
+async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTMLCanvasElement, atelier = false, auditDessin = false): Promise<Omit<Controle, "passes" | "corrige"> | null> {
   try {
     const r = await fetch("/api/ia", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ kind: "controle", designId, ...(atelier ? { moteur: "atelier" } : {}), images: [
+      body: JSON.stringify({ kind: "controle", designId, ...(atelier ? { moteur: "atelier" } : {}), ...(auditDessin ? {consigne:"audit_dessin"} : {}), images: [
         { label: "1) Photo de la broderie d'origine :", data: jpegBase64(photo, 0.85) },
-        { label: "2) Simulation des points produits par le logiciel :", data: jpegBase64(rendu, 0.85) },
+        { label: auditDessin ? "2) Dessin vectoriel avant les points :" : "2) Simulation des points produits par le logiciel :", data: jpegBase64(rendu, 0.85) },
       ] }),
     });
     if (!r.ok) return null;
@@ -641,7 +641,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
       // Audit de fidélité du premier plan, avant validation humaine.
       if(!essai){
         onEtape({message:"Vérification de la fidélité du dessin…",progression});
-        const audit=await controler(designId,e.cv,dessin,true);
+        const audit=await controler(designId,e.cv,dessin,true,true);
         if(correctionUtile(audit?.note,audit?.photo_suffisante))continue;
       }
       onEtape({message:"Validez la reconstruction du motif…",progression});
@@ -655,8 +655,11 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     const f = await fabriquer(plan,largeurMm/10,titre,tissu);
     const d = diagnostiquer(f.pattern);
     if(!d.points || d.pointMaxMm > 7.5 || d.pointsTropLongs || d.pointsFlottants || d.empilements > 20) throw Error("Contrôle machine : motif trop dense ou points trop longs. Recadrez ou changez la taille.");
-    // Contrôle machine déterministe après approbation ; pas de second appel IA redondant.
-    // Une note de fidélité du dessin ne doit pas être présentée comme note du fichier machine.
+    // Ne jamais confondre l'audit du dessin avec le contrôle du fichier machine.
+    if(i===0){
+      const v=await controler(designId,e.cv,f.cv,true);
+      controle=v?{...v,passes:1,corrige:[],reconstitue:true,methode:"ia"}:null;
+    }
     fichiers.push({nom:e.nom,largeurMm,plan,pattern:f.pattern,stats:stats(f.pattern),dst:new Blob([writeDST(f.pattern) as BlobPart],{type:"application/octet-stream"}),exp:new Blob([writeEXP(f.pattern) as BlobPart],{type:"application/octet-stream"}),apercu:await blob(f.cv)});
   }
   const premier=fichiers[0]!, autres=fichiers.slice(1);
