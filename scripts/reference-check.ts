@@ -3,6 +3,8 @@
  * Ne teste pas la reconnaissance de la photo par GPT. */
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
+import { inflateSync } from "node:zlib";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import sharp from "sharp";
 import { lirePlanAtelier } from "../src/lib/broderie/atelier";
@@ -76,7 +78,10 @@ function svg(records:RecordDST[],offset:number){
   return `<g transform="translate(${offset} 0)"><path d="${paths}" fill="none" stroke="#dedbd1" stroke-width=".24" stroke-linecap="round"/></g>`;
 }
 const actual=readDST(writeDST(p));
-const hist=existsSync(reference)?readDST(readFileSync(reference)):null;
+const original=existsSync(reference)?readFileSync(reference):inflateSync(Buffer.from(readFileSync("docs/reference/boubou-marine.dst.zlib.b64","utf8").trim(),"base64"));
+assert.equal(createHash("sha256").update(original).digest("hex"),"41ac08dfb60d0092ea41d98c0f7a3b1aefaa68781a74eaae0d43d628b4118f74","Authenticité de la référence");
+writeFileSync(join(out,"historique.dst"),original);
+const hist=readDST(original);
 const rapport={reference:hist?.stats??{largeur_mm:135.8,hauteur_mm:397.6,points:30025,coupes:165,source:"mesures historiques, fichier absent"},atelier:actual.stats,diagnostic,decoupes:morceaux.length,comparaisonBinaire:!!hist};
 writeFileSync(join(out,"rapport.json"),JSON.stringify(rapport,null,2));console.log(JSON.stringify(rapport,null,2));
 const drawing=`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1200" viewBox="-80 -215 320 430"><rect x="-80" y="-215" width="320" height="430" fill="#17213a"/><text x="0" y="-204" fill="white" font-size="5" text-anchor="middle">${hist?"DST historique":"Référence absente"}</text><text x="160" y="-204" fill="white" font-size="5" text-anchor="middle">Atelier sécurisé</text>${hist?svg(hist.records,0):""}${svg(actual.records,160)}</svg>`;
