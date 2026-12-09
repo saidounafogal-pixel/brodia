@@ -19,6 +19,7 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit -p .
       - run: npm run build
+      - run: npx --yes tsx scripts/import-test-check.ts
       - run: npx --yes tsx scripts/reference-check.ts
       - name: Régression des anciens moteurs
         run: |
