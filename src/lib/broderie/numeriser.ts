@@ -7,6 +7,7 @@ import { lireFiche, appliquerFiche, type FicheEl } from "./fiche";
 import { lireFormes, ajuster, dessiner, traitsEnVecteurs, surfaces, deplier, type Forme } from "./geometrie";
 import { chargerPolices } from "./fonts";
 import { lirePlanAtelier, dessinAtelier } from "./atelier";
+import { moteurDepuisAdresse, type MoteurNumerisation } from "./import-test";
 import { diagnostiquer } from "./analyse";
 import { stats, type Pattern } from "./design";
 import { writeDST, writeEXP } from "./formats";
@@ -369,10 +370,10 @@ async function dessinValide(designId: string, cv: HTMLCanvasElement, nom: string
   return null;
 }
 
-export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string, valider?: Validation): Promise<Resultat> {
+export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string, valider?: Validation, moteur?: MoteurNumerisation): Promise<Resultat> {
   // 1. L'IA repère la broderie : on ne garde que le motif (pas le vêtement, le mannequin, le fond)
   onEtape({ message: "L'IA repère la broderie sur la photo…", progression: 0.05 });
-  const atelier = typeof location === "undefined" || new URLSearchParams(location.search).get("moteur") !== "claude";
+  const atelier = (moteur ?? moteurDepuisAdresse(typeof location === "undefined" ? "" : location.search)) === "atelier";
   if (atelier && !valider) throw Error("La validation du dessin est obligatoire.");
   const emplacements = await reperer(photoEntiere, atelier);
   const principal = emplacements[0]!;
