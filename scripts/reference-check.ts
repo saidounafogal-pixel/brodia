@@ -86,3 +86,10 @@ const rapport={reference:hist?.stats??{largeur_mm:135.8,hauteur_mm:397.6,points:
 writeFileSync(join(out,"rapport.json"),JSON.stringify(rapport,null,2));console.log(JSON.stringify(rapport,null,2));
 const drawing=`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1200" viewBox="-80 -215 320 430"><rect x="-80" y="-215" width="320" height="430" fill="#17213a"/><text x="0" y="-204" fill="white" font-size="5" text-anchor="middle">${hist?"DST historique":"Référence absente"}</text><text x="160" y="-204" fill="white" font-size="5" text-anchor="middle">Atelier sécurisé</text>${hist?svg(hist.records,0):""}${svg(actual.records,160)}</svg>`;
 await sharp(Buffer.from(drawing)).png().toFile(join(out,"comparaison.png"));
+
+// Un résultat de référence n’est acceptable que si le contrôle machine le confirme aussi.
+assert.equal(diagnostic.empilements,0,"Aucun empilement critique après quantification");
+assert.equal(diagnostic.pointsTropCourts,0,"Aucun point court après quantification");
+assert.equal(diagnostic.pointsFlottants,0,"Aucun point flottant");
+assert.equal(diagnostic.sautsNonCoupes,0,"Aucun saut long sans coupe");
+assert(diagnostic.arretsManquants<=5,"Points d’arrêt à vérifier");
