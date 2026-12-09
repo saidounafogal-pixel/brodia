@@ -2,6 +2,7 @@
 // avec des repères identiques de part et d'autre de chaque coupe pour raccorder les morceaux au millimètre.
 import type { Plan, El } from "./plan";
 import { buildDesign, planBounds } from "./plan";
+import { largeurAtelier } from "./atelier";
 
 type Pt = [number, number];
 
@@ -78,7 +79,37 @@ function centre(el: El): Pt | null {
   return null;
 }
 
+/** Recadre aussi le profil variable du satin sur la longueur conservée. */
+function couperAtelier(el: Extract<El,{type:"polyline"}>, a:number,b:number,axe:0|1):El[]{
+  const pts=el.points, ds=[0];
+  for(let i=1;i<pts.length;i++)ds.push(ds[i-1]!+Math.hypot(pts[i]![0]-pts[i-1]![0],pts[i]![1]-pts[i-1]![1]));
+  const L=ds.at(-1)!;if(!L)return [];
+  const morceaux:{points:Pt[];de:number;a:number}[]=[];
+  let cur:{points:Pt[];de:number;a:number}|null=null;
+  for(let i=1;i<pts.length;i++){
+    const p=pts[i-1]!,q=pts[i]!,d=q[axe]-p[axe],long=ds[i]!-ds[i-1]!;
+    if(!long)continue;
+    let t0=0,t1=1;
+    if(Math.abs(d)<1e-9){if(p[axe]<a||p[axe]>b){cur=null;continue;}}
+    else {const u=(a-p[axe])/d,v=(b-p[axe])/d;t0=Math.max(0,Math.min(u,v));t1=Math.min(1,Math.max(u,v));}
+    if(t1-t0<1e-9){cur=null;continue;}
+    const P=(t:number):Pt=>[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t];
+    const de=(ds[i-1]!+long*t0)/L,fin=(ds[i-1]!+long*t1)/L;
+    if(!cur||Math.abs(cur.a-de)>1e-8){cur={points:[P(t0)],de,a:de};morceaux.push(cur);}
+    cur.points.push(P(t1));cur.a=fin;
+    if(t1<1)cur=null;
+  }
+  return morceaux.map(m=>{
+    const at=el.atelier!;
+    if(!at.largeurs)return {...el,points:m.points,ferme:false};
+    // Le profil initial est défini sur la longueur totale. Échantillonnage conservateur de la sous-section.
+    const largeurs=Array.from({length:32},(_,i)=>largeurAtelier(at.largeurs!,m.de+(m.a-m.de)*i/31));
+    return {...el,points:m.points,ferme:false,atelier:{...at,largeurs}};
+  });
+}
+
 function couperEl(el: El, a: number, b: number, axe: 0 | 1): El[] {
+  if(el.type==="polyline" && el.atelier)return couperAtelier(el,a,b,axe);
   if (el.type === "polyline" && !el.smooth) {
     const pts = el.ferme ? [...el.points, el.points[0]!] : el.points;
     return couperLigne(pts as Pt[], a, b, axe).map((p) => ({ ...el, points: p, ferme: false }) as El);
