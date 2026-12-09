@@ -24,7 +24,7 @@ function Numeriser() {
   const getCanvas = useRef<(() => HTMLCanvasElement) | null>(null);
   const [src, setSrc] = useState<string | null>(null);
   const [modeTest, setModeTest] = useState(false);
-  const [moteur, setMoteur] = useState<MoteurNumerisation>("atelier");
+  const [moteur, setMoteur] = useState<MoteurNumerisation>("claude");
   const [modeles, setModeles] = useState<{atelier?:string;modele?:string;openrouter?:boolean}|null>(null);
   const [reference, setReference] = useState("");
   const [importEnCours, setImportEnCours] = useState(false);
