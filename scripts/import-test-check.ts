@@ -47,5 +47,5 @@ assert.equal(correctionUtile(8,true),false);
 assert.equal(correctionUtile(null,true),false);
 assert.equal(correctionUtile(6,false),false);
 assert.match(messageAtelier("402 maximum cost"),/budget IA/);
-assert.equal(ATELIER_MAX_APPELS_DESIGN,18);
+assert.equal(ATELIER_MAX_APPELS_DESIGN,19);
 console.log("Politique Atelier économique : sélection, plafonds et correction OK");
