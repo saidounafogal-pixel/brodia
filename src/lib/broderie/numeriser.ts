@@ -6,6 +6,8 @@ import { sanitize, buildDesign, policesDuPlan, retirerTissu, type Plan } from ".
 import { lireFiche, appliquerFiche, type FicheEl } from "./fiche";
 import { lireFormes, ajuster, dessiner, traitsEnVecteurs, surfaces, deplier, type Forme } from "./geometrie";
 import { chargerPolices } from "./fonts";
+import { lirePlanAtelier, dessinAtelier } from "./atelier";
+import { diagnostiquer } from "./analyse";
 import { stats, type Pattern } from "./design";
 import { writeDST, writeEXP } from "./formats";
 import { renderPattern, jpegBase64, gridded, zoomGradue, overlay, toCanvas } from "./render";
@@ -22,12 +24,12 @@ export type AutreEmplacement = { nom: string; plan: Plan; pattern: Pattern; stat
 /** Verdict du contrôle qualité par l'IA (elle règle le logiciel, elle ne dessine pas). */
 export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; photo_suffisante?: boolean; reconstitue?: boolean; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" };
 
-async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTMLCanvasElement): Promise<Omit<Controle, "passes" | "corrige"> | null> {
+async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTMLCanvasElement, atelier = false): Promise<Omit<Controle, "passes" | "corrige"> | null> {
   try {
     const r = await fetch("/api/ia", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ kind: "controle", designId, images: [
+      body: JSON.stringify({ kind: "controle", designId, ...(atelier ? { moteur: "atelier" } : {}), images: [
         { label: "1) Photo de la broderie d'origine :", data: jpegBase64(photo, 0.85) },
         { label: "2) Simulation des points produits par le logiciel :", data: jpegBase64(rendu, 0.85) },
       ] }),
@@ -118,14 +120,14 @@ export const NOMS_EMPLACEMENTS: Record<string, string> = { methode_gpt: "Fiche G
 
 /** L'IA repère chaque broderie et son emplacement sur le vêtement ; un recadrage par emplacement
  *  (chaque emplacement se brode dans son propre cadre de machine). */
-async function reperer(photo: HTMLCanvasElement): Promise<Emplacement[]> {
+async function reperer(photo: HTMLCanvasElement, atelier = false): Promise<Emplacement[]> {
   const W = photo.width, H = photo.height;
   const tout: Emplacement[] = [{ nom: "devant", cv: photo, zones: [], largeurPx: W, cadrePx: W }];
   try {
     const r = await fetch("/api/ia", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ kind: "localiser", images: [{ label: "Photo :", data: jpegBase64(photo, 0.85) }] }),
+      body: JSON.stringify({ kind: "localiser", ...(atelier ? { moteur: "atelier" } : {}), images: [{ label: "Photo :", data: jpegBase64(photo, 0.85) }] }),
     });
     if (!r.ok) return tout;
     const { motifs } = (await r.json()) as { motifs?: { nom?: string; emplacement?: string; box_2d?: number[] }[] };
@@ -370,7 +372,9 @@ async function dessinValide(designId: string, cv: HTMLCanvasElement, nom: string
 export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string, valider?: Validation): Promise<Resultat> {
   // 1. L'IA repère la broderie : on ne garde que le motif (pas le vêtement, le mannequin, le fond)
   onEtape({ message: "L'IA repère la broderie sur la photo…", progression: 0.05 });
-  const emplacements = await reperer(photoEntiere);
+  const atelier = typeof location === "undefined" || new URLSearchParams(location.search).get("moteur") !== "claude";
+  if (atelier && !valider) throw Error("La validation du dessin est obligatoire.");
+  const emplacements = await reperer(photoEntiere, atelier);
   const principal = emplacements[0]!;
   const photo0 = principal.cv;
   let zones = principal.zones;
@@ -388,13 +392,14 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
 
   onEtape({ message: "L'IA choisit les fils et écarte le tissu…", progression: 0.2 });
   const a = await appelIA({
-    kind: "fils", title: titre, widthCm: largeurCm, groupes: palette(groupes), proposition: choix,
+    kind: "fils", ...(atelier ? { moteur: "atelier" } : {}), title: titre, widthCm: largeurCm, groupes: palette(groupes), proposition: choix,
     images: [
       { label: "Photo de la broderie :", data: jpegBase64(photo0, 0.85) },
       { label: "Carte des fils proposée (blanc = tissu) :", data: jpegBase64(imageCarte(img, carte, choix), 0.85) },
     ],
   });
   const designId = a.designId;
+  if (atelier && valider) return numeriserAtelier(designId, emplacements, largeurCm, mmParPx, titre, onEtape, valider, tissu);
   try {
     const j = extractJson(a.text) as { fils?: Record<string, string> };
     const ia: Choix = {};
@@ -599,6 +604,61 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
 
   onEtape({ message: "Terminé", progression: 1 });
   return { designId, plan, pattern, stats: st, dst, exp, apercu, apercuUrl: URL.createObjectURL(apercu), controle, emplacement: compare.length ? "methode_gpt" : principal.nom, autres, largeurMm: largeurCm * 10 };
+}
+
+/** Le nouveau parcours ne repasse jamais par un tracé de pixels après validation. */
+async function numeriserAtelier(designId: string, emplacements: Emplacement[], largeurCm: number, mmParPx: number, titre: string, onEtape: (e: Etape) => void, valider: Validation, tissu?: string): Promise<Resultat> {
+  const fichiers: AutreEmplacement[] = [];
+  let controle: Controle | null = null;
+  for (const [i, e] of emplacements.entries()) {
+    const W = e.cv.width, H = e.cv.height;
+    const progression = 0.24 + 0.58 * i / emplacements.length;
+    const largeurMm = i === 0 ? largeurCm * 10 : mmParPx * e.largeurPx;
+    let plan: Plan | null = null;
+    for (let essai = 0; essai < 2; essai++) {
+      onEtape({message: "GPT-6.2 reconstruit les trajets du fil…", progression});
+      const r = await fetch("/api/ia", {
+        method: "POST", headers: {"content-type": "application/json", authorization: `Bearer ${await token()}`},
+        body: JSON.stringify({kind:"geometrie", moteur:"atelier", designId, W, H, widthCm:mmParPx*e.cadrePx/10, ...(essai ? {formes: []} : {}), images:[
+          {label:`Photo recadrée ${W} × ${H} pixels`,data:jpegBase64(e.cv,0.95)},
+          {label:"Quadrillage en pixels",data:jpegBase64(gridded(e.cv),0.9)},...zooms(e.cv)
+        ]})
+      });
+      if(!r.ok) throw Error("Le moteur Atelier est indisponible.");
+      const j = JSON.parse((await r.text()).trim()) as {atelier?: unknown; erreur?: string};
+      if(!j.atelier) throw Error(j.erreur || "La reconstruction n'a pas abouti.");
+      const candidat = lirePlanAtelier(j.atelier,W,H);
+      onEtape({message:"Validez la reconstruction du motif…",progression});
+      const reponse = await valider(e.cv,dessinAtelier(candidat,W,H),e.nom);
+      if(reponse === "dessin"){ plan = candidat; break; }
+      if(reponse === "photo") throw Error("Dessin Atelier refusé. Aucun fichier fabriqué. Recadrez la photo ou choisissez le moteur Claude.");
+    }
+    if(!plan) throw Error("Le dessin n'a pas été validé. Aucun fichier fabriqué.");
+    onEtape({message:"Calcul du satin, des remplissages et des points d'arrêt…",progression:progression+0.03});
+    await pause();
+    const f = await fabriquer(plan,largeurMm/10,titre,tissu);
+    const d = diagnostiquer(f.pattern);
+    if(!d.points || d.pointMaxMm > 7.5 || d.pointsTropLongs || d.pointsFlottants || d.empilements > 20) throw Error("Contrôle machine : motif trop dense ou points trop longs. Recadrez ou changez la taille.");
+    if(i===0){
+      const v = await controler(designId,e.cv,f.cv,true);
+      controle = v ? {...v,passes:1,corrige:[],reconstitue:true,methode:"ia"} : null;
+    }
+    fichiers.push({nom:e.nom,largeurMm,plan,pattern:f.pattern,stats:stats(f.pattern),dst:new Blob([writeDST(f.pattern) as BlobPart],{type:"application/octet-stream"}),exp:new Blob([writeEXP(f.pattern) as BlobPart],{type:"application/octet-stream"}),apercu:await blob(f.cv)});
+  }
+  const premier=fichiers[0]!, autres=fichiers.slice(1);
+  const fd=new FormData();
+  fd.append("designId",designId);
+  fd.append("dst",premier.dst,"broderie.dst");fd.append("exp",premier.exp,"broderie.exp");
+  fd.append("preview",premier.apercu,"apercu.png");fd.append("source",await blob(emplacements[0]!.cv,"image/jpeg",0.85),"photo.jpg");
+  fd.append("stats",JSON.stringify(premier.stats));fd.append("plan",JSON.stringify(premier.plan));
+  if(controle)fd.append("controle",JSON.stringify(controle));
+  fd.append("emplacements",JSON.stringify([{nom:premier.nom},...autres.map(a=>({nom:a.nom,stats:a.stats}))]));
+  autres.forEach((a,i)=>{fd.append(`dst_${i+1}`,a.dst,`${a.nom}.dst`);fd.append(`exp_${i+1}`,a.exp,`${a.nom}.exp`);fd.append(`preview_${i+1}`,a.apercu,`${a.nom}.png`);});
+  onEtape({message:"Enregistrement des fichiers machine…",progression:0.94});
+  const res=await fetch("/api/broderie",{method:"POST",headers:{authorization:`Bearer ${await token()}`},body:fd});
+  if(!res.ok)throw Error((await res.json().catch(()=>({}))).error??"Enregistrement impossible.");
+  onEtape({message:"Terminé",progression:1});
+  return {designId,plan:premier.plan,pattern:premier.pattern,stats:premier.stats,dst:premier.dst,exp:premier.exp,apercu:premier.apercu,apercuUrl:URL.createObjectURL(premier.apercu),controle,emplacement:premier.nom,autres,largeurMm:premier.largeurMm};
 }
 
 export function telecharger(b: Blob, nom: string) {
