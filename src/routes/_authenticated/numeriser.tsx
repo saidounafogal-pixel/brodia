@@ -167,14 +167,14 @@ function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: str
             <span className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-primary" />Contrôle qualité IA</span>
             <span className="rounded-lg bg-primary/15 px-2.5 py-1 font-display text-lg font-bold text-primary">{res.controle.note}/10</span>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">{res.controle.methode === "ia" ? "Version retenue : mise au propre par l'IA (formes nettes)" : "Version retenue : tracé direct de la photo"}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{res.controle.reconstitue ? "Tracé du dessin reconstitué que vous avez validé" : res.controle.methode === "ia" ? "Version retenue : mise au propre par l'IA (formes nettes)" : "Version retenue : tracé direct de la photo"}</p>
           {res.controle.corrige.length > 0 && <p className="mt-2 text-sm text-emerald-400">Corrigé automatiquement : {res.controle.corrige.join(", ")}.</p>}
           {res.controle.defauts.length > 0 && (
             <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
               {res.controle.defauts.map((d) => <li key={d} className="flex gap-2"><span className="mt-2 h-1 w-2 shrink-0 rounded-full bg-primary" />{d}</li>)}
             </ul>
           )}
-          {res.controle.photo_suffisante === false ? (
+          {res.controle.photo_suffisante === false && !res.controle.reconstitue ? (
             <p className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">Photo trop éloignée : le dessin fin de cette broderie n'est pas lisible, le fichier ne peut pas être fidèle. Prenez un gros plan de la broderie seule, bien de face (le crédit de cette numérisation vous sera rendu sur demande).</p>
           ) : res.controle.note < 7 && <p className="mt-2 text-xs text-muted-foreground">Pour un meilleur résultat : une photo plus nette, prise de près et bien de face.</p>}
         </div>

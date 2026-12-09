@@ -233,10 +233,14 @@ export const Route = createFileRoute("/api/ia")({
           const travail = (async () => {
             let erreur: string | null = null, b64 = "", cout = 0;
             try {
+              // format au plus près de celui de la broderie : le motif remplit l'image (meilleure résolution des détails fins)
+              const rq = Number(body.W) > 0 && Number(body.H) > 0 ? Number(body.W) / Number(body.H) : 0;
+              const formats: [string, number][] = [["1:3", 1 / 3], ["1:2", 1 / 2], ["9:16", 9 / 16], ["2:3", 2 / 3], ["3:4", 3 / 4], ["4:5", 4 / 5], ["1:1", 1], ["5:4", 5 / 4], ["4:3", 4 / 3], ["3:2", 3 / 2], ["16:9", 16 / 9], ["2:1", 2], ["21:9", 21 / 9], ["3:1", 3]];
+              const format = rq ? formats.reduce((a, b) => (Math.abs(Math.log(b[1] / rq)) < Math.abs(Math.log(a[1] / rq)) ? b : a))[0] : "auto";
               const r = await fetch("https://openrouter.ai/api/v1/images", {
                 method: "POST",
                 headers: { authorization: `Bearer ${orKey}`, "content-type": "application/json", "x-title": "BrodIA" },
-                body: JSON.stringify({ model: modele, prompt, quality: "high", background: "opaque", output_format: "png", aspect_ratio: "auto", n: 1,
+                body: JSON.stringify({ model: modele, prompt, quality: "xhigh", background: "opaque", output_format: "png", aspect_ratio: format, n: 1,
                   input_references: [{ type: "image_url", image_url: { url: `data:image/jpeg;base64,${im.data}` } }] }),
                 signal: AbortSignal.timeout(170_000),
               });

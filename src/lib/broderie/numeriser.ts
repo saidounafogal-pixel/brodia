@@ -210,7 +210,7 @@ async function reconstituer(designId: string, cv: HTMLCanvasElement, consigne: s
     const r = await fetch("/api/ia", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ kind: "reconstituer", designId, consigne, images: [{ label: "Photo", data: jpegBase64(cv, 0.92) }] }),
+      body: JSON.stringify({ kind: "reconstituer", designId, consigne, W: cv.width, H: cv.height, images: [{ label: "Photo", data: jpegBase64(cv, 0.92) }] }),
     });
     const t = (await r.text()).trim();
     const j = JSON.parse(t) as { image?: string };
@@ -247,7 +247,8 @@ function auxProportions(d: HTMLCanvasElement, zones: [number, number, number, nu
     const zx0 = Math.min(...zones.map((z) => z[0])), zy0 = Math.min(...zones.map((z) => z[1])), zx1 = Math.max(...zones.map((z) => z[2])), zy1 = Math.max(...zones.map((z) => z[3]));
     ratio = ((zx1 - zx0) * photo.width) / Math.max(1, (zy1 - zy0) * photo.height);
   }
-  const marge = 0.04, H = 1400, W = Math.max(64, Math.round(H * ratio));
+  // on garde toute la définition rendue par le modèle d'image (détails fins : points de croix, petites boules)
+  const marge = 0.04, H = Math.max(1400, Math.min(2400, bh)), W = Math.max(64, Math.round(H * ratio));
   const out = document.createElement("canvas");
   out.width = Math.round(W * (1 + 2 * marge)); out.height = Math.round(H * (1 + 2 * marge));
   const g = out.getContext("2d")!;
