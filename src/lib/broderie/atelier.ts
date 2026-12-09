@@ -102,7 +102,7 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number):Plan {
     }else throw Error("Élément atelier inconnu.");
   }
   if(!elements.length)throw Error("Aucune broderie reconnue.");
-  return {fabric,elements};
+  return {fabric,elements,moteur:"atelier"};
 }
 
 /** Dessin de validation sans fabriquer de points : les mêmes vecteurs que le futur fichier. */
