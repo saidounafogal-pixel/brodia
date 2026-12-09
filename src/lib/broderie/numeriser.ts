@@ -7,6 +7,7 @@ import { lireFiche, appliquerFiche, type FicheEl } from "./fiche";
 import { lireFormes, ajuster, dessiner, traitsEnVecteurs, surfaces, deplier, type Forme } from "./geometrie";
 import { chargerPolices } from "./fonts";
 import { lirePlanAtelier, dessinAtelier } from "./atelier";
+import { correctionUtile } from "./politique-atelier";
 import { moteurDepuisAdresse, type MoteurNumerisation } from "./import-test";
 import { diagnostiquer } from "./analyse";
 import { stats, type Pattern } from "./design";
@@ -25,14 +26,14 @@ export type AutreEmplacement = { nom: string; plan: Plan; pattern: Pattern; stat
 /** Verdict du contrôle qualité par l'IA (elle règle le logiciel, elle ne dessine pas). */
 export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; photo_suffisante?: boolean; reconstitue?: boolean; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" };
 
-async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTMLCanvasElement, atelier = false): Promise<Omit<Controle, "passes" | "corrige"> | null> {
+async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTMLCanvasElement, atelier = false, auditDessin = false): Promise<Omit<Controle, "passes" | "corrige"> | null> {
   try {
     const r = await fetch("/api/ia", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ kind: "controle", designId, ...(atelier ? { moteur: "atelier" } : {}), images: [
+      body: JSON.stringify({ kind: "controle", designId, ...(atelier ? { moteur: "atelier" } : {}), ...(auditDessin ? {consigne:"audit_dessin"} : {}), images: [
         { label: "1) Photo de la broderie d'origine :", data: jpegBase64(photo, 0.85) },
-        { label: "2) Simulation des points produits par le logiciel :", data: jpegBase64(rendu, 0.85) },
+        { label: auditDessin ? "2) Dessin vectoriel avant les points :" : "2) Simulation des points produits par le logiciel :", data: jpegBase64(rendu, 0.85) },
       ] }),
     });
     if (!r.ok) return null;
@@ -130,7 +131,7 @@ async function reperer(photo: HTMLCanvasElement, atelier = false): Promise<Empla
       headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
       body: JSON.stringify({ kind: "localiser", ...(atelier ? { moteur: "atelier" } : {}), images: [{ label: "Photo :", data: jpegBase64(photo, 0.85) }] }),
     });
-    if (!r.ok) return tout;
+    if (!r.ok) {if(atelier)throw Error((await r.json().catch(()=>({}))).error??"Repérage temporairement indisponible.");return tout;}
     const { motifs } = (await r.json()) as { motifs?: { nom?: string; emplacement?: string; box_2d?: number[] }[] };
     const ok = (motifs ?? []).filter((m) => Array.isArray(m.box_2d) && m.box_2d.length === 4 && m.box_2d.every((v) => Number.isFinite(v)));
     if (!ok.length) return tout;
@@ -162,7 +163,7 @@ async function reperer(photo: HTMLCanvasElement, atelier = false): Promise<Empla
       res.push({ nom, cv: toCanvas(cv, 1000), zones, largeurPx: ((x1 - x0) / 1000) * W, cadrePx: cw });
     }
     return res.length ? res : tout;
-  } catch { return tout; }
+  } catch(e) {if(atelier)throw e;return tout;}
 }
 
 const MISE_AU_PROPRE_IA = false;
@@ -383,6 +384,13 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   // la même échelle (mm par pixel de la photo) pour être brodés à la bonne taille
   const mmParPx = (largeurCm * 10) / Math.max(1, principal.largeurPx);
   let cadreMm = mmParPx * principal.cadrePx; // largeur réelle du recadrage (motifs + marge)
+  if(atelier&&valider){
+    if(emplacements.length>6)throw Error("Plus de six emplacements : recadrez une partie du vêtement.");
+    // Le plan Atelier contient ses propres couleurs. Pas de segmentation ni d’appel IA redondant pour les fils.
+    const a=await appelIA({kind:"fils",moteur:"atelier",title:titre,widthCm:largeurCm,images:[{label:"Photo de la broderie",data:jpegBase64(photo0,0.8)}]});
+    if(!a.designId)throw Error("Impossible de démarrer la numérisation.");
+    return numeriserAtelier(a.designId,emplacements,largeurCm,mmParPx,titre,onEtape,valider,tissu);
+  }
 
   onEtape({ message: "Lecture des couleurs de la photo…", progression: 0.12 });
   await pause();
@@ -400,7 +408,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
     ],
   });
   const designId = a.designId;
-  if (atelier && valider) return numeriserAtelier(designId, emplacements, largeurCm, mmParPx, titre, onEtape, valider, tissu);
+  // Parcours historique conservé dans le code, hors service.
   try {
     const j = extractJson(a.text) as { fils?: Record<string, string> };
     const ia: Choix = {};
@@ -617,7 +625,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     const largeurMm = i === 0 ? largeurCm * 10 : mmParPx * e.largeurPx;
     let plan: Plan | null = null;
     for (let essai = 0; essai < 2; essai++) {
-      onEtape({message: "GPT-6.2 reconstruit les trajets du fil…", progression});
+      onEtape({message: essai?"Affinage des détails de la broderie…":"Reconstruction précise des motifs…", progression});
       const r = await fetch("/api/ia", {
         method: "POST", headers: {"content-type": "application/json", authorization: `Bearer ${await token()}`},
         body: JSON.stringify({kind:"geometrie", moteur:"atelier", designId, W, H, widthCm:mmParPx*e.cadrePx/10, ...(essai ? {formes: []} : {}), images:[
@@ -626,11 +634,18 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
         ]})
       });
       if(!r.ok) throw Error("Le moteur Atelier est indisponible.");
-      const j = JSON.parse((await r.text()).trim()) as {atelier?: unknown; erreur?: string};
-      if(!j.atelier) throw Error(j.erreur || "La reconstruction n'a pas abouti.");
+      const j = JSON.parse((await r.text()).trim()) as {atelier?: unknown; erreur?: string; reprendre?:boolean};
+      if(!j.atelier){if(!essai&&j.reprendre)continue;throw Error(j.erreur || "La reconstruction n'a pas abouti.");}
       const candidat = lirePlanAtelier(j.atelier,W,H);
+      const dessin=dessinAtelier(candidat,W,H);
+      // Audit de fidélité du premier plan, avant validation humaine.
+      if(!essai){
+        onEtape({message:"Vérification de la fidélité du dessin…",progression});
+        const audit=await controler(designId,e.cv,dessin,true,true);
+        if(correctionUtile(audit?.note,audit?.photo_suffisante))continue;
+      }
       onEtape({message:"Validez la reconstruction du motif…",progression});
-      const reponse = await valider(e.cv,dessinAtelier(candidat,W,H),e.nom);
+      const reponse = await valider(e.cv,dessin,e.nom);
       if(reponse === "dessin"){ plan = candidat; break; }
       if(reponse === "photo") throw Error("Dessin Atelier refusé. Aucun fichier fabriqué. Recadrez la photo puis relancez la reconstruction.");
     }
@@ -640,9 +655,10 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     const f = await fabriquer(plan,largeurMm/10,titre,tissu);
     const d = diagnostiquer(f.pattern);
     if(!d.points || d.pointMaxMm > 7.5 || d.pointsTropLongs || d.pointsFlottants || d.empilements > 20) throw Error("Contrôle machine : motif trop dense ou points trop longs. Recadrez ou changez la taille.");
+    // Ne jamais confondre l'audit du dessin avec le contrôle du fichier machine.
     if(i===0){
-      const v = await controler(designId,e.cv,f.cv,true);
-      controle = v ? {...v,passes:1,corrige:[],reconstitue:true,methode:"ia"} : null;
+      const v=await controler(designId,e.cv,f.cv,true);
+      controle=v?{...v,passes:1,corrige:[],reconstitue:true,methode:"ia"}:null;
     }
     fichiers.push({nom:e.nom,largeurMm,plan,pattern:f.pattern,stats:stats(f.pattern),dst:new Blob([writeDST(f.pattern) as BlobPart],{type:"application/octet-stream"}),exp:new Blob([writeEXP(f.pattern) as BlobPart],{type:"application/octet-stream"}),apercu:await blob(f.cv)});
   }

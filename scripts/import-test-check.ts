@@ -31,3 +31,21 @@ try {
   await assert.rejects(importerReference("data:image/png;base64,"+png),/Dimensions/);
 } finally {globalThis.fetch=originalFetch;globalThis.createImageBitmap=originalBitmap;}
 console.log("Mode test : choix moteur, import PNG exact, types, limites, confidentialité réseau OK");
+
+import { politiqueAtelier, correctionUtile, messageAtelier, ATELIER_MAX_APPELS_DESIGN } from "../src/lib/broderie/politique-atelier";
+assert.equal(politiqueAtelier("localiser").model,"openai/gpt-5.4-mini");
+assert.equal(politiqueAtelier("controle").maxTokens,1800);
+const principal=politiqueAtelier("geometrie"), reprise=politiqueAtelier("geometrie",true);
+assert.equal(principal.model,"openai/gpt-5.6-terra");
+assert.equal(reprise.model,"openai/gpt-6.2-sol");
+assert.equal(principal.maxTokens*principal.completion/1e6,0.072);
+assert.equal(reprise.maxTokens*reprise.completion/1e6,0.16);
+assert.equal(principal.provider.max_price.completion,6);
+assert.equal(reprise.provider.max_price.completion,10);
+assert.equal(correctionUtile(7,true),true);
+assert.equal(correctionUtile(8,true),false);
+assert.equal(correctionUtile(null,true),false);
+assert.equal(correctionUtile(6,false),false);
+assert.match(messageAtelier("402 maximum cost"),/budget IA/);
+assert.equal(ATELIER_MAX_APPELS_DESIGN,19);
+console.log("Politique Atelier économique : sélection, plafonds et correction OK");
