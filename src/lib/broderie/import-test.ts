@@ -2,12 +2,15 @@
 export const MAX_REFERENCE = 8 * 1024 * 1024;
 const TYPES = new Set(["image/jpeg","image/png","image/webp"]);
 export type MoteurNumerisation = "atelier" | "claude";
-export function moteurDepuisAdresse(search:string):MoteurNumerisation {
-  const p=new URLSearchParams(search);
-  const explicit=p.get("moteur");
-  if(explicit==="atelier"||explicit==="claude")return explicit;
-  // Le public conserve le moteur historique pendant la validation réelle d’Atelier.
-  return p.get("test")==="1"?"atelier":"claude";
+/** Décision du fondateur : Atelier seul actif. L'ancienne architecture reste dans le dépôt. */
+export function moteurDepuisAdresse(_search:string):MoteurNumerisation {
+  return "atelier";
+}
+/** Appliqué côté serveur avant tout appel fournisseur et tout débit de crédit. */
+export function requeteAtelierAutorisee(body:unknown):boolean {
+  if(!body || typeof body!=="object")return false;
+  const b=body as {moteur?:unknown;kind?:unknown};
+  return b.moteur==="atelier" && ["localiser","fils","geometrie","controle"].includes(String(b.kind));
 }
 export function lireReferenceBase64(value:string):Blob {
   const s=value.trim();

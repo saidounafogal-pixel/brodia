@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { lireReferenceBase64, moteurDepuisAdresse, importerReference, MAX_REFERENCE } from "../src/lib/broderie/import-test";
-assert.equal(moteurDepuisAdresse("?test=1"),"atelier");
-assert.equal(moteurDepuisAdresse("?test=1&moteur=claude"),"claude");
-assert.equal(moteurDepuisAdresse("?moteur=invalid"),"claude");
-assert.equal(moteurDepuisAdresse(""),"claude");
-assert.equal(moteurDepuisAdresse("?moteur=atelier"),"atelier");
+import { lireReferenceBase64, moteurDepuisAdresse, importerReference, MAX_REFERENCE, requeteAtelierAutorisee } from "../src/lib/broderie/import-test";
+for(const search of ["","?test=1","?moteur=claude","?moteur=invalid","?comparatif=1","?moteur=atelier"])assert.equal(moteurDepuisAdresse(search),"atelier");
+for(const kind of ["localiser","fils","geometrie","controle"])assert.equal(requeteAtelierAutorisee({kind,moteur:"atelier"}),true);
+for(const kind of ["analyse","correction","vectoriser","reconstituer","fiche","autre"])assert.equal(requeteAtelierAutorisee({kind,moteur:"atelier"}),false);
+for(const moteur of ["claude",undefined,null])assert.equal(requeteAtelierAutorisee({kind:"geometrie",moteur}),false);
+assert.equal(requeteAtelierAutorisee(null),false);
 const png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJ2sAAAAASUVORK5CYII=";
 const data=lireReferenceBase64("data:image/png;base64,"+png);
 assert.equal(data.type,"image/png");
