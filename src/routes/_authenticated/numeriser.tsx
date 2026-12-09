@@ -7,7 +7,7 @@ import { Recadrage } from "@/components/Recadrage";
 import { Visionneuse } from "@/components/Visionneuse";
 import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { useProfile } from "@/lib/profile";
-import { numeriser, telecharger, NOMS_EMPLACEMENTS, type Resultat, type Etape } from "@/lib/broderie/numeriser";
+import { numeriser, telecharger, NOMS_EMPLACEMENTS, type Resultat, type Etape, type Validation } from "@/lib/broderie/numeriser";
 import { toCanvas } from "@/lib/broderie/render";
 import { PageTitle, Stat, Fils, nomFichier } from "@/components/ui-brodia";
 
@@ -24,6 +24,11 @@ function Numeriser() {
   const [tissu, setTissu] = useState(tissuMemorise);
   const [etape, setEtape] = useState<Etape | null>(null);
   const [res, setRes] = useState<Resultat | null>(null);
+  const [aValider, setAValider] = useState<{ photo: string; dessin: string; nom: string; repondre: (r: "dessin" | "photo" | "refaire") => void } | null>(null);
+  // le client compare sa photo et le dessin reconstitué par l'IA avant le tracé
+  const valider: Validation = (photo, dessin, nom) => new Promise((repondre) => {
+    setAValider({ photo: photo.toDataURL("image/jpeg", 0.9), dessin: dessin.toDataURL("image/png"), nom, repondre: (r) => { setAValider(null); repondre(r); } });
+  });
 
   const choisir = (f?: File) => {
     if (!f) return;
@@ -37,7 +42,7 @@ function Numeriser() {
     const photo = toCanvas(getCanvas.current(), 1000);
     setEtape({ message: "Préparation…", progression: 0.03 });
     try {
-      const r = await numeriser(photo, largeur, titre.trim() || "Broderie", setEtape, tissu);
+      const r = await numeriser(photo, largeur, titre.trim() || "Broderie", setEtape, tissu, valider);
       setRes(r);
       toast.success("Votre fichier est prêt !");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -50,6 +55,7 @@ function Numeriser() {
     }
   }
 
+  if (aValider) return <ValiderDessin {...aValider} />;
   if (etape) return <EnCours etape={etape} />;
   if (res) return <ResultatVue res={res} titre={titre || "broderie"} tissu={tissu} onAutre={() => { setRes(null); setSrc(null); setTitre(""); }} />;
 
@@ -180,3 +186,25 @@ function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: str
   );
 }
 
+
+/** Le client vérifie que le dessin reconstitué par l'IA est bien son motif, avant tout tracé. */
+function ValiderDessin({ photo, dessin, nom, repondre }: { photo: string; dessin: string; nom: string; repondre: (r: "dessin" | "photo" | "refaire") => void }) {
+  return (
+    <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-widest text-primary">Vérification · {NOMS_EMPLACEMENTS[nom] ?? nom}</p>
+        <h1 className="mt-1 font-display text-2xl font-bold">Est-ce bien votre motif ?</h1>
+        <p className="mt-1 text-sm text-muted-foreground">L'IA a remis la broderie au propre, à plat et en haute définition. Comparez avec votre photo : chaque élément doit être le même, à la même place.</p>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <figure className="card-atelier overflow-hidden p-2"><img src={photo} alt="Votre photo" className="h-72 w-full object-contain" /><figcaption className="mt-1 text-center text-xs text-muted-foreground">Votre photo</figcaption></figure>
+        <figure className="card-atelier overflow-hidden p-2"><img src={dessin} alt="Dessin reconstitué" className="h-72 w-full object-contain" /><figcaption className="mt-1 text-center text-xs text-muted-foreground">Dessin reconstitué</figcaption></figure>
+      </div>
+      <button onClick={() => repondre("dessin")} className="btn-or w-full py-4 text-lg">Oui, c'est mon motif</button>
+      <div className="grid grid-cols-2 gap-3">
+        <button onClick={() => repondre("refaire")} className="btn-ligne py-3 text-sm">Refaire le dessin</button>
+        <button onClick={() => repondre("photo")} className="btn-ligne py-3 text-sm">Utiliser ma photo telle quelle</button>
+      </div>
+    </div>
+  );
+}

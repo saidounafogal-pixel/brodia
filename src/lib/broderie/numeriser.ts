@@ -18,7 +18,7 @@ export type Resultat = {
 /** Fichier d'un autre emplacement du vêtement (manche, dos…), brodé dans son propre cadre. */
 export type AutreEmplacement = { nom: string; plan: Plan; pattern: Pattern; stats: ReturnType<typeof stats>; dst: Blob; exp: Blob; apercu: Blob };
 /** Verdict du contrôle qualité par l'IA (elle règle le logiciel, elle ne dessine pas). */
-export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; photo_suffisante?: boolean; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" };
+export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; photo_suffisante?: boolean; reconstitue?: boolean; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" };
 
 async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTMLCanvasElement): Promise<Omit<Controle, "passes" | "corrige"> | null> {
   try {
@@ -200,22 +200,61 @@ async function vectoriser(designId: string, photo: HTMLCanvasElement, largeurCm:
   } catch { return null; }
 }
 
-export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string): Promise<Resultat> {
+/** Choix du client entre sa photo et le dessin reconstitué par l'IA. */
+export type Validation = (photo: HTMLCanvasElement, dessin: HTMLCanvasElement, emplacement: string) => Promise<"dessin" | "photo" | "refaire">;
+
+/** Dessin reconstitué (modèle d'image d'OpenAI via le serveur) : la broderie remise au propre, à plat, en haute résolution. */
+async function reconstituer(designId: string, cv: HTMLCanvasElement, consigne: string): Promise<HTMLCanvasElement | null> {
+  try {
+    const r = await fetch("/api/ia", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
+      body: JSON.stringify({ kind: "reconstituer", designId, consigne, images: [{ label: "Photo", data: jpegBase64(cv, 0.92) }] }),
+    });
+    const t = (await r.text()).trim();
+    const j = JSON.parse(t) as { image?: string };
+    if (!j.image) return null;
+    const im = new Image();
+    im.src = `data:image/png;base64,${j.image}`;
+    await im.decode();
+    const out = document.createElement("canvas");
+    out.width = im.naturalWidth; out.height = im.naturalHeight;
+    out.getContext("2d")!.drawImage(im, 0, 0);
+    return out;
+  } catch { return null; }
+}
+
+/** Propose le dessin reconstitué au client (2 essais au plus). Renvoie le dessin accepté, ou null pour garder la photo. */
+async function dessinValide(designId: string, cv: HTMLCanvasElement, nom: string, valider: Validation, onEtape: (e: Etape) => void, progression: number): Promise<HTMLCanvasElement | null> {
+  for (let essai = 0; essai < 2; essai++) {
+    onEtape({ message: `L'IA reconstitue le dessin exact (${NOMS_EMPLACEMENTS[nom] ?? nom})… environ 1 minute`, progression });
+    const d = await reconstituer(designId, cv, `Embroidery location: ${NOMS_EMPLACEMENTS[nom] ?? nom}.`);
+    if (!d) return null;
+    onEtape({ message: "Vérifiez le dessin reconstitué…", progression });
+    const rep = await valider(cv, d, nom);
+    if (rep === "dessin") return d;
+    if (rep === "photo") return null;
+  }
+  return null;
+}
+
+export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string, valider?: Validation): Promise<Resultat> {
   // 1. L'IA repère la broderie : on ne garde que le motif (pas le vêtement, le mannequin, le fond)
   onEtape({ message: "L'IA repère la broderie sur la photo…", progression: 0.05 });
   const emplacements = await reperer(photoEntiere);
   const principal = emplacements[0]!;
-  const photo0 = principal.cv, zones = principal.zones;
+  const photo0 = principal.cv;
+  let zones = principal.zones;
   // échelle commune : la largeur demandée est celle du motif principal ; les autres emplacements gardent
   // la même échelle (mm par pixel de la photo) pour être brodés à la bonne taille
   const mmParPx = (largeurCm * 10) / Math.max(1, principal.largeurPx);
-  const cadreMm = mmParPx * principal.cadrePx; // largeur réelle du recadrage (motifs + marge)
+  let cadreMm = mmParPx * principal.cadrePx; // largeur réelle du recadrage (motifs + marge)
 
   onEtape({ message: "Lecture des couleurs de la photo…", progression: 0.12 });
   await pause();
-  const photo = aLaBonneTaille(photo0, cadreMm / 10);
-  const img: Img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
-  const { carte, groupes, lab } = regrouper(img);
+  let photo = aLaBonneTaille(photo0, cadreMm / 10);
+  let img: Img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
+  let { carte, groupes, lab } = regrouper(img);
   let choix = choixAuto(groupes);
 
   onEtape({ message: "L'IA choisit les fils et écarte le tissu…", progression: 0.2 });
@@ -236,6 +275,23 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
     }
     if (Object.values(ia).some((v) => v !== "fond")) choix = ia;
   } catch { /* réponse IA inexploitable : on garde la proposition automatique */ }
+
+  // 1 bis. Dessin reconstitué par l'IA d'image, validé par le client : le tracé se fait alors sur ce dessin net
+  const filsIA = [...new Set(Object.values(choix).filter((v) => v !== "fond"))];
+  let reconstitue = false;
+  if (valider) {
+    const d = await dessinValide(designId, photo0, principal.nom, valider, onEtape, 0.26);
+    if (d) {
+      reconstitue = true;
+      zones = []; // le dessin ne contient que la broderie
+      cadreMm = largeurCm * 10 * 1.08;
+      photo = aLaBonneTaille(toCanvas(d, 1400), cadreMm / 10);
+      img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
+      ({ carte, groupes, lab } = regrouper(img));
+      choix = filsIA.length ? choixDepuisFils(groupes, filsIA) : choixAuto(groupes);
+      if (!Object.values(choix).some((v) => v !== "fond")) choix = choixAuto(groupes);
+    }
+  }
 
   // 2. Deux versions en parallèle : la mise au propre par l'IA (formes nettes) et le tracé direct du logiciel
   onEtape({ message: "Tracé fidèle des contours de la photo…", progression: 0.3 });
@@ -306,12 +362,18 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
     onEtape({ message: `Broderie ${NOMS_EMPLACEMENTS[e.nom] ?? e.nom} (${k + 2}/${emplacements.length})…`, progression: 0.86 });
     await pause();
     try {
-      const mmCadre = mmParPx * e.cadrePx, mmMotif = mmParPx * e.largeurPx;
-      const ph = aLaBonneTaille(e.cv, mmCadre / 10);
+      let mmCadre = mmParPx * e.cadrePx;
+      const mmMotif = mmParPx * e.largeurPx;
+      let source = e.cv, zonesE = e.zones;
+      if (reconstitue && valider) {
+        const d = await dessinValide(designId, e.cv, e.nom, valider, onEtape, 0.86);
+        if (d) { source = toCanvas(d, 1400); zonesE = []; mmCadre = mmMotif * 1.08; }
+      }
+      const ph = aLaBonneTaille(source, mmCadre / 10);
       const im: Img = { data: ph.getContext("2d")!.getImageData(0, 0, ph.width, ph.height).data, width: ph.width, height: ph.height };
       const rg = regrouper(im);
       const filsPrincipaux = [...new Set(Object.values(choix).filter((v) => v !== "fond"))];
-      const pl = tracer(im, rg.carte, filsPrincipaux.length ? choixDepuisFils(rg.groupes, filsPrincipaux) : choixAuto(rg.groupes), mmCadre, rg.groupes, rg.lab, { ...reglages, zones: e.zones });
+      const pl = tracer(im, rg.carte, filsPrincipaux.length ? choixDepuisFils(rg.groupes, filsPrincipaux) : choixAuto(rg.groupes), mmCadre, rg.groupes, rg.lab, { ...reglages, zones: zonesE });
       if (!pl.elements.length) continue;
       const f = await fabriquer(pl, mmMotif / 10, `${titre} ${NOMS_EMPLACEMENTS[e.nom] ?? e.nom}`, tissu);
       autres.push({ nom: e.nom, plan: pl, pattern: f.pattern, stats: stats(f.pattern), dst: new Blob([writeDST(f.pattern) as BlobPart]), exp: new Blob([writeEXP(f.pattern) as BlobPart]), apercu: await blob(f.cv) });
@@ -333,7 +395,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   fd.append("source", source, "photo.jpg");
   fd.append("stats", JSON.stringify(st));
   fd.append("plan", JSON.stringify(plan));
-  if (controle) fd.append("controle", JSON.stringify({ ...controle, reglages }));
+  if (controle) { controle.reconstitue = reconstitue; fd.append("controle", JSON.stringify({ ...controle, reglages })); }
   fd.append("emplacements", JSON.stringify([{ nom: principal.nom }, ...autres.map((a) => ({ nom: a.nom, stats: a.stats }))]));
   autres.forEach((a, i) => {
     fd.append(`dst_${i + 1}`, a.dst, `${a.nom}.dst`);

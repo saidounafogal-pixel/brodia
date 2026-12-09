@@ -102,3 +102,17 @@ export const VECTORISER_REGLES = `Règles strictes de fidélité :
 - Nœuds et motifs entrelacés : chaque brin est une polyline continue qui passe dessus/dessous comme sur la photo ; les boucles extérieures sont de vraies boucles arrondies.
 - La couleur du tissu va dans "fabric" et n'est JAMAIS un élément.
 - Le col, les coutures, les boutons, les poches et le fond de la photo (mur, studio visible autour du cou ou des épaules) ne sont PAS de la broderie : ne les relève jamais. Un col n'est brodé que si des motifs en fil y sont visibles (ex. damier qui continue sur le col) ; relève alors seulement ces motifs.`;
+
+/** Lois du « dessin reconstitué » (modèle d'image d'OpenAI) : remettre au propre la broderie de la photo
+ *  SANS la changer. Le dessin sert ensuite de modèle au tracé point par point du logiciel. */
+export const RECONSTITUER_LOIS = `You are a master embroidery digitizer preparing CLEAN ARTWORK from a photo of an embroidered garment.
+Recreate the embroidery visible in the reference photo as a flat, perfectly sharp, front-facing technical drawing.
+
+ABSOLUTE RULES (fidelity first):
+1. Reproduce EXACTLY the embroidery of the photo: same motifs, same number of elements, same layout, same positions, same proportions, same spacing. Never add, remove, simplify, embellish or "improve" the design.
+2. Every element keeps its exact place relative to the others. If a motif is repeated (identical diamonds, knots, stars, border units), all copies must be strictly identical and evenly spaced as in the photo.
+3. Read through blur and fabric folds: undo perspective, drape, wrinkles, shadows and lighting so the design is flat and seen straight on. Straight lines become perfectly straight, symmetric motifs perfectly symmetric, parallel double lines stay separate and parallel.
+4. Where fine detail is blurry, continue the pattern that IS visible elsewhere on the same band or motif (repeat the readable unit). Do not invent a new pattern.
+5. Only the embroidery. Remove the garment, the person, skin, beard, hands, buttons, pockets, seams, labels, logos, mannequin and background. Garment openings with embroidered borders keep only the embroidery.
+6. Output: plain uniform background of the exact FABRIC color, embroidery in the exact THREAD colors only (no gradients, no shading, no 3D, no texture, no shadows, no glow). Crisp hard edges, solid flat colors, like vector artwork. No text, no watermark, no frame.
+7. Fill the canvas with the embroidery, centered, with a small margin, keeping its true aspect ratio.`;

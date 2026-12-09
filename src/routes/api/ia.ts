@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM, LOCALISER_SYSTEM, VECTORISER_REGLES } from "@/lib/broderie/prompts";
+import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM, LOCALISER_SYSTEM, VECTORISER_REGLES, RECONSTITUER_LOIS } from "@/lib/broderie/prompts";
 
 type Img = { label: string; data: string };
-type Body = { kind: "analyse" | "correction" | "fils" | "controle" | "localiser" | "vectoriser"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown };
+type Body = { kind: "analyse" | "correction" | "fils" | "controle" | "localiser" | "vectoriser" | "reconstituer"; consigne?: string; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown };
 
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 
@@ -206,6 +206,46 @@ export const Route = createFileRoute("/api/ia")({
           try { const x = extractJson(g.texte) as { elements?: unknown[]; ok?: boolean }; ok = Array.isArray(x.elements) ? x.elements.length > 0 : x.ok === true; } catch { /* illisible */ }
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "vectoriser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ok, error: ok ? null : (g.erreur ?? "plan illisible") });
           return new Response(ok ? g.texte : "", { status: ok ? 200 : 502, headers: { "content-type": "text/plain; charset=utf-8" } });
+        } else if (body.kind === "reconstituer") {
+          // dessin reconstitué par le modèle d'image d'OpenAI (via OpenRouter), validé ensuite par le client
+          const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,corrections").eq("id", designId).maybeSingle();
+          if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });
+          if (d.corrections >= 14) return Response.json({ error: "Limite atteinte pour cette broderie." }, { status: 429 });
+          await supabaseAdmin.from("designs").update({ corrections: d.corrections + 1 }).eq("id", designId);
+          const orKey = process.env["OPENROUTER_API_KEY"];
+          if (!orKey) return Response.json({ error: "Reconstitution indisponible." }, { status: 503 });
+          const modele = process.env["OPENROUTER_IMAGE_MODEL"] || "openai/gpt-image-2.6-sunburst";
+          const t0 = Date.now();
+          const im = images[0];
+          if (!im) return Response.json({ error: "Image manquante." }, { status: 400 });
+          const prompt = RECONSTITUER_LOIS + (body.consigne ? `\n\nContext from the analysis: ${String(body.consigne).slice(0, 600)}` : "");
+          // la génération peut dépasser 100 s : on garde la connexion ouverte en envoyant des espaces, puis le JSON
+          const travail = (async () => {
+            let erreur: string | null = null, b64 = "", cout = 0;
+            try {
+              const r = await fetch("https://openrouter.ai/api/v1/images", {
+                method: "POST",
+                headers: { authorization: `Bearer ${orKey}`, "content-type": "application/json", "x-title": "BrodIA" },
+                body: JSON.stringify({ model: modele, prompt, quality: "high", background: "opaque", output_format: "png", aspect_ratio: "auto", n: 1,
+                  input_references: [{ type: "image_url", image_url: { url: `data:image/jpeg;base64,${im.data}` } }] }),
+                signal: AbortSignal.timeout(170_000),
+              });
+              const j = (await r.json().catch(() => ({}))) as { data?: { b64_json?: string }[]; usage?: { cost?: number }; error?: { message?: string } };
+              b64 = j.data?.[0]?.b64_json ?? "";
+              cout = Number(j.usage?.cost ?? 0) || 0;
+              if (!r.ok || !b64) erreur = `${r.status} ${j.error?.message ?? "pas d'image"}`.slice(0, 300);
+            } catch (e) { erreur = e instanceof Error ? e.message.slice(0, 200) : "erreur"; }
+            await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "reconstituer", model: modele, input_tokens: 0, output_tokens: 0, ok: !erreur, error: erreur, duration_ms: Date.now() - t0, cost_usd: cout } as never);
+            return erreur ? { error: "Le dessin n'a pas pu être reconstitué." } : { image: b64, cout };
+          })();
+          const enc = new TextEncoder();
+          const flux = new ReadableStream({
+            async start(c) {
+              const tic = setInterval(() => c.enqueue(enc.encode(" ")), 8000);
+              try { c.enqueue(enc.encode(JSON.stringify(await travail))); } finally { clearInterval(tic); c.close(); }
+            },
+          });
+          return new Response(flux, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
         } else if (body.kind === "controle") {
           // contrôle qualité : compris dans le crédit de la numérisation, limité par broderie
           const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,corrections").eq("id", designId).maybeSingle();
