@@ -210,8 +210,14 @@ export const Route = createFileRoute("/api/ia")({
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "vectoriser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ok, error: ok ? null : (g.erreur ?? "plan illisible") });
           return new Response(ok ? g.texte : "", { status: ok ? 200 : 502, headers: { "content-type": "text/plain; charset=utf-8" } });
         } else if (body.kind === "geometrie") {
-          const { data: d } = await supabaseAdmin.from("designs").select("id,user_id").eq("id", designId).maybeSingle();
+          const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,status,corrections").eq("id", designId).maybeSingle();
           if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });
+          if(body.moteur === "atelier") {
+            if(d.status !== "analyse") return Response.json({error:"Broderie déjà terminée."},{status:409});
+            if(d.corrections >= 12) return Response.json({error:"Nombre maximal de reconstructions atteint."},{status:429});
+            const {data: reserve,error} = await supabaseAdmin.from("designs").update({corrections:d.corrections+1}).eq("id",designId).eq("corrections",d.corrections).eq("status","analyse").select("id").maybeSingle();
+            if(error || !reserve) return Response.json({error:"Une reconstruction est déjà en cours."},{status:409});
+          }
           const t0 = Date.now();
           // la description peut dépasser 100 s : connexion gardée ouverte (espaces), puis le JSON
           const travail = (async () => {
