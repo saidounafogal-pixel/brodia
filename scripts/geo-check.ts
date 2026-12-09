@@ -21,7 +21,7 @@ const ds = dessiner(surfaces(f1), img.width, img.height, k, "#efece6");
 const rg = regrouper(ds);
 const fils = [...new Set(f1.map((f) => f.couleur))];
 const choix = choixDepuisFils(rg.groupes, fils);
-const plan0 = tracer(ds, rg.carte, choix, Number(largeur), rg.groupes, rg.lab, { symetrie: false, biais: 1, net: true });
+const plan0 = tracer(ds, rg.carte, choix, Number(largeur), rg.groupes, rg.lab, { symetrie: false, biais: 1, net: true, large: 1.5 });
 const plan = { ...plan0, elements: [...plan0.elements, ...traitsEnVecteurs(f1, k, Number(largeur) / ds.width)] };
 writeFileSync(out + ".json", JSON.stringify(plan));
 const p = buildDesign(plan, Number(largeur)).build();

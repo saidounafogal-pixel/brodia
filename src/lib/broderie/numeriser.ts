@@ -409,6 +409,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   let essayerGPT = !!valider;
   let geoTraits: Plan["elements"] = [];
   let geoCorrections: string[] = [];
+  let geoActif = false;
   if (valider) {
     const geo = await dessinGeometrique(designId, photo0, cadreMm, onEtape, 0.24);
     if (geo) {
@@ -419,7 +420,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
         zones = [];
         photo = geo.fondCv; // même cadre que la photo : cadreMm inchangé
         geoTraits = traitsEnVecteurs(geo.formes, geo.k, cadreMm / geo.fondCv.width);
-        geoCorrections = geo.corrections;
+        geoCorrections = geo.corrections; geoActif = true;
         console.log("GEOMETRIE corrections", JSON.stringify(geo.corrections));
         img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
         ({ carte, groupes, lab } = regrouper(img));
@@ -449,7 +450,8 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   const enCours: Promise<Plan | null> = MISE_AU_PROPRE_IA ? vectoriser(designId, photo0, largeurCm, tissus) : Promise.resolve(null);
   await pause();
   // dessin reconstitué (net) : seuil neutre fil/fond et pas de fermeture -> les doubles contours fins restent séparés
-  let reglages: Reglages = reconstitue ? { symetrie: false, biais: 1, zones, net: true } : { symetrie: true, biais: BIAIS_FIL, zones };
+  // géométrique : les surfaces (disques, croissants) sont remplies d'un seul tenant jusqu'à 1,5 mm de large (pas de découpe en traits)
+  let reglages: Reglages = reconstitue ? { symetrie: false, biais: 1, zones, net: true, ...(geoTraits.length || geoCorrections.length || geoActif ? { large: 1.5 } : {}) } : { symetrie: true, biais: BIAIS_FIL, zones };
   let planA = tracer(img, carte, choix, cadreMm, groupes, lab, reglages);
   if (geoTraits.length) planA = { ...planA, elements: [...planA.elements, ...geoTraits] };
   // Dessin net : l'IA écrit la fiche de numérisation (point par zone), le logiciel l'applique.

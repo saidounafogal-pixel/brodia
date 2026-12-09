@@ -378,7 +378,7 @@ function traces(sk: Uint8Array, W: number, H: number): Pt[][] {
 /** Réglages du tracé (choisis par le contrôle qualité de l'IA) :
  *  symetrie : corrige les rosaces par leur symétrie ; biais : > 1 sépare mieux les détails fins (perles, jours),
  *  < 1 garde davantage de fil (traits pâles ou flous). */
-export type Reglages = { symetrie?: boolean; biais?: number; perles?: boolean; zones?: [number, number, number, number][]; net?: boolean };
+export type Reglages = { symetrie?: boolean; biais?: number; perles?: boolean; zones?: [number, number, number, number][]; net?: boolean; large?: number };
 // net : dessin propre (reconstitué) : renflements (boules) conservés en points pleins
 // zones : cadres des motifs repérés par l'IA (fractions 0..1 de l'image) ; hors de ces cadres, rien n'est brodé
 // (empiècement cousu, patte de boutonnage, poche… de la même couleur que le fil)
@@ -425,7 +425,7 @@ export function tracer(img: Img, carte: Int16Array, choix: Choix, largeurMm: num
   const gen = contours().size([W, H]).thresholds([0.5]).smooth(true);
   // mm : au-delà, la zone est remplie (tatami) ; en dessous, c'est un trait brodé en colonne satin le long de son axe
   // (4 mm : les brins des nœuds et entrelacs deviennent de vrais satins continus, comme les originaux)
-  const LARGE = Number((globalThis as { __LARGE?: number }).__LARGE ?? 4);
+  const LARGE = Number(reglages.large ?? (globalThis as { __LARGE?: number }).__LARGE ?? 4);
   const rW = LARGE / 2 / mm; // rayon en pixels
   fils.forEach((hex, f) => {
     const mask = new Uint8Array(W * H);
