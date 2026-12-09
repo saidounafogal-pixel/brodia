@@ -250,7 +250,7 @@ function ValiderDessin({ photo, dessin, nom, repondre }: { photo: string; dessin
       <button onClick={() => repondre("dessin")} className="btn-or w-full py-4 text-lg">Oui, c'est mon motif</button>
       <div className="grid grid-cols-2 gap-3">
         <button onClick={() => repondre("refaire")} className="btn-ligne py-3 text-sm">Refaire le dessin</button>
-        <button onClick={() => repondre("photo")} className="btn-ligne py-3 text-sm">Utiliser ma photo telle quelle</button>
+        <button onClick={() => repondre("photo")} className="btn-ligne py-3 text-sm">{typeof location !== "undefined" && new URLSearchParams(location.search).get("moteur") === "claude" ? "Utiliser ma photo telle quelle" : "Refuser le dessin"}</button>
       </div>
     </div>
   );
