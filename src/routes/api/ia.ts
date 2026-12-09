@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM, LOCALISER_SYSTEM, VECTORISER_REGLES, RECONSTITUER_LOIS, FICHE_SYSTEM, GEOMETRIE_SYSTEM, GEOMETRIE_CORRECTION } from "@/lib/broderie/prompts";
 
 import { ATELIER_SYSTEM } from "@/lib/broderie/atelier-prompt";
+import { requeteAtelierAutorisee } from "@/lib/broderie/import-test";
 const modeleAtelier = () => process.env["OPENROUTER_ATELIER_MODEL"] || "openai/gpt-6.2-astra";
 
 type Img = { label: string; data: string };
@@ -94,8 +95,8 @@ export const Route = createFileRoute("/api/ia")({
     handlers: {
       // diagnostic : quelles clés d'IA le serveur voit (oui/non seulement, jamais la valeur)
       GET: async () => Response.json({
-        openrouter: !!process.env["OPENROUTER_API_KEY"], gemini: !!process.env["GEMINI_API_KEY"], anthropic: !!process.env["ANTHROPIC_API_KEY"],
-        modele: process.env["OPENROUTER_MODEL"] || "anthropic/claude-opus-5.5", atelier: modeleAtelier(),
+        openrouter: !!process.env["OPENROUTER_API_KEY"],
+        modele: modeleAtelier(), atelier: modeleAtelier(), moteur_actif: "atelier",
       }),
       POST: async ({ request }) => {
         const apiKey = process.env["ANTHROPIC_API_KEY"];
@@ -108,6 +109,10 @@ export const Route = createFileRoute("/api/ia")({
         if (text.length > MAX_PAYLOAD) return Response.json({ error: "Images trop lourdes." }, { status: 413 });
         let body: Body;
         try { body = JSON.parse(text) as Body; } catch { return Response.json({ error: "Requête invalide." }, { status: 400 }); }
+        // Toute ancienne requête est arrêtée AVANT start_design et avant le fournisseur.
+        // Garder les anciens handlers dans le dépôt ne les rend pas accessibles.
+        if (!requeteAtelierAutorisee(body)) return Response.json({ error: "Ce parcours de numérisation est désactivé. Actualisez la page pour utiliser Atelier." }, { status: 409 });
+        if (!process.env["OPENROUTER_API_KEY"]) return Response.json({error:"Le service Atelier est temporairement indisponible."},{status:503});
         const images = (body.images ?? []).filter((i) => typeof i?.data === "string" && i.data.length > 100).slice(0, 4);
         if (!images.length) return Response.json({ error: "Image manquante." }, { status: 400 });
 
