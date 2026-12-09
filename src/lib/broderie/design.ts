@@ -2,16 +2,18 @@
 import { tissuPar, TISSU_DEFAUT, type Tissu } from "./tissus";
 import { type Pt, type Poly, inPoly, resample, pathLen, dist, simplify } from "./geom";
 import { tatami, satin, running, crossChain, perles } from "./stitches";
+import { satinAtelier, echantillonnerAtelier } from "./atelier";
 
 export const STITCH = 0, JUMP = 1, TRIM = 2, COLOR_CHANGE = 3, END = 4;
 export type Cmd = typeof STITCH | typeof JUMP | typeof TRIM | typeof COLOR_CHANGE | typeof END;
 export type Stitch = [number, number, Cmd]; // x, y en 0,1 mm
 export type Pattern = { stitches: Stitch[]; threads: string[]; name: string; fabric: string };
 
-type Op = { color: string; label: string; blocks: Pt[][]; poly?: Poly; ulCount: number; trait?: { path: Pt[]; r: number } };
+type Op = { color: string; label: string; groupe?: string; blocks: Pt[][]; poly?: Poly; ulCount: number; trait?: { path: Pt[]; r: number } };
 
 export class Design {
   ops: Op[] = [];
+  ordreAtelier = false;
   constructor(public name: string, public fabric: string, public tissu: Tissu = tissuPar(TISSU_DEFAUT)) {}
 
   private add(op: Op) {
@@ -36,6 +38,14 @@ export class Design {
     this.add({ color, label, blocks: [b], ulCount: 0, trait: { path, r: Math.max(0.5, Math.min(7, width) / 2) } });
   }
 
+  /** Colonne directe : sous-couche à l’aller, satin au retour. */
+  ligneAtelier(color: string, path: Pt[], profil: number[], mode: "satin" | "droit", groupe: string) {
+    const densite = Math.max(0.23, this.tissu.densiteSatin / 2);
+    const bloc = mode === "satin" ? satinAtelier(path, profil, densite) : echantillonnerAtelier(path, 2.1);
+    const w = Math.max(...profil);
+    this.add({color, label: "atelier", groupe, blocks: [bloc], ulCount: 0, trait: {path, r: Math.max(0.5, Math.min(4,w)/2)}});
+  }
+
   /** Rangée de perles le long d'un tracé (contour ou rang intérieur d'une zone perlée). */
   perles(color: string, path: Pt[], taille = 1.1, ferme = false) {
     if (path.length < 2) return;
@@ -51,6 +61,7 @@ export class Design {
   /** Regroupe les couleurs sans casser la superposition : un élément ne peut passer avant
    *  un élément d'une autre couleur qu'il chevauche (grille d'occupation de 1 mm). */
   order() {
+    if (this.ordreAtelier) return; // l’ordre explicite du numériseur préserve les superpositions
     const cells = this.ops.map((op) => {
       const s = new Set<string>();
       for (const b of op.blocks) for (const p of resample(b, 0.8)) s.add(`${Math.floor(p[0])},${Math.floor(p[1])}`);
@@ -155,7 +166,7 @@ export class Design {
             resample([last, p0], 0.5).every((p) => couverts.some((q) => inPoly(p, q)) || traits.some((t) => procheTrait(p, t)));
           const hidden = d > 0.2 && d < 25 && (sousRemplissage || surBrode);
           const chemin = !hidden && d > 2 && op.poly && bi > 0 && d < 80 ? cheminDans(op.poly, last, p0) : null;
-          if (d <= 2) tie = false;
+          if (d <= (this.ordreAtelier ? 0.4 : 2)) tie = false;
           else if (chemin) { for (const p of echantillonner(chemin, 3, (nVoyages++ * 0.37) % 1)) Sc(p); tie = false; }
           else if (hidden) { for (const p of resample([last, p0], 3).slice(1, -1)) Sc(p); tie = false; }
           else { lock(last, prev ?? last); st.push([last[0] * 10, last[1] * 10, TRIM]); S(p0, JUMP); }
@@ -169,6 +180,7 @@ export class Design {
       if (op.trait) traits.push(op.trait);
     }
     if (last && prev) { lock(last, prev); st.push([last[0] * 10, last[1] * 10, TRIM]); }
+    if (this.ordreAtelier && (!st.some(s => s[2] === STITCH) || st.length > 90000)) throw Error("Motif vide ou trop dense : réduisez la zone à numériser.");
     return normalize({ stitches: st, threads, name: this.name, fabric: this.fabric });
   }
 }
