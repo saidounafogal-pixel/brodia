@@ -4,7 +4,7 @@ import { extractJson } from "./prompts";
 import { regrouper, choixAuto, choixDepuisFils, tracer, carteFils, palette, BIAIS_FIL, type Img, type Choix, type Reglages } from "./tracer";
 import { sanitize, buildDesign, policesDuPlan, retirerTissu, type Plan } from "./plan";
 import { lireFiche, appliquerFiche, type FicheEl } from "./fiche";
-import { lireFormes, ajuster, dessiner, traitsEnVecteurs, surfaces, type Forme } from "./geometrie";
+import { lireFormes, ajuster, dessiner, traitsEnVecteurs, surfaces, deplier, type Forme } from "./geometrie";
 import { chargerPolices } from "./fonts";
 import { stats, type Pattern } from "./design";
 import { writeDST, writeEXP } from "./formats";
@@ -277,6 +277,8 @@ async function demanderFiche(designId: string, dessin: HTMLCanvasElement, photo:
 }
 const MODELE_FICHE: "gpt" | "claude" = "claude";
 
+const couleursDe = (formes: Forme[]) => [...new Set(formes.flatMap((f) => ("couleur" in f ? [f.couleur] : [])))];
+
 /** Numérisation géométrique (comme Claude à la main) : Claude décrit les formes, le logiciel les ajuste au pixel
  *  et dessine le motif parfait, dans le même cadre que la photo. null si la broderie n'est pas géométrique. */
 async function dessinGeometrique(designId: string, photo0: HTMLCanvasElement, cadreMm: number, onEtape: (e: Etape) => void, progression: number): Promise<{ cv: HTMLCanvasElement; fondCv: HTMLCanvasElement; couleurs: string[]; formes: Forme[]; k: number; corrections: string[] } | null> {
@@ -321,7 +323,8 @@ async function dessinGeometrique(designId: string, photo0: HTMLCanvasElement, ca
       onEtape({ message: passe ? "L'IA revérifie son dessin…" : "L'IA vérifie son dessin sur la photo…", progression });
       await pause();
       const f1 = ajuster(img0, formes);
-      const apercu = versCanvas(dessiner(f1, W, H, 1, fondPour([...new Set(f1.map((f) => f.couleur))]), 0.9 / mmPx));
+      const d1 = deplier(f1);
+      const apercu = versCanvas(dessiner(d1, W, H, 1, fondPour(couleursDe(d1)), 0.9 / mmPx));
       const sup = document.createElement("canvas");
       sup.width = W; sup.height = H;
       const g = sup.getContext("2d")!; g.drawImage(photo0, 0, 0); g.globalAlpha = 0.5; g.drawImage(apercu, 0, 0);
@@ -339,8 +342,8 @@ async function dessinGeometrique(designId: string, photo0: HTMLCanvasElement, ca
     }
     onEtape({ message: "Dessin parfait des formes…", progression });
     await pause();
-    const f1 = formes;
-    const couleurs = [...new Set(f1.map((f) => f.couleur))];
+    const f1 = deplier(formes);
+    const couleurs = couleursDe(f1);
     const fond = fondPour(couleurs);
     // dessin complet pour la validation du client ; surfaces seules pour le tracé (traits et arcs posés en vecteurs)
     const cv = versCanvas(dessiner(f1, W, H, k, fond, 0.9 / mmPx));

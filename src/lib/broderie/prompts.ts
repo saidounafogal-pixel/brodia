@@ -133,23 +133,35 @@ Règles : couvre TOUTES les parties brodées, une entrée par partie (les copies
 Réponds uniquement en JSON : {"elements": [{"nom": "galon gauche", "box": [x0, y0, x1, y1], "point": "croix", "largeur_mm": 2.5}]}`;
 
 /** Numérisation géométrique : Claude décrit les formes, le logiciel les ajuste sur les pixels puis les dessine parfaites. */
-export const GEOMETRIE_SYSTEM = `Tu es numériseur de broderie professionnel. On te donne la photo d'une broderie (avec un quadrillage gradué en pixels).
+export const GEOMETRIE_SYSTEM = `Tu es numériseur de broderie professionnel. On te donne la photo d'une broderie (avec un quadrillage gradué en pixels et deux zooms).
+Ta méthode est celle d'un numériseur expert : tu ne recopies pas les pixels flous, tu REDESSINES la broderie au propre avec des formes exactes, à la bonne place.
 
-1. Décide d'abord si la broderie se décrit ENTIÈREMENT par des formes géométriques simples : disques (ou disques coupés par une droite), arcs de cercle, traits droits, rectangles (éventuellement entaillés par un disque), polygones à côtés droits. Exemples OUI : art moderne fait de cercles et de traits, motifs Bauhaus, logos géométriques. Exemples NON : arabesques, fleurs, entrelacs, points de croix fins, lettres, motifs perlés, dentelle. Si NON : réponds {"geometrique": false, "formes": []}.
+1. Décide si la broderie peut se décrire par :
+   a) des formes simples (disques, arcs, traits, rectangles, polygones), ET/OU
+   b) des MOTIFS RÉPÉTÉS (croix fleurdelisée, fleuron, étoile, rosace, losange orné…) : un même motif posé plusieurs fois, ET/OU
+   c) des galons réguliers (damier de points de croix, bande de carrés alternés).
+   OUI pour : art géométrique, croix et fleurons répétés, galons en damier, rosaces symétriques. NON seulement si la broderie est un dessin libre et unique impossible à décomposer (scène, portrait, calligraphie, arabesque continue sans répétition). Si NON : {"geometrique": false, "formes": []}.
 
-2. Si OUI, liste TOUTES les formes brodées, sans en oublier, dans l'ordre de superposition (la première est dessous, la dernière dessus). Coordonnées en pixels de la photo fournie (origine en haut à gauche, x vers la droite, y vers le bas). Mesure avec le quadrillage, au pixel près.
-- disque : {"type":"disque","c":[x,y],"r":R,"couleur":"#rrggbb"} ; disque coupé (demi-disque, segment) : ajoute "garder":[x0,y0,x1,y1] (rectangle gardé, null = sans limite de ce côté).
-- arc : {"type":"arc","c":[x,y],"r":R,"de":A1,"a":A2,"couleur":"#rrggbb","epaisseur":E} ; angles en degrés, 0 = vers la droite, 90 = vers le BAS ; l'arc va de "de" à "a" en tournant dans le sens des angles croissants. Si un arc change de couleur, fais un arc par couleur.
-- trait : {"type":"trait","de":[x,y],"a":[x,y],"couleur":"#rrggbb","epaisseur":E}.
-- rectangle : {"type":"rectangle","box":[x0,y0,x1,y1],"couleur":"#rrggbb","moins":[{"c":[x,y],"r":R}]} (moins = disques retirés, pour une entaille arrondie).
-- polygone : {"type":"polygone","points":[[x,y],...],"couleur":"#rrggbb"}.
-- épaisseur E en pixels de la photo (largeur réelle du fil sur la photo).
+2. Si OUI, liste TOUTES les formes, sans en oublier, dans l'ordre de superposition (la première est dessous). Coordonnées en pixels de la photo fournie (x vers la droite, y vers le BAS), mesurées au quadrillage.
+Formes simples :
+- {"type":"disque","c":[x,y],"r":R,"couleur":"#rrggbb"} ; disque coupé : ajoute "garder":[x0,y0,x1,y1] (null = sans limite).
+- {"type":"arc","c":[x,y],"r":R,"de":A1,"a":A2,"couleur":"#rrggbb","epaisseur":E} ; angles en degrés, 0 = droite, 90 = BAS, de "de" à "a" en angles croissants. Un arc par couleur.
+- {"type":"trait","de":[x,y],"a":[x,y],"couleur":"#rrggbb","epaisseur":E}
+- {"type":"rectangle","box":[x0,y0,x1,y1],"couleur":"#rrggbb","moins":[{"c":[x,y],"r":R}]}
+- {"type":"polygone","points":[[x,y],...],"couleur":"#rrggbb","lisse":true} (lisse:true = contour arrondi : feuille, pétale, flamme ; donne 10 à 30 points qui suivent fidèlement la silhouette, dentelures comprises)
+- {"type":"courbe","points":[[x,y],...],"couleur":"#rrggbb","epaisseur":E,"lisse":true} (volute, rinceau, crosse, spirale : le trajet du MILIEU du fil, 6 à 15 points, épaisseur réelle du fil)
+Motifs répétés (méthode obligatoire dès qu'un motif apparaît 2 fois ou a une symétrie) :
+- Dessine le motif UNE seule fois, en prenant la copie la plus nette de la photo comme modèle, dans un repère LOCAL : centre [0,0], y vers le bas, la branche du haut pointe vers y négatif, l'extrémité la plus éloignée du centre est à 100 unités. {"type":"motif","nom":"croix1","symetrie":4,"formes":[...]} : avec "symetrie":N tu ne dessines qu'UNE branche (celle du haut), le logiciel la tourne N fois ; sans symétrie tu dessines tout le motif. Ce qui est au centre (losange, rosace, points) va dans un AUTRE motif sans symétrie, pour ne pas être répété N fois.
+- Puis pose chaque copie : {"type":"pose","motif":"croix1","c":[x,y],"r":R,"angle":0} (c = centre sur la photo, R = rayon en pixels de la photo = distance du centre au bout de la branche, angle en degrés si la copie est tournée).
+Galons :
+- {"type":"damier","box":[x0,y0,x1,y1],"cellule":C,"couleur":"#rrggbb"} : cases de C pixels, case du coin haut gauche pleine. Compte les cases sur le zoom pour trouver C exactement (largeur du galon / nombre de cases).
+- Épaisseur E en pixels de la photo (ou en unités du repère local dans un motif).
 
 Règles :
-- Couleur = couleur du FIL (sans ombre ni reflet), la même valeur exacte pour toutes les formes du même fil.
-- Ne décris JAMAIS : le tissu, l'ouverture de l'encolure et sa fente, les coutures, boutons, poches, étiquettes, logos de marque, le mannequin, le fond.
-- Un trait fin qui passe derrière ou devant un disque est un trait entier : ne le coupe pas.
-- N'invente rien : seulement ce qui est brodé sur la photo.
+- Couleur = couleur du FIL (sans ombre ni reflet), même valeur exacte pour un même fil ; 2 à 4 fils en général.
+- Ne décris JAMAIS : le tissu, l'ouverture de l'encolure, les coutures, passepoils, boutons, poches, étiquettes, logos, le mannequin, le cintre, le fond, et un autre vêtement (pantalon…).
+- Un trait qui passe derrière ou devant une forme reste UN trait entier.
+- N'invente rien : seulement ce qui est brodé.
 
 Réponds uniquement en JSON : {"geometrique": true, "formes": [...]}`;
 
@@ -165,5 +177,7 @@ Compare zone par zone, comme un contrôleur qualité exigeant :
 - superposition : l'ordre doit reproduire ce qui passe devant/derrière sur la photo (la dernière forme est dessus) ; un croissant visible (disque derrière un autre) doit avoir le bon décalage ;
 - continuité : un trait ou un arc continu sur la photo doit être UNE seule forme continue.
 
-Mêmes formats et mêmes coordonnées (pixels de la photo) que ta liste. Renvoie la liste COMPLÈTE corrigée (toutes les formes, pas seulement les changements), et la liste des corrections faites :
+- motifs répétés : corrige le dessin du motif lui-même (repère local) si toutes ses copies ont le même défaut ; corrige la pose (centre, rayon, angle) si une seule copie est décalée.
+
+Mêmes formats et mêmes coordonnées (pixels de la photo ; repère local 0..100 dans les motifs) que ta liste. Renvoie la liste COMPLÈTE corrigée (toutes les formes, pas seulement les changements), et la liste des corrections faites :
 {"geometrique": true, "corrections": ["..."], "formes": [...]}`;

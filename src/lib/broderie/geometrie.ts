@@ -4,7 +4,7 @@
 // 3. le logiciel dessine le motif parfait (cercles ronds, traits droits) en haute définition ;
 // 4. ce dessin net passe au tracé habituel (mode net), après validation du client.
 import { rgb2lab, type Img } from "./tracer";
-import type { Plan } from "./plan";
+import { lisser, type Plan } from "./plan";
 
 type Pt = [number, number];
 export type Forme =
@@ -12,7 +12,14 @@ export type Forme =
   | { type: "arc"; c: Pt; r: number; de: number; a: number; couleur: string; epaisseur: number }
   | { type: "trait"; de: Pt; a: Pt; couleur: string; epaisseur: number }
   | { type: "rectangle"; box: [number, number, number, number]; couleur: string; moins?: { c: Pt; r: number }[] }
-  | { type: "polygone"; points: Pt[]; couleur: string };
+  | { type: "polygone"; points: Pt[]; couleur: string; lisse?: boolean }
+  | { type: "courbe"; points: Pt[]; couleur: string; epaisseur: number; lisse?: boolean; fermee?: boolean }
+  // motif fin répété : dessiné UNE fois, au propre, dans un repère local (centre 0,0 ; rayon 100), avec sa symétrie
+  | { type: "motif"; nom: string; formes: Forme[]; symetrie?: number; miroir?: boolean }
+  // pose d'un motif : centre, rayon (en pixels de la photo) et rotation (degrés)
+  | { type: "pose"; motif: string; c: Pt; r: number; angle?: number }
+  // damier (galons en points de croix) : cases alternées, la case en haut à gauche est pleine
+  | { type: "damier"; box: [number, number, number, number]; cellule: number; couleur: string };
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
@@ -22,8 +29,18 @@ const pt = (v: unknown): v is Pt => Array.isArray(v) && v.length === 2 && num(v[
 export function lireFormes(x: unknown): Forme[] {
   if (!Array.isArray(x)) return [];
   const out: Forme[] = [];
-  for (const f of x.slice(0, 200) as Record<string, unknown>[]) {
-    if (!f || typeof f !== "object" || !HEX.test(String(f["couleur"] ?? ""))) continue;
+  for (const f of x.slice(0, 300) as Record<string, unknown>[]) {
+    if (!f || typeof f !== "object") continue;
+    if (f["type"] === "motif" && typeof f["nom"] === "string" && Array.isArray(f["formes"])) {
+      const sy = Number(f["symetrie"]);
+      out.push({ type: "motif", nom: f["nom"] as string, formes: lireFormes(f["formes"]).filter((g) => g.type !== "motif" && g.type !== "pose"), ...(Number.isInteger(sy) && sy >= 2 && sy <= 12 ? { symetrie: sy } : {}), ...(f["miroir"] === true ? { miroir: true } : {}) });
+      continue;
+    }
+    if (f["type"] === "pose" && typeof f["motif"] === "string" && pt(f["c"]) && num(f["r"]) && (f["r"] as number) > 0) {
+      out.push({ type: "pose", motif: f["motif"] as string, c: f["c"], r: f["r"] as number, ...(num(f["angle"]) ? { angle: f["angle"] as number } : {}) });
+      continue;
+    }
+    if (!HEX.test(String(f["couleur"] ?? ""))) continue;
     const couleur = String(f["couleur"]).toLowerCase();
     const t = f["type"];
     if (t === "disque" && pt(f["c"]) && num(f["r"]) && (f["r"] as number) > 0) {
@@ -37,7 +54,11 @@ export function lireFormes(x: unknown): Forme[] {
       const moins = Array.isArray(f["moins"]) ? (f["moins"] as Record<string, unknown>[]).filter((m) => m && pt(m["c"]) && num(m["r"])).map((m) => ({ c: m["c"] as Pt, r: m["r"] as number })) : [];
       out.push({ type: "rectangle", box: f["box"] as [number, number, number, number], couleur, ...(moins.length ? { moins } : {}) });
     } else if (t === "polygone" && Array.isArray(f["points"]) && (f["points"] as unknown[]).length >= 3 && (f["points"] as unknown[]).every(pt)) {
-      out.push({ type: "polygone", points: f["points"] as Pt[], couleur });
+      out.push({ type: "polygone", points: f["points"] as Pt[], couleur, ...(f["lisse"] === true ? { lisse: true } : {}) });
+    } else if (t === "courbe" && Array.isArray(f["points"]) && (f["points"] as unknown[]).length >= 2 && (f["points"] as unknown[]).every(pt)) {
+      out.push({ type: "courbe", points: f["points"] as Pt[], couleur, epaisseur: num(f["epaisseur"]) ? (f["epaisseur"] as number) : 2, ...(f["lisse"] === true ? { lisse: true } : {}), ...(f["fermee"] === true ? { fermee: true } : {}) });
+    } else if (t === "damier" && Array.isArray(f["box"]) && (f["box"] as unknown[]).length === 4 && (f["box"] as unknown[]).every(num) && num(f["cellule"]) && (f["cellule"] as number) > 0) {
+      out.push({ type: "damier", box: f["box"] as [number, number, number, number], cellule: f["cellule"] as number, couleur });
     }
   }
   return out;
@@ -253,8 +274,14 @@ function cadreForme(f: Forme): [number, number, number, number] {
   if (f.type === "arc") return [f.c[0] - f.r - f.epaisseur, f.c[1] - f.r - f.epaisseur, f.c[0] + f.r + f.epaisseur, f.c[1] + f.r + f.epaisseur];
   if (f.type === "trait") return [Math.min(f.de[0], f.a[0]) - f.epaisseur, Math.min(f.de[1], f.a[1]) - f.epaisseur, Math.max(f.de[0], f.a[0]) + f.epaisseur, Math.max(f.de[1], f.a[1]) + f.epaisseur];
   if (f.type === "rectangle") return f.box;
-  const xs = f.points.map((q) => q[0]), ys = f.points.map((q) => q[1]);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  if (f.type === "damier") return f.box;
+  if (f.type === "polygone" || f.type === "courbe") {
+    const e = f.type === "courbe" ? f.epaisseur : 0;
+    const xs = f.points.map((q) => q[0]), ys = f.points.map((q) => q[1]);
+    return [Math.min(...xs) - e, Math.min(...ys) - e, Math.max(...xs) + e, Math.max(...ys) + e];
+  }
+  if (f.type === "pose") return [f.c[0] - f.r, f.c[1] - f.r, f.c[0] + f.r, f.c[1] + f.r];
+  return [Infinity, Infinity, -Infinity, -Infinity];
 }
 
 function dedans(f: Forme, x: number, y: number): boolean {
@@ -280,6 +307,15 @@ function dedans(f: Forme, x: number, y: number): boolean {
       return !(f.moins ?? []).some((m) => (x - m.c[0]) ** 2 + (y - m.c[1]) ** 2 < m.r * m.r);
     }
     case "polygone": return dansPoly(x, y, f.points);
+    case "courbe": {
+      for (let i = 1; i < f.points.length; i++) {
+        const p = f.points[i - 1]!, q = f.points[i]!, vx = q[0] - p[0], vy = q[1] - p[1], L2 = vx * vx + vy * vy || 1;
+        const t = Math.max(0, Math.min(1, ((x - p[0]) * vx + (y - p[1]) * vy) / L2));
+        if (Math.hypot(x - p[0] - vx * t, y - p[1] - vy * t) <= f.epaisseur / 2) return true;
+      }
+      return false;
+    }
+    default: return false;
   }
 }
 
@@ -292,9 +328,10 @@ export function dessiner(formes: Forme[], W: number, H: number, k: number, fond 
   const F = rgb(fond);
   for (let i = 0; i < w * h; i++) { data[i * 4] = F[0]!; data[i * 4 + 1] = F[1]!; data[i * 4 + 2] = F[2]!; data[i * 4 + 3] = 255; }
   for (const f0 of formes) {
-    const f = (f0.type === "trait" || f0.type === "arc") && f0.epaisseur < minPx ? { ...f0, epaisseur: minPx } : f0;
+    if (!("couleur" in f0)) continue;
+    const f = (f0.type === "trait" || f0.type === "arc" || f0.type === "courbe") && f0.epaisseur < minPx ? { ...f0, epaisseur: minPx } : f0;
     const [x0, y0, x1, y1] = cadreForme(f);
-    const c = rgb(f.couleur);
+    const c = rgb((f as { couleur: string }).couleur);
     const X0 = Math.max(0, Math.floor(x0 * k)), Y0 = Math.max(0, Math.floor(y0 * k)), X1 = Math.min(w - 1, Math.ceil(x1 * k)), Y1 = Math.min(h - 1, Math.ceil(y1 * k));
     for (let Y = Y0; Y <= Y1; Y++) for (let X = X0; X <= X1; X++) {
       if (!dedans(f, (X + 0.5) / k, (Y + 0.5) / k)) continue;
@@ -327,10 +364,67 @@ export function traitsEnVecteurs(formes: Forme[], k: number, mmPx: number): Plan
       const pts: [number, number][] = [];
       for (let i = 0; i <= n; i++) { const t = ((f.de + (ouv * i) / n) * Math.PI) / 180; pts.push([(f.c[0] + Math.cos(t) * f.r) * k, (f.c[1] + Math.sin(t) * f.r) * k]); }
       out.push({ type: "polyline", points: pts, color: f.couleur, width: largeur(f.epaisseur) });
+    } else if (f.type === "courbe") {
+      // courbes des motifs fins (volutes, rinceaux) : épaisseur DESSINÉE (pas mesurée sur le flou) ; < 1 mm point triple, sinon satin
+      const mm = f.epaisseur * k * mmPx;
+      const pts = (f.fermee ? [...f.points, f.points[0]!] : f.points).map(([x, y]) => [x * k, y * k] as [number, number]);
+      out.push({ type: "polyline", points: pts, color: f.couleur, width: (mm < 1 ? 0.7 : Math.min(4, mm)) / mmPx });
     }
   }
   return out;
 }
 
 /** Surfaces seules (disques, rectangles, polygones) : ce sont elles que le tracé découpe proprement. */
-export const surfaces = (formes: Forme[]) => formes.filter((f) => f.type !== "trait" && f.type !== "arc");
+export const surfaces = (formes: Forme[]) => formes.filter((f) => f.type !== "trait" && f.type !== "arc" && f.type !== "courbe");
+
+/** Déplie les motifs répétés et les damiers en formes simples (copies EXACTES du motif dessiné une fois). */
+export function deplier(formes: Forme[]): Forme[] {
+  const motifs = new Map<string, Extract<Forme, { type: "motif" }>>();
+  for (const f of formes) if (f.type === "motif") motifs.set(f.nom, f);
+  const out: Forme[] = [];
+  for (const f of formes) {
+    if (f.type === "motif") continue;
+    if (f.type === "damier") {
+      const [x0, y0, x1, y1] = f.box, c = f.cellule;
+      for (let j = 0; y0 + j * c < y1 - 0.01; j++) for (let i = 0; x0 + i * c < x1 - 0.01; i++)
+        // cases légèrement débordantes : les coins se touchent, le damier devient UNE zone (l'aiguille passe de case en case sans coupe)
+        if ((i + j) % 2 === 0) { const e = c * 0.08; out.push({ type: "rectangle", box: [x0 + i * c - e, y0 + j * c - e, Math.min(x1, x0 + (i + 1) * c) + e, Math.min(y1, y0 + (j + 1) * c) + e], couleur: f.couleur }); }
+      continue;
+    }
+    if (f.type !== "pose") { out.push(lisserForme(f)); continue; }
+    const m = motifs.get(f.motif);
+    if (!m) continue;
+    const base: Forme[] = [...m.formes];
+    if (m.miroir) for (const g of m.formes) base.push(transformer(g, (p) => [-p[0], p[1]], -1, 1));
+    const n = m.symetrie ?? 1;
+    for (let k = 0; k < n; k++) {
+      const a = ((f.angle ?? 0) + (360 * k) / n) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a), sc = f.r / 100;
+      const T = (p: Pt): Pt => [f.c[0] + (p[0] * ca - p[1] * sa) * sc, f.c[1] + (p[0] * sa + p[1] * ca) * sc];
+      for (const g of base) out.push(lisserForme(transformer(g, T, 1, sc, (a * 180) / Math.PI)));
+    }
+  }
+  return out;
+}
+
+function lisserForme(f: Forme): Forme {
+  if (f.type === "polygone" && f.lisse) return { type: "polygone", points: lisser(f.points, true, 3) as Pt[], couleur: f.couleur };
+  if (f.type === "courbe" && f.lisse) return { ...f, points: lisser(f.fermee ? [...f.points, f.points[0]!] : f.points, !!f.fermee, 3) as Pt[], lisse: false };
+  return f;
+}
+
+/** Applique une transformation (rotation + échelle, ou miroir sx = -1) à une forme simple. */
+function transformer(f: Forme, T: (p: Pt) => Pt, sx: number, sc: number, rot = 0): Forme {
+  switch (f.type) {
+    case "disque": return { type: "disque", c: T(f.c), r: f.r * sc, couleur: f.couleur };
+    case "arc": {
+      // miroir : l'angle t devient 180 - t et le sens s'inverse
+      const de = sx < 0 ? 180 - f.a : f.de + rot, a = sx < 0 ? 180 - f.de : f.a + rot;
+      return { ...f, c: T(f.c), r: f.r * sc, de: ((de % 360) + 360) % 360, a: ((a % 360) + 360) % 360, epaisseur: f.epaisseur * sc };
+    }
+    case "trait": return { ...f, de: T(f.de), a: T(f.a), epaisseur: f.epaisseur * sc };
+    case "rectangle": { const [x0, y0, x1, y1] = f.box; return { type: "polygone", points: [T([x0, y0]), T([x1, y0]), T([x1, y1]), T([x0, y1])], couleur: f.couleur }; }
+    case "polygone": return { ...f, points: f.points.map(T) };
+    case "courbe": return { ...f, points: f.points.map(T), epaisseur: f.epaisseur * sc };
+    default: return f;
+  }
+}
