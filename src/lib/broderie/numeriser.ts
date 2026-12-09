@@ -224,12 +224,46 @@ async function reconstituer(designId: string, cv: HTMLCanvasElement, consigne: s
   } catch { return null; }
 }
 
+/** Cadre (x0,y0,x1,y1) de ce qui n'est pas le fond uni d'une image (coin = couleur du fond). */
+function cadreDessin(cv: HTMLCanvasElement): [number, number, number, number] {
+  const W = cv.width, H = cv.height, d = cv.getContext("2d")!.getImageData(0, 0, W, H).data;
+  const f = [d[0]!, d[1]!, d[2]!];
+  let x0 = W, y0 = H, x1 = 0, y1 = 0;
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) {
+    const i = (y * W + x) * 4;
+    if (Math.abs(d[i]! - f[0]!) + Math.abs(d[i + 1]! - f[1]!) + Math.abs(d[i + 2]! - f[2]!) > 60) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  }
+  return x1 > x0 && y1 > y0 ? [x0, y0, x1, y1] : [0, 0, W, H];
+}
+
+/** Le modèle d'image peut étirer le dessin : on le recadre sur la broderie et on lui redonne
+ *  exactement les proportions mesurées sur la photo (cadres de l'IA). */
+function auxProportions(d: HTMLCanvasElement, zones: [number, number, number, number][], photo: HTMLCanvasElement): HTMLCanvasElement {
+  const [x0, y0, x1, y1] = cadreDessin(d);
+  const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+  let ratio = bw / bh;
+  if (zones.length) {
+    const zx0 = Math.min(...zones.map((z) => z[0])), zy0 = Math.min(...zones.map((z) => z[1])), zx1 = Math.max(...zones.map((z) => z[2])), zy1 = Math.max(...zones.map((z) => z[3]));
+    ratio = ((zx1 - zx0) * photo.width) / Math.max(1, (zy1 - zy0) * photo.height);
+  }
+  const marge = 0.04, H = 1400, W = Math.max(64, Math.round(H * ratio));
+  const out = document.createElement("canvas");
+  out.width = Math.round(W * (1 + 2 * marge)); out.height = Math.round(H * (1 + 2 * marge));
+  const g = out.getContext("2d")!;
+  const p = d.getContext("2d")!.getImageData(0, 0, 1, 1).data;
+  g.fillStyle = `rgb(${p[0]},${p[1]},${p[2]})`; g.fillRect(0, 0, out.width, out.height);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(d, x0, y0, bw, bh, W * marge, H * marge, W, H);
+  return out;
+}
+
 /** Propose le dessin reconstitué au client (2 essais au plus). Renvoie le dessin accepté, ou null pour garder la photo. */
-async function dessinValide(designId: string, cv: HTMLCanvasElement, nom: string, valider: Validation, onEtape: (e: Etape) => void, progression: number): Promise<HTMLCanvasElement | null> {
+async function dessinValide(designId: string, cv: HTMLCanvasElement, nom: string, valider: Validation, onEtape: (e: Etape) => void, progression: number, zones: [number, number, number, number][] = []): Promise<HTMLCanvasElement | null> {
   for (let essai = 0; essai < 2; essai++) {
     onEtape({ message: `L'IA reconstitue le dessin exact (${NOMS_EMPLACEMENTS[nom] ?? nom})… environ 1 minute`, progression });
-    const d = await reconstituer(designId, cv, `Embroidery location: ${NOMS_EMPLACEMENTS[nom] ?? nom}.`);
-    if (!d) return null;
+    const d0 = await reconstituer(designId, cv, `Embroidery location: ${NOMS_EMPLACEMENTS[nom] ?? nom}.`);
+    if (!d0) return null;
+    const d = auxProportions(d0, zones, cv);
     onEtape({ message: "Vérifiez le dessin reconstitué…", progression });
     const rep = await valider(cv, d, nom);
     if (rep === "dessin") return d;
@@ -280,12 +314,12 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   const filsIA = [...new Set(Object.values(choix).filter((v) => v !== "fond"))];
   let reconstitue = false;
   if (valider) {
-    const d = await dessinValide(designId, photo0, principal.nom, valider, onEtape, 0.26);
+    const d = await dessinValide(designId, photo0, principal.nom, valider, onEtape, 0.26, zones);
     if (d) {
       reconstitue = true;
       zones = []; // le dessin ne contient que la broderie
       cadreMm = largeurCm * 10 * 1.08;
-      photo = aLaBonneTaille(toCanvas(d, 1400), cadreMm / 10);
+      photo = aLaBonneTaille(d, cadreMm / 10);
       img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
       ({ carte, groupes, lab } = regrouper(img));
       choix = filsIA.length ? choixDepuisFils(groupes, filsIA) : choixAuto(groupes);
@@ -300,7 +334,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   // son dessin « au propre » s'écartait de l'original (test boubou bleu ciel). Elle guide seulement.
   const enCours: Promise<Plan | null> = MISE_AU_PROPRE_IA ? vectoriser(designId, photo0, largeurCm, tissus) : Promise.resolve(null);
   await pause();
-  let reglages: Reglages = { symetrie: true, biais: BIAIS_FIL, zones };
+  let reglages: Reglages = { symetrie: !reconstitue, biais: BIAIS_FIL, zones };
   const planA = tracer(img, carte, choix, cadreMm, groupes, lab, reglages);
   const fA = planA.elements.length ? await fabriquer(planA, largeurCm, titre, tissu) : null;
   const planB = await enCours;
@@ -332,7 +366,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   } else if (methode === "trace" && v) {
     // 4b. tracé direct : l'IA règle le logiciel qui refait le tracé
     const biais = reglages.biais ?? BIAIS_FIL;
-    const suivant: Reglages = { zones, symetrie: v.symetrie, perles: v.rendu === "perles" && v.photo_suffisante !== false, biais: v.finesse === "plus_fin" ? biais * 1.7 : v.finesse === "plus_plein" ? biais / 1.5 : biais };
+    const suivant: Reglages = { zones, symetrie: v.symetrie && !reconstitue, perles: v.rendu === "perles" && v.photo_suffisante !== false, biais: v.finesse === "plus_fin" ? biais * 1.7 : v.finesse === "plus_plein" ? biais / 1.5 : biais };
     const change = suivant.biais !== biais || suivant.symetrie !== reglages.symetrie || !!suivant.perles !== !!reglages.perles;
     if (change && (v.note ?? 0) < 9) {
       onEtape({ message: "Correction automatique du tracé…", progression: 0.72 });
@@ -366,8 +400,8 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
       const mmMotif = mmParPx * e.largeurPx;
       let source = e.cv, zonesE = e.zones;
       if (reconstitue && valider) {
-        const d = await dessinValide(designId, e.cv, e.nom, valider, onEtape, 0.86);
-        if (d) { source = toCanvas(d, 1400); zonesE = []; mmCadre = mmMotif * 1.08; }
+        const d = await dessinValide(designId, e.cv, e.nom, valider, onEtape, 0.86, e.zones);
+        if (d) { source = d; zonesE = []; mmCadre = mmMotif * 1.08; }
       }
       const ph = aLaBonneTaille(source, mmCadre / 10);
       const im: Img = { data: ph.getContext("2d")!.getImageData(0, 0, ph.width, ph.height).data, width: ph.width, height: ph.height };
