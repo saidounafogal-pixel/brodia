@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM, LOCALISER_SYSTEM, VECTORISER_REGLES, RECONSTITUER_LOIS, FICHE_SYSTEM, GEOMETRIE_SYSTEM } from "@/lib/broderie/prompts";
+import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM, LOCALISER_SYSTEM, VECTORISER_REGLES, RECONSTITUER_LOIS, FICHE_SYSTEM, GEOMETRIE_SYSTEM, GEOMETRIE_CORRECTION } from "@/lib/broderie/prompts";
 
 type Img = { label: string; data: string };
-type Body = { kind: "analyse" | "correction" | "fils" | "controle" | "localiser" | "vectoriser" | "reconstituer" | "fiche" | "geometrie"; consigne?: string; modeleFiche?: "gpt" | "claude"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown };
+type Body = { kind: "analyse" | "correction" | "fils" | "controle" | "localiser" | "vectoriser" | "reconstituer" | "fiche" | "geometrie"; consigne?: string; modeleFiche?: "gpt" | "claude"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown; formes?: unknown[] };
 
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 
@@ -212,11 +212,19 @@ export const Route = createFileRoute("/api/ia")({
           const t0 = Date.now();
           // la description peut dépasser 100 s : connexion gardée ouverte (espaces), puis le JSON
           const travail = (async () => {
-            const g = await claude(GEOMETRIE_SYSTEM, images.slice(0, 4), `Photo de ${Number(body.W) || 0} × ${Number(body.H) || 0} pixels. Décris les formes.`, 12000, undefined, 170_000);
-            let formes: unknown[] = [], geometrique = false;
-            try { const x = extractJson(g.texte) as { geometrique?: unknown; formes?: unknown[] }; geometrique = x.geometrique === true; if (Array.isArray(x.formes)) formes = x.formes.slice(0, 200); } catch { /* illisible */ }
+            const correction = Array.isArray(body.formes);
+            const g = correction
+              ? await claude(GEOMETRIE_CORRECTION, images.slice(0, 3), `Photo de ${Number(body.W) || 0} × ${Number(body.H) || 0} pixels. Ta liste actuelle :\n${JSON.stringify(body.formes).slice(0, 30000)}\nVérifie et corrige.`, 14000, undefined, 170_000)
+              : await claude(GEOMETRIE_SYSTEM, images.slice(0, 4), `Photo de ${Number(body.W) || 0} × ${Number(body.H) || 0} pixels. Décris les formes.`, 12000, undefined, 170_000);
+            let formes: unknown[] = [], geometrique = false, corrections: string[] = [];
+            try {
+              const x = extractJson(g.texte) as { geometrique?: unknown; formes?: unknown[]; corrections?: unknown[] };
+              geometrique = x.geometrique === true || (correction && Array.isArray(x.formes));
+              if (Array.isArray(x.formes)) formes = x.formes.slice(0, 200);
+              if (Array.isArray(x.corrections)) corrections = x.corrections.slice(0, 12).map((v) => String(v).slice(0, 160));
+            } catch { /* illisible */ }
             await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "geometrie", model: g.model, input_tokens: g.tin, output_tokens: g.tout, cost_usd: g.cout ?? null, ok: !g.erreur, error: g.erreur ?? (geometrique ? null : "non géométrique"), duration_ms: Date.now() - t0 } as never);
-            return { geometrique, formes };
+            return { geometrique, formes, corrections };
           })();
           const enc = new TextEncoder();
           const flux = new ReadableStream({

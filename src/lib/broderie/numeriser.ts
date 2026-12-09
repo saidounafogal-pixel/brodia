@@ -279,47 +279,73 @@ const MODELE_FICHE: "gpt" | "claude" = "claude";
 
 /** Numérisation géométrique (comme Claude à la main) : Claude décrit les formes, le logiciel les ajuste au pixel
  *  et dessine le motif parfait, dans le même cadre que la photo. null si la broderie n'est pas géométrique. */
-async function dessinGeometrique(designId: string, photo0: HTMLCanvasElement, cadreMm: number, onEtape: (e: Etape) => void, progression: number): Promise<{ cv: HTMLCanvasElement; fondCv: HTMLCanvasElement; couleurs: string[]; formes: Forme[]; k: number } | null> {
+async function dessinGeometrique(designId: string, photo0: HTMLCanvasElement, cadreMm: number, onEtape: (e: Etape) => void, progression: number): Promise<{ cv: HTMLCanvasElement; fondCv: HTMLCanvasElement; couleurs: string[]; formes: Forme[]; k: number; corrections: string[] } | null> {
   onEtape({ message: "L'IA mesure les formes de la broderie…", progression });
   try {
     const W = photo0.width, H = photo0.height;
-    const r = await fetch("/api/ia", {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
-      body: JSON.stringify({ kind: "geometrie", designId, W, H, images: [
-        { label: `Photo de la broderie (${W}×${H} px) :`, data: jpegBase64(photo0, 0.9) },
-        { label: "Même photo avec quadrillage gradué en pixels :", data: jpegBase64(gridded(photo0), 0.85) },
-        ...zooms(photo0),
-      ] }),
-    });
-    if (!r.ok) return null;
-    const j = JSON.parse((await r.text()).trim()) as { geometrique?: boolean; formes?: unknown };
-    if (!j.geometrique) return null;
-    const f0 = lireFormes(j.formes);
-    if (f0.length < 3) return null;
-    onEtape({ message: "Ajustement des formes sur la photo…", progression });
-    await pause();
+    const appel = async (corps: Record<string, unknown>) => {
+      const r = await fetch("/api/ia", {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
+        body: JSON.stringify({ kind: "geometrie", designId, W, H, ...corps }),
+      });
+      if (!r.ok) return null;
+      return JSON.parse((await r.text()).trim()) as { geometrique?: boolean; formes?: unknown; corrections?: string[] };
+    };
+    const j = await appel({ images: [
+      { label: `Photo de la broderie (${W}×${H} px) :`, data: jpegBase64(photo0, 0.9) },
+      { label: "Même photo avec quadrillage gradué en pixels :", data: jpegBase64(gridded(photo0), 0.85) },
+      ...zooms(photo0),
+    ] });
+    if (!j?.geometrique) return null;
+    let formes = lireFormes(j.formes);
+    if (formes.length < 3) return null;
     const img0: Img = { data: photo0.getContext("2d")!.getImageData(0, 0, W, H).data, width: W, height: H };
-    const f1 = ajuster(img0, f0);
-    const couleurs = [...new Set(f1.map((f) => f.couleur))];
-    // fond du dessin : la teinte la plus éloignée de tous les fils
-    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-    const fond = ["#efece6", "#1e1e1e", "#3a6ea5", "#9fd18b"].reduce((best, c) => {
-      const d = (x: string) => Math.min(...couleurs.map((k) => Math.hypot(...rgb(x).map((v, i) => v - rgb(k)[i]!))));
-      return d(c) > d(best) ? c : best;
-    });
-    const mmPx = cadreMm / W;
-    const k = Math.min(8, mmPx / 0.12, 2400 / Math.max(W, H));
     const versCanvas = (d: Img) => {
       const cv = document.createElement("canvas");
       cv.width = d.width; cv.height = d.height;
       const id = cv.getContext("2d")!.createImageData(d.width, d.height); id.data.set(d.data); cv.getContext("2d")!.putImageData(id, 0, 0);
       return cv;
     };
+    // fond du dessin : la teinte la plus éloignée de tous les fils
+    const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const fondPour = (couleurs: string[]) => ["#efece6", "#1e1e1e", "#3a6ea5", "#9fd18b"].reduce((best, c) => {
+      const d = (x: string) => Math.min(...couleurs.map((k) => Math.hypot(...rgb(x).map((v, i) => v - rgb(k)[i]!))));
+      return d(c) > d(best) ? c : best;
+    });
+    const mmPx = cadreMm / W;
+    const k = Math.min(8, mmPx / 0.12, 2400 / Math.max(W, H));
+    // Autocorrection : Claude compare son dessin à la photo (superposition) et corrige sa liste, comme un numériseur relit son travail
+    const corrections: string[] = [];
+    for (let passe = 0; passe < 2; passe++) {
+      onEtape({ message: passe ? "L'IA revérifie son dessin…" : "L'IA vérifie son dessin sur la photo…", progression });
+      await pause();
+      const f1 = ajuster(img0, formes);
+      const apercu = versCanvas(dessiner(f1, W, H, 1, fondPour([...new Set(f1.map((f) => f.couleur))]), 0.9 / mmPx));
+      const sup = document.createElement("canvas");
+      sup.width = W; sup.height = H;
+      const g = sup.getContext("2d")!; g.drawImage(photo0, 0, 0); g.globalAlpha = 0.5; g.drawImage(apercu, 0, 0);
+      const c = await appel({ formes: f1, images: [
+        { label: `Photo de la broderie (${W}×${H} px) :`, data: jpegBase64(photo0, 0.9) },
+        { label: "Dessin produit par ta liste (même cadre) :", data: jpegBase64(apercu, 0.9) },
+        { label: "Superposition : dessin à 50 % sur la photo :", data: jpegBase64(sup, 0.9) },
+      ] });
+      const f2 = c?.formes ? lireFormes(c.formes) : [];
+      const faites = (c?.corrections ?? []).filter((x) => x && !/^aucune/i.test(x));
+      if (f2.length < 3 || !faites.length) { formes = f1; break; }
+      corrections.push(...faites);
+      formes = f2;
+      if (passe === 1) formes = ajuster(img0, formes);
+    }
+    onEtape({ message: "Dessin parfait des formes…", progression });
+    await pause();
+    const f1 = formes;
+    const couleurs = [...new Set(f1.map((f) => f.couleur))];
+    const fond = fondPour(couleurs);
     // dessin complet pour la validation du client ; surfaces seules pour le tracé (traits et arcs posés en vecteurs)
     const cv = versCanvas(dessiner(f1, W, H, k, fond, 0.9 / mmPx));
     const fondCv = versCanvas(dessiner(surfaces(f1), W, H, k, fond));
-    return { cv, fondCv, couleurs, formes: f1, k };
+    return { cv, fondCv, couleurs, formes: f1, k, corrections };
   } catch { return null; }
 }
 
@@ -382,6 +408,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   // 1 bis a. Broderie géométrique (cercles, arcs, traits) : formes décrites par Claude, ajustées au pixel, dessin parfait
   let essayerGPT = !!valider;
   let geoTraits: Plan["elements"] = [];
+  let geoCorrections: string[] = [];
   if (valider) {
     const geo = await dessinGeometrique(designId, photo0, cadreMm, onEtape, 0.24);
     if (geo) {
@@ -392,6 +419,8 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
         zones = [];
         photo = geo.fondCv; // même cadre que la photo : cadreMm inchangé
         geoTraits = traitsEnVecteurs(geo.formes, geo.k, cadreMm / geo.fondCv.width);
+        geoCorrections = geo.corrections;
+        console.log("GEOMETRIE corrections", JSON.stringify(geo.corrections));
         img = { data: photo.getContext("2d")!.getImageData(0, 0, photo.width, photo.height).data, width: photo.width, height: photo.height };
         ({ carte, groupes, lab } = regrouper(img));
         choix = choixDepuisFils(groupes, geo.couleurs);
@@ -454,7 +483,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   let plan = methode === "ia" ? planB! : planA;
   let { pattern, cv } = methode === "ia" ? fB! : fA!;
   let v = methode === "ia" ? vB : vA;
-  let controle: Controle | null = v ? { ...v, passes: 1, corrige: [], methode } : null;
+  let controle: Controle | null = v ? { ...v, passes: 1, corrige: geoCorrections.length ? [`dessin vérifié et corrigé par l'IA (${geoCorrections.length} correction${geoCorrections.length > 1 ? "s" : ""})`] : [], methode } : null;
 
   const compare: AutreEmplacement[] = [];
   if (planClaude) {

@@ -152,3 +152,18 @@ Règles :
 - N'invente rien : seulement ce qui est brodé sur la photo.
 
 Réponds uniquement en JSON : {"geometrique": true, "formes": [...]}`;
+
+/** Autocorrection de la numérisation géométrique : Claude compare son dessin à la photo et corrige sa liste. */
+export const GEOMETRIE_CORRECTION = `Tu es numériseur de broderie professionnel et tu vérifies TON PROPRE travail avant de le livrer.
+On te donne : la photo de la broderie, le dessin produit à partir de ta liste de formes (même cadre, mêmes pixels), la superposition des deux (dessin à 50 % sur la photo), et ta liste de formes actuelle (JSON).
+
+Compare zone par zone, comme un contrôleur qualité exigeant :
+- forme manquante (un disque, un arc, un trait, un filet fin oublié) -> ajoute-la ;
+- forme en trop (qui n'existe pas sur la photo, ou tissu, encolure, couture) -> retire-la ;
+- position, rayon, longueur, angles de début et de fin d'un arc, épaisseur -> corrige au pixel près en lisant la superposition (les bords doivent coïncider) ;
+- couleur de fil fausse -> corrige ;
+- superposition : l'ordre doit reproduire ce qui passe devant/derrière sur la photo (la dernière forme est dessus) ; un croissant visible (disque derrière un autre) doit avoir le bon décalage ;
+- continuité : un trait ou un arc continu sur la photo doit être UNE seule forme continue.
+
+Mêmes formats et mêmes coordonnées (pixels de la photo) que ta liste. Renvoie la liste COMPLÈTE corrigée (toutes les formes, pas seulement les changements), et la liste des corrections faites :
+{"geometrique": true, "corrections": ["..."], "formes": [...]}`;
