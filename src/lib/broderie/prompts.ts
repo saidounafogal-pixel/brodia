@@ -87,7 +87,8 @@ Sur les boubous, l'encolure, la patte de boutonnage et le plastron sont très so
 Ce qui N'EST PAS de la broderie : le tissu lui-même, les coutures, plis, poches et leurs passepoils, les boutons, un col en tissu uni sans fil, le mannequin, la personne, le pantalon, le fond, les accessoires, les logos et étiquettes de la marque.
 Cherche PARTOUT : devant (poitrine, ventre, plastron), manches et avant-bras, épaules, dos, bas du vêtement. Une bande brodée le long d'une manche est un motif à part entière.
 Pour chaque motif, indique son emplacement sur le vêtement (chaque emplacement se brode dans son propre cadre de machine) :
-"devant" (poitrine, ventre, plastron, bas du devant), "manche_gauche" et "manche_droite" (gauche/droite DE L'IMAGE), "dos", "col" (seulement si des motifs en fil sont brodés sur le col), "autre".
+"devant" (poitrine, ventre, plastron, bas du devant), "devant_gauche" et "devant_droit", "manche_gauche" et "manche_droite" (gauche/droite DE L'IMAGE), "dos", "col" (seulement si des motifs en fil sont brodés sur le col), "autre".
+Règle générale des pièces : une broderie se brode sur UNE pièce de tissu à la fois. Si des motifs sont séparés par une ouverture, une patte de boutonnage, une fermeture ou une couture qui sépare deux pièces (chemise ou veste ouverte devant, gilet, caftan ouvert), chaque pièce est un emplacement à part ("devant_gauche", "devant_droit"). Un boubou ou une tunique d'une seule pièce devant reste "devant".
 Réponds uniquement en JSON : {"motifs": [{"nom": "description courte en français", "emplacement": "devant", "box_2d": [ymin, xmin, ymax, xmax]}]}
 Coordonnées normalisées de 0 à 1000 (0,0 = haut gauche de l'image). Un cadre par motif distinct, au plus près du motif mais sans jamais le couper. Liste vide si aucune broderie.`;
 
@@ -157,6 +158,15 @@ Galons :
 - {"type":"damier","box":[x0,y0,x1,y1],"cellule":C,"couleur":"#rrggbb"} : cases de C pixels, case du coin haut gauche pleine. Compte les cases sur le zoom pour trouver C exactement (largeur du galon / nombre de cases).
 - Épaisseur E en pixels de la photo (ou en unités du repère local dans un motif).
 
+Lois générales de fidélité (valables pour TOUTE broderie, quel que soit le sujet) :
+- Les plus petits détails comptent : examine chaque élément sur les zooms et décris tout ce qui est brodé (petits points, petits traits, hachures, nervures, dentelures, contours fins). Un détail oublié est une faute.
+- Texture du fil : une zone faite de brins ou de traits séparés avec le tissu visible entre eux (hachures, rayures, franges, plumes, nervures, points comptés) n'est JAMAIS un aplat : décris chaque brin par un trait ou une courbe, et laisse le tissu entre eux. N'emploie une surface pleine (disque, polygone, rectangle) que si le fil couvre entièrement la zone.
+- Forme du trajet : ce qui est ondulé ou arrondi sur la photo est une courbe "lisse" ; un angle vif n'existe que s'il est vif sur la photo.
+- Épaisseur : chaque trait garde l'épaisseur réelle du fil sur la photo ; ne l'épaissis jamais. Un trait fin reste fin.
+- Éléments composés : un élément fait de plusieurs parties (cercle + rayons, contour + remplissage, tige + feuilles, cœur + pétales) est décrit partie par partie ; aucune partie ne manque.
+- Espaces : un espace de tissu visible entre deux éléments est conservé (ils ne se touchent pas et ne se chevauchent pas s'ils sont séparés sur la photo).
+- Proportions : tailles, écarts et alignements relevés sur la photo, pas devinés.
+
 Règles :
 - Couleur = couleur du FIL (sans ombre ni reflet), même valeur exacte pour un même fil ; 2 à 4 fils en général.
 - Ne décris JAMAIS : le tissu, l'ouverture de l'encolure, les coutures, passepoils, boutons, poches, étiquettes, logos, le mannequin, le cintre, le fond, et un autre vêtement (pantalon…).
@@ -175,7 +185,12 @@ Compare zone par zone, comme un contrôleur qualité exigeant :
 - position, rayon, longueur, angles de début et de fin d'un arc, épaisseur -> corrige au pixel près en lisant la superposition (les bords doivent coïncider) ;
 - couleur de fil fausse -> corrige ;
 - superposition : l'ordre doit reproduire ce qui passe devant/derrière sur la photo (la dernière forme est dessus) ; un croissant visible (disque derrière un autre) doit avoir le bon décalage ;
-- continuité : un trait ou un arc continu sur la photo doit être UNE seule forme continue.
+- continuité : un trait ou un arc continu sur la photo doit être UNE seule forme continue ;
+- texture : une zone faite de brins séparés (hachures, rayures, franges, nervures) dessinée en aplat est une FAUTE -> remplace-la par ses brins ; un aplat réel reste un aplat ;
+- épaisseur : un trait plus épais que sur la photo -> amincis-le ; tracé ondulé rendu anguleux -> courbe lisse ;
+- éléments composés : une partie manquante (le cercle d'un soleil, le contour d'une forme, une nervure) -> ajoute-la ;
+- espaces : deux éléments séparés sur la photo qui se touchent sur le dessin -> rétablis l'écart ;
+- petits détails : regarde chaque élément de près, le moindre point ou trait oublié doit être ajouté.
 
 - motifs répétés : corrige le dessin du motif lui-même (repère local) si toutes ses copies ont le même défaut ; corrige la pose (centre, rayon, angle) si une seule copie est décalée.
 

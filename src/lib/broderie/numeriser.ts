@@ -113,8 +113,8 @@ export function aLaBonneTaille(photo: HTMLCanvasElement, largeurCm: number): HTM
 /** L'IA repère la broderie sur la photo (vêtement entier, mannequin…) et on recadre dessus. */
 /** Un emplacement du vêtement (devant, manche gauche…) : sa photo recadrée et les cadres de ses motifs. */
 export type Emplacement = { nom: string; cv: HTMLCanvasElement; zones: [number, number, number, number][]; largeurPx: number; cadrePx: number };
-const ORDRE_EMPLACEMENTS = ["devant", "poitrine", "col", "manche_gauche", "manche_droite", "dos", "autre"];
-export const NOMS_EMPLACEMENTS: Record<string, string> = { methode_gpt: "Fiche GPT", methode_claude: "Fiche Claude", devant: "Devant", poitrine: "Poitrine", col: "Col", manche_gauche: "Manche gauche", manche_droite: "Manche droite", dos: "Dos", autre: "Autre" };
+const ORDRE_EMPLACEMENTS = ["devant", "devant_gauche", "devant_droit", "poitrine", "col", "manche_gauche", "manche_droite", "dos", "autre"];
+export const NOMS_EMPLACEMENTS: Record<string, string> = { methode_gpt: "Fiche GPT", methode_claude: "Fiche Claude", devant: "Devant", devant_gauche: "Devant gauche", devant_droit: "Devant droit", poitrine: "Poitrine", col: "Col", manche_gauche: "Manche gauche", manche_droite: "Manche droite", dos: "Dos", autre: "Autre" };
 
 /** L'IA repère chaque broderie et son emplacement sur le vêtement ; un recadrage par emplacement
  *  (chaque emplacement se brode dans son propre cadre de machine). */
@@ -547,7 +547,16 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
       let mmCadre = mmParPx * e.cadrePx;
       const mmMotif = mmParPx * e.largeurPx;
       let source = e.cv, zonesE = e.zones, netE = false;
-      if (reconstitue && valider) {
+      // même méthode que le motif principal : dessin géométrique de Claude (formes, motifs répétés), sinon dessin GPT
+      let geoE: Plan["elements"] = [], geoOk = false, filsE: string[] | null = null;
+      if (reconstitue && valider && geoActif) {
+        const g = await dessinGeometrique(designId, e.cv, mmCadre, onEtape, 0.86);
+        if (g && (await valider(e.cv, g.cv, e.nom)) === "dessin") {
+          source = g.fondCv; zonesE = []; netE = true; geoOk = true;
+          geoE = traitsEnVecteurs(g.formes, g.k, mmCadre / g.fondCv.width); filsE = g.couleurs;
+        }
+      }
+      if (reconstitue && valider && !geoOk) {
         const d = await dessinValide(designId, e.cv, e.nom, valider, onEtape, 0.86, e.zones);
         if (d) { source = d; zonesE = []; mmCadre = mmMotif * 1.08; netE = true; }
       }
@@ -555,7 +564,8 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
       const im: Img = { data: ph.getContext("2d")!.getImageData(0, 0, ph.width, ph.height).data, width: ph.width, height: ph.height };
       const rg = regrouper(im);
       const filsPrincipaux = [...new Set(Object.values(choix).filter((v) => v !== "fond"))];
-      const pl = tracer(im, rg.carte, filsPrincipaux.length ? choixDepuisFils(rg.groupes, filsPrincipaux) : choixAuto(rg.groupes), mmCadre, rg.groupes, rg.lab, netE ? { ...reglages, zones: zonesE, net: true, biais: 1, symetrie: false } : { ...reglages, zones: zonesE, net: false, biais: reglages.net ? BIAIS_FIL : (reglages.biais ?? BIAIS_FIL), symetrie: reglages.net ? true : reglages.symetrie !== false });
+      const pl0 = tracer(im, rg.carte, filsE ? choixDepuisFils(rg.groupes, filsE) : filsPrincipaux.length ? choixDepuisFils(rg.groupes, filsPrincipaux) : choixAuto(rg.groupes), mmCadre, rg.groupes, rg.lab, netE ? { ...reglages, zones: zonesE, net: true, biais: 1, symetrie: false, ...(geoOk ? { large: 1.5 } : {}) } : { ...reglages, zones: zonesE, net: false, biais: reglages.net ? BIAIS_FIL : (reglages.biais ?? BIAIS_FIL), symetrie: reglages.net ? true : reglages.symetrie !== false });
+      const pl: Plan = geoE.length ? { ...pl0, elements: [...pl0.elements, ...geoE] } : pl0;
       if (!pl.elements.length) continue;
       const f = await fabriquer(pl, mmMotif / 10, `${titre} ${NOMS_EMPLACEMENTS[e.nom] ?? e.nom}`, tissu);
       autres.push({ nom: e.nom, largeurMm: mmMotif, plan: pl, pattern: f.pattern, stats: stats(f.pattern), dst: new Blob([writeDST(f.pattern) as BlobPart]), exp: new Blob([writeEXP(f.pattern) as BlobPart]), apercu: await blob(f.cv) });

@@ -30,7 +30,11 @@ export function Visionneuse({ pattern, onCouleur, hauteur = "h-[62vh]", tissu, t
   const boite = useRef<HTMLDivElement>(null);
   const segs = useMemo(() => segments(pattern), [pattern]);
   const diag = useMemo(() => diagnostiquer(pattern), [pattern]);
-  const [fond, setFond] = useState<(typeof FONDS)[number]["k"]>("sombre");
+  // fond de départ : clair si les fils sont surtout foncés (fil noir invisible sur fond sombre), sombre sinon
+  const [fond, setFond] = useState<(typeof FONDS)[number]["k"]>(() => {
+    const ls = (pattern.threads ?? []).map((h) => { const v = parseInt(String(h).replace("#", ""), 16); return Number.isFinite(v) ? 0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255) : 128; });
+    return ls.length && ls.reduce((a, b) => a + b, 0) / ls.length < 90 ? "tissu" : "sombre";
+  });
   const [grille, setGrille] = useState(false);
   const [voirSauts, setVoirSauts] = useState(false);
   const [rot, setRot] = useState(0);
