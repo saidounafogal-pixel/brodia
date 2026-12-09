@@ -9,7 +9,7 @@ import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { useProfile } from "@/lib/profile";
 import { numeriser, telecharger, NOMS_EMPLACEMENTS, type Resultat, type Etape, type Validation } from "@/lib/broderie/numeriser";
 import { toCanvas } from "@/lib/broderie/render";
-import { importerReference, moteurDepuisAdresse, type MoteurNumerisation } from "@/lib/broderie/import-test";
+import { moteurDepuisAdresse, type MoteurNumerisation } from "@/lib/broderie/import-test";
 import { CADRES, tenue, decouper, fabriquerMorceaux } from "@/lib/broderie/decoupe";
 import { writeDST, writeEXP } from "@/lib/broderie/formats";
 import { stats as statsPattern } from "@/lib/broderie/design";
@@ -23,18 +23,7 @@ function Numeriser() {
   const input = useRef<HTMLInputElement>(null);
   const getCanvas = useRef<(() => HTMLCanvasElement) | null>(null);
   const [src, setSrc] = useState<string | null>(null);
-  const [modeTest, setModeTest] = useState(false);
   const moteur: MoteurNumerisation = moteurDepuisAdresse("");
-  const [modeles, setModeles] = useState<{atelier?:string;openrouter?:boolean}|null>(null);
-  const [reference, setReference] = useState("");
-  const [importEnCours, setImportEnCours] = useState(false);
-  useEffect(()=>{
-    const params=new URLSearchParams(location.search);
-    setModeTest(params.get("test")==="1");
-    if(params.get("test")==="1"){
-      fetch("/api/ia",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(setModeles).catch(()=>setModeles(null));
-    }
-  },[]);
   useEffect(()=>()=>{if(src?.startsWith("blob:"))URL.revokeObjectURL(src);},[src]);
   const [largeur, setLargeur] = useState(15);
   const [titre, setTitre] = useState("");
@@ -54,13 +43,6 @@ function Numeriser() {
     setSrc(URL.createObjectURL(f));
   };
 
-  async function chargerReference() {
-    if(importEnCours || !reference.trim())return;
-    setImportEnCours(true);
-    try{choisir(await importerReference(reference));setReference("");toast.success("Photo de référence chargée.");}
-    catch(e){toast.error(e instanceof Error?e.message:"Image non accessible. Vérifiez le lien ou utilisez le fichier local.");}
-    finally{setImportEnCours(false);}
-  }
   async function lancer() {
     if (!getCanvas.current) return;
     if (profile && profile.credits < 1) { toast.error("Plus de crédits : rechargez votre compte."); return; }
@@ -86,24 +68,15 @@ function Numeriser() {
 
   return (
     <div className="space-y-4 animate-float-in">
-      <PageTitle eyebrow="Sur mesure par l'IA" title="Numériser une broderie" sub="Une photo nette, de face, recadrée sur le motif : c'est la clé d'un fichier parfait." />
+      <PageTitle eyebrow="Sur mesure par l'IA" title="Numériser une broderie" sub="Ajoutez une photo de la broderie à reproduire." />
 
-      {modeTest && <section className="card-atelier space-y-3 p-4" aria-label="Mode de test BrodIA">
-        <p className="font-semibold text-primary">Mode test Atelier · v1</p>
-        <p className="text-sm font-semibold">Moteur actif : Atelier (GPT)</p>
-        <p className="text-xs text-muted-foreground" role="status">Modèle configuré côté serveur : {modeles ? modeles.atelier??"non confirmé" : "non confirmé"}{modeles?.openrouter===false?" · OpenRouter indisponible":""}</p>
-        <label className="block text-sm" htmlFor="reference-photo">Importer une photo de référence (URL HTTPS autorisant CORS ou données image base64)</label>
-        <textarea id="reference-photo" className="field min-h-20" rows={3} value={reference} onChange={e=>setReference(e.target.value)} placeholder="https://… ou data:image/jpeg;base64,…" autoComplete="off" spellCheck={false}/>
-        <button type="button" className="btn-ligne w-full py-3" disabled={importEnCours||!reference.trim()} onClick={()=>void chargerReference()}>{importEnCours?"Import en cours…":"Charger la photo de référence"}</button>
-        <p className="text-xs text-muted-foreground">Import dans ce navigateur, sans publication. Aucun appel IA avant Numériser. Le crédit et la validation habituels restent obligatoires.</p>
-      </section>}
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => choisir(e.target.files?.[0])} />
       {!src ? (
         <button onClick={() => input.current?.click()} className="group relative w-full overflow-hidden rounded-[1.8rem] dashed-gold bg-white/[0.03] px-6 py-12 text-center transition active:scale-[0.99]">
           <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-primary/15 blur-3xl" />
           <div className="btn-or mx-auto h-16 w-16 !rounded-2xl"><Camera className="h-7 w-7" /></div>
           <p className="mt-4 font-display text-xl font-semibold">Choisir ou prendre une photo</p>
-          <p className="mt-1 text-sm text-muted-foreground">Capture Pinterest, boubou, chemise… JPG ou PNG</p>
+          <p className="mt-1 text-sm text-muted-foreground">Depuis votre galerie ou votre appareil photo</p>
         </button>
       ) : (
         <div className="space-y-3">
@@ -112,6 +85,7 @@ function Numeriser() {
         </div>
       )}
 
+      {src && <>
       <div className="card-atelier space-y-4 p-5">
         <label className="block">
           <span className="text-sm font-semibold">Nom de la broderie</span>
@@ -134,10 +108,11 @@ function Numeriser() {
       {profile && profile.credits < 1 && (
         <p className="text-center text-sm text-destructive">Plus de crédits. <Link to="/compte" className="font-bold underline">Recharger</Link></p>
       )}
-      <p className="text-center text-xs text-muted-foreground">Si l'IA échoue, le crédit est rendu automatiquement.</p>
+      <p className="text-center text-xs text-muted-foreground">Vérifiez le dessin avant de créer votre fichier.</p>
+      </>}
       {!src && (
         <div className="card-atelier p-5">
-          <p className="font-display text-lg font-semibold">Pour un fichier parfait</p>
+          <p className="font-display text-lg font-semibold">Conseils pour une bonne photo</p>
           <ul className="mt-3 space-y-2.5 text-sm text-muted-foreground">
             {["Photo de face, sans angle ni pli sur le motif", "Bonne lumière, sans reflet ni flou", "Recadrez au plus près de la broderie", "Indiquez la largeur réelle voulue sur le vêtement"].map((t) => (
               <li key={t} className="flex gap-2.5"><span className="mt-1.5 h-1.5 w-3 shrink-0 rounded-full bg-primary" />{t}</li>
