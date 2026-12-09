@@ -181,8 +181,58 @@ export class Design {
     }
     if (last && prev) { lock(last, prev); st.push([last[0] * 10, last[1] * 10, TRIM]); }
     if (this.ordreAtelier && (!st.some(s => s[2] === STITCH) || st.length > 90000)) throw Error("Motif vide ou trop dense : réduisez la zone à numériser.");
-    return normalize({ stitches: st, threads, name: this.name, fabric: this.fabric });
+    const pattern = normalize({ stitches: st, threads, name: this.name, fabric: this.fabric });
+    return this.ordreAtelier ? sécuriserAtelier(pattern) : pattern;
   }
+}
+
+/** Dernier contrôle sur les coordonnées réelles (0,1 mm), après arrondi machine.
+ *  Le nettoyage flottant d'un bloc ne voit pas les collisions après arrondi,
+ *  ni les points d'arrêt rajoutés par l'assembleur. Préserve les trajets et
+ *  ne déplace une piqûre que dans un voisinage de 0,28 mm.
+ *  Ne s'applique pas au moteur historique.
+ */
+export function sécuriserAtelier(pattern: Pattern): Pattern {
+  const st = pattern.stitches, out: Stitch[] = [];
+  const cartes = new Map<string, Map<string, number>>();
+  let ci = 0, x = 0, y = 0, prev: Pt | null = null;
+  const offsets: Pt[] = [];
+  for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) offsets.push([dx, dy]);
+  offsets.sort((a,b) => Math.hypot(...a)-Math.hypot(...b));
+  const cell = (p: Pt) => `${Math.floor(p[0]/4)},${Math.floor(p[1]/4)}`;
+  const jump = (tx:number,ty:number) => {
+    const n=Math.max(1,Math.ceil(Math.max(Math.abs(tx-x),Math.abs(ty-y))/115));
+    const ox=x,oy=y;
+    for(let k=1;k<=n;k++){x=Math.round(ox+(tx-ox)*k/n);y=Math.round(oy+(ty-oy)*k/n);out.push([x,y,JUMP]);}
+  };
+  for(let i=0;i<st.length;i++){
+    const [sx,sy,c]=st[i]!;
+    if(c===JUMP){jump(sx,sy);prev=null;continue;}
+    if(c!==STITCH){
+      out.push([x,y,c]);prev=null;
+      if(c===COLOR_CHANGE)ci++;
+      continue;
+    }
+    const fil=pattern.threads[ci]??String(ci);
+    let occ=cartes.get(fil);if(!occ){occ=new Map();cartes.set(fil,occ);}
+    const next=st[i+1]?.[2]===STITCH?st[i+1]!:null;
+    const good=(p:Pt)=> {
+      const d=Math.hypot(p[0]-x,p[1]-y);
+      return (!prev || d>=4) && d<=45.5 && (occ!.get(cell(p))??0)<5 &&
+        (!next || Math.hypot(p[0]-next[0],p[1]-next[1])<=48);
+    };
+    let q:Pt|undefined;
+    for(const [dx,dy] of offsets){const p:Pt=[sx+dx,sy+dy];if(good(p)){q=p;break;}}
+    if(!q){
+      // Une piqûre redondante peut être supprimée si le trajet reste court.
+      // Sinon on refuse le fichier plutôt que de coudre une longue diagonale.
+      if(prev && (!next || Math.hypot(next[0]-x,next[1]-y)<=43))continue;
+      throw Error("Atelier : trajet trop dense ou trop long pour la machine. Agrandissez le motif.");
+    }
+    const k=cell(q);occ.set(k,(occ.get(k)??0)+1);
+    x=q[0];y=q[1];out.push([x,y,STITCH]);prev=q;
+  }
+  return {...pattern,stitches:out};
 }
 
 /** Points intermédiaires tous les `pas` mm le long du chemin, avec un décalage de phase (évite de repiquer les mêmes trous). */
