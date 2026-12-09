@@ -310,8 +310,8 @@ export function cadreFormes(formes: Forme[]): [number, number, number, number] {
  *  Coordonnées du dessin à l'échelle k ; mmPx = millimètres par pixel du dessin. */
 export function traitsEnVecteurs(formes: Forme[], k: number, mmPx: number): Plan["elements"] {
   const out: Plan["elements"] = [];
-  // filets fins (< 1,4 mm mesurés : le flou de la photo épaissit les traits) : point triple (bean), fin et bien visible ; au-delà : satin à la largeur mesurée
-  const largeur = (e: number) => { const mm = e * k * mmPx; return (mm < 1.4 ? 0.7 : Math.min(2.5, mm)) / mmPx; };
+  // filets (< 2,5 mm mesurés : le flou de la photo épaissit les traits, un filet brodé est fin) : point triple (bean), fin et bien visible ; au-delà : satin à la largeur mesurée
+  const largeur = (e: number) => { const mm = e * k * mmPx; return (mm < 2.5 ? 0.7 : Math.min(3, mm * 0.7)) / mmPx; };
   for (const f of formes) {
     if (f.type === "trait") {
       out.push({ type: "polyline", points: [[f.de[0] * k, f.de[1] * k], [f.a[0] * k, f.a[1] * k]], color: f.couleur, width: largeur(f.epaisseur) });
