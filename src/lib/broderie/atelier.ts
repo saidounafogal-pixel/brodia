@@ -78,6 +78,8 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number):Plan {
       if(elements.length>=1800||total>30000)throw Error("Motif trop complexe : recadrez une zone.");
       if(type==="tatami"){
         const holes=list(t["trous"]??[],50).map(h=>pts(h,3).map(p=>check(T(p))));
+        total += holes.reduce((n,h)=>n+h.length,0);
+        if(total>30000)throw Error("Motif trop complexe : recadrez une zone.");
         const a=finite(t["angle"])?t["angle"]:45;
         elements.push({type:"polygon",points,color,holes,angle:(miroir?180-a:a)+angle});
       }else if(type==="satin"||type==="droit"){
@@ -102,6 +104,7 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number):Plan {
     }else throw Error("Élément atelier inconnu.");
   }
   if(!elements.length)throw Error("Aucune broderie reconnue.");
+  if(elements.every(e=>e.color.toLowerCase()===fabric.toLowerCase()))throw Error("La couleur du fil ne se distingue pas du tissu.");
   return {fabric,elements,moteur:"atelier"};
 }
 
