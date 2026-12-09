@@ -1,8 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM, LOCALISER_SYSTEM, VECTORISER_REGLES, RECONSTITUER_LOIS, FICHE_SYSTEM, GEOMETRIE_SYSTEM, GEOMETRIE_CORRECTION } from "@/lib/broderie/prompts";
 
+import { ATELIER_SYSTEM } from "@/lib/broderie/atelier-prompt";
+const modeleAtelier = () => process.env["OPENROUTER_ATELIER_MODEL"] || "openai/gpt-6.2-astra";
+
 type Img = { label: string; data: string };
-type Body = { kind: "analyse" | "correction" | "fils" | "controle" | "localiser" | "vectoriser" | "reconstituer" | "fiche" | "geometrie"; consigne?: string; modeleFiche?: "gpt" | "claude"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown; formes?: unknown[] };
+type Body = { moteur?: "atelier"; kind: "analyse" | "correction" | "fils" | "controle" | "localiser" | "vectoriser" | "reconstituer" | "fiche" | "geometrie"; consigne?: string; modeleFiche?: "gpt" | "claude"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown; formes?: unknown[] };
 
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 
@@ -92,7 +95,7 @@ export const Route = createFileRoute("/api/ia")({
       // diagnostic : quelles clés d'IA le serveur voit (oui/non seulement, jamais la valeur)
       GET: async () => Response.json({
         openrouter: !!process.env["OPENROUTER_API_KEY"], gemini: !!process.env["GEMINI_API_KEY"], anthropic: !!process.env["ANTHROPIC_API_KEY"],
-        modele: process.env["OPENROUTER_MODEL"] || "anthropic/claude-opus-5.5",
+        modele: process.env["OPENROUTER_MODEL"] || "anthropic/claude-opus-5.5", atelier: modeleAtelier(),
       }),
       POST: async ({ request }) => {
         const apiKey = process.env["ANTHROPIC_API_KEY"];
@@ -110,7 +113,7 @@ export const Route = createFileRoute("/api/ia")({
 
         // Repérage de la broderie sur la photo entière (avant toute numérisation, sans crédit)
         if (body.kind === "localiser") {
-          const g = await ia(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 2048);
+          const g = body.moteur === "atelier" ? await claude(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 4096, modeleAtelier()) : await ia(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 2048);
           let motifs: unknown[] = [];
           try {
             const x = extractJson(g.texte) as unknown;
@@ -213,6 +216,13 @@ export const Route = createFileRoute("/api/ia")({
           // la description peut dépasser 100 s : connexion gardée ouverte (espaces), puis le JSON
           const travail = (async () => {
             const correction = Array.isArray(body.formes);
+            if (body.moteur === "atelier") {
+              const g = await claude(ATELIER_SYSTEM, images, `Photo de ${Number(body.W) || 0} × ${Number(body.H) || 0} pixels. Largeur du recadrage : ${Number(body.widthCm) || 15} cm. ${correction ? "Le client demande une nouvelle reconstruction : vérifie tous les détails." : ""}`, 18000, modeleAtelier(), 170_000);
+              let atelier: unknown = null;
+              try { if (!g.erreur) atelier = extractJson(g.texte); } catch { /* JSON invalide */ }
+              await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "geometrie", model: g.model, input_tokens: g.tin, output_tokens: g.tout, cost_usd: g.cout ?? null, ok: !!atelier && !g.erreur, error: g.erreur ?? (atelier ? null : "plan atelier illisible"), duration_ms: Date.now() - t0 } as never);
+              return { atelier, erreur: g.erreur ?? (atelier ? null : "Plan illisible") };
+            }
             const g = correction
               ? await claude(GEOMETRIE_CORRECTION, images.slice(0, 3), `Photo de ${Number(body.W) || 0} × ${Number(body.H) || 0} pixels. Ta liste actuelle :\n${JSON.stringify(body.formes).slice(0, 30000)}\nVérifie et corrige.`, 14000, undefined, 170_000)
               : await claude(GEOMETRIE_SYSTEM, images.slice(0, 4), `Photo de ${Number(body.W) || 0} × ${Number(body.H) || 0} pixels. Décris les formes.`, 12000, undefined, 170_000);
@@ -296,7 +306,8 @@ export const Route = createFileRoute("/api/ia")({
           await supabaseAdmin.from("designs").update({ corrections: d.corrections + 1 }).eq("id", designId);
           const t1 = Date.now();
           let ok = false, erreur: string | null = null, rep: unknown = null;
-          const g = await ia(CONTROLE_SYSTEM, images.slice(0, 2), "Contrôle la simulation et donne les réglages." + (await memoireAtelier(supabaseAdmin)), 2048);
+          const consigne = "Contrôle la simulation et donne les réglages." + (await memoireAtelier(supabaseAdmin));
+          const g = body.moteur === "atelier" ? await claude(CONTROLE_SYSTEM, images.slice(0, 2), consigne, 4096, modeleAtelier()) : await ia(CONTROLE_SYSTEM, images.slice(0, 2), consigne, 2048);
           const gModel = g.model, tin = g.tin, tout = g.tout;
           erreur = g.erreur;
           if (!erreur) try {
@@ -320,9 +331,10 @@ export const Route = createFileRoute("/api/ia")({
 
         // Sans clé Claude : Gemini (si GEMINI_API_KEY), sinon choix automatique des fils. Le tracé direct fonctionne dans tous les cas.
         const geminiKey = process.env["GEMINI_API_KEY"];
-        if (!apiKey && (geminiKey || process.env["OPENROUTER_API_KEY"]) && body.kind === "fils") {
+        if ((body.moteur === "atelier" || !apiKey) && (geminiKey || process.env["OPENROUTER_API_KEY"]) && body.kind === "fils") {
           const t1 = Date.now();
-          const g = await ia(FILS_SYSTEM, images, filsPrompt((body.groupes ?? []).slice(0, 16), body.proposition ?? {}), 2048);
+          const consigne = filsPrompt((body.groupes ?? []).slice(0, 16), body.proposition ?? {});
+          const g = body.moteur === "atelier" ? await claude(FILS_SYSTEM, images, consigne, 4096, modeleAtelier()) : await ia(FILS_SYSTEM, images, consigne, 2048);
           const gModel = g.model, tin = g.tin, tout = g.tout, sortie = g.texte;
           let ok = false, erreur: string | null = g.erreur;
           if (!erreur) try {
