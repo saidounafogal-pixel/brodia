@@ -165,7 +165,9 @@ function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: str
               {res.controle.defauts.map((d) => <li key={d} className="flex gap-2"><span className="mt-2 h-1 w-2 shrink-0 rounded-full bg-primary" />{d}</li>)}
             </ul>
           )}
-          {res.controle.note < 7 && <p className="mt-2 text-xs text-muted-foreground">Pour un meilleur résultat : une photo plus nette, prise de près et bien de face.</p>}
+          {res.controle.photo_suffisante === false ? (
+            <p className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">Photo trop éloignée : le dessin fin de cette broderie n'est pas lisible, le fichier ne peut pas être fidèle. Prenez un gros plan de la broderie seule, bien de face (le crédit de cette numérisation vous sera rendu sur demande).</p>
+          ) : res.controle.note < 7 && <p className="mt-2 text-xs text-muted-foreground">Pour un meilleur résultat : une photo plus nette, prise de près et bien de face.</p>}
         </div>
       )}
       <button onClick={() => telecharger(f.dst, `${nom}.dst`)} className="btn-or w-full py-4 text-lg">

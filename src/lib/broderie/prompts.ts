@@ -76,7 +76,9 @@ Réglages possibles :
 - Ne compte pas comme défaut l'absence des boutons, des poches, de leurs passepoils ou d'un col en tissu uni. En revanche une encolure ou une patte brodée (bande de fil) absente EST un défaut.
 - "symetrie": true si l'original est une rosace ou un mandala (motif répété régulièrement autour d'un centre), sinon false.
 - "rendu": "perles" si les surfaces de l'original sont faites de petites perles, de points noués ou de rangées de petits points (broderie perlée, typique des boubous) ; "plein" si ce sont des surfaces lisses (satin, remplissage serré).
-Réponds uniquement en JSON : {"note": entier 0 à 10 (fidélité et propreté de la simulation), "defauts": [phrases courtes en français, 5 au plus, précises : où et quoi], "finesse": "plus_fin"|"plus_plein"|"ok", "symetrie": true|false, "rendu": "perles"|"plein"}`;
+- "rendu": choisis "perles" UNIQUEMENT pour de vraies perles rondes ou points noués bien visibles ; un galon, une tresse, un point de croix ou un remplissage ajouré = "plein".
+- "photo_suffisante": false si la photo est trop éloignée ou trop petite pour lire le dessin fin de la broderie (motifs internes d'un galon réduits à quelques pixels, traits doubles collés) ; aucun logiciel ne peut alors être fidèle, il faut un gros plan.
+Réponds uniquement en JSON : {"note": entier 0 à 10 (fidélité et propreté de la simulation), "defauts": [phrases courtes en français, 5 au plus, précises : où et quoi], "finesse": "plus_fin"|"plus_plein"|"ok", "symetrie": true|false, "rendu": "perles"|"plein", "photo_suffisante": true|false}`;
 
 /** Repérage : où est la broderie sur la photo (le reste = vêtement, mannequin, décor). */
 export const LOCALISER_SYSTEM = `Tu repères les broderies sur la photo d'un vêtement.

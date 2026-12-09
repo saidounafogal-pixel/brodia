@@ -218,7 +218,7 @@ export const Route = createFileRoute("/api/ia")({
           const gModel = g.model, tin = g.tin, tout = g.tout;
           erreur = g.erreur;
           if (!erreur) try {
-            const x = extractJson(g.texte) as { note?: unknown; defauts?: unknown; finesse?: unknown; symetrie?: unknown; rendu?: unknown };
+            const x = extractJson(g.texte) as { note?: unknown; defauts?: unknown; finesse?: unknown; symetrie?: unknown; rendu?: unknown; photo_suffisante?: unknown };
             const note = Number(x.note);
             if (Number.isFinite(note)) {
               ok = true;
@@ -228,6 +228,7 @@ export const Route = createFileRoute("/api/ia")({
                 finesse: ["plus_fin", "plus_plein"].includes(String(x.finesse)) ? String(x.finesse) : "ok",
                 symetrie: x.symetrie !== false,
                 rendu: x.rendu === "perles" ? "perles" : "plein",
+                photo_suffisante: x.photo_suffisante !== false,
               };
             } else erreur = "note absente";
           } catch (e) { erreur = e instanceof Error ? e.message.slice(0, 200) : "erreur"; }

@@ -18,7 +18,7 @@ export type Resultat = {
 /** Fichier d'un autre emplacement du vêtement (manche, dos…), brodé dans son propre cadre. */
 export type AutreEmplacement = { nom: string; plan: Plan; pattern: Pattern; stats: ReturnType<typeof stats>; dst: Blob; exp: Blob; apercu: Blob };
 /** Verdict du contrôle qualité par l'IA (elle règle le logiciel, elle ne dessine pas). */
-export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" };
+export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; photo_suffisante?: boolean; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" };
 
 async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTMLCanvasElement): Promise<Omit<Controle, "passes" | "corrige"> | null> {
   try {
@@ -276,7 +276,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   } else if (methode === "trace" && v) {
     // 4b. tracé direct : l'IA règle le logiciel qui refait le tracé
     const biais = reglages.biais ?? BIAIS_FIL;
-    const suivant: Reglages = { zones, symetrie: v.symetrie, perles: v.rendu === "perles", biais: v.finesse === "plus_fin" ? biais * 1.7 : v.finesse === "plus_plein" ? biais / 1.5 : biais };
+    const suivant: Reglages = { zones, symetrie: v.symetrie, perles: v.rendu === "perles" && v.photo_suffisante !== false, biais: v.finesse === "plus_fin" ? biais * 1.7 : v.finesse === "plus_plein" ? biais / 1.5 : biais };
     const change = suivant.biais !== biais || suivant.symetrie !== reglages.symetrie || !!suivant.perles !== !!reglages.perles;
     if (change && (v.note ?? 0) < 9) {
       onEtape({ message: "Correction automatique du tracé…", progression: 0.72 });
