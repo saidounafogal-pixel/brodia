@@ -20,6 +20,12 @@ jobs:
       - run: npx tsc --noEmit -p .
       - run: npm run build
       - run: npx --yes tsx scripts/reference-check.ts
+      - name: Régression des anciens moteurs
+        run: |
+          mkdir -p reference-output
+          node --input-type=module -e 'import sharp from "sharp"; import {writeFileSync} from "node:fs"; const svg="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"240\" height=\"320\"><rect width=\"240\" height=\"320\" fill=\"#17213a\"/><circle cx=\"120\" cy=\"80\" r=\"35\" fill=\"#dedbd1\"/><rect x=\"50\" y=\"140\" width=\"140\" height=\"100\" fill=\"#c4a04b\"/><path d=\"M40 280 L200 280\" stroke=\"#eeeeee\" stroke-width=\"5\"/></svg>"; await sharp(Buffer.from(svg)).png().toFile("reference-output/smoke.png"); writeFileSync("reference-output/smoke-formes.json",JSON.stringify([{type:"disque",c:[120,80],r:35,couleur:"#dedbd1"},{type:"rectangle",box:[50,140,190,240],couleur:"#c4a04b"},{type:"trait",de:[40,280],a:[200,280],couleur:"#eeeeee",epaisseur:5}]))'
+          npx --yes tsx scripts/trace-check.ts reference-output/smoke.png reference-output/trace-smoke 100
+          BRUT=1 npx --yes tsx scripts/geo-check.ts reference-output/smoke.png reference-output/smoke-formes.json reference-output/geo-smoke 100
       - name: Fichiers de comparaison
         if: always()
         uses: actions/upload-artifact@v4
