@@ -46,7 +46,7 @@ function Numeriser() {
   async function lancer() {
     if (!getCanvas.current) return;
     if (profile && profile.credits < 1) { toast.error("Plus de crédits : rechargez votre compte."); return; }
-    const photo = toCanvas(getCanvas.current(), 1000);
+    const photo = toCanvas(getCanvas.current(), 1600);
     setEtape({ message: "Préparation…", progression: 0.03 });
     try {
       const r = await numeriser(photo, largeur, titre.trim() || "Broderie", setEtape, tissu, valider, moteur);
@@ -54,7 +54,7 @@ function Numeriser() {
       toast.success("Votre fichier est prêt !");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "La numérisation a échoué.");
+      toast.error(e instanceof Error && !/^(failed|failed to fetch|load failed|networkerror|network error)$/i.test(e.message.trim()) ? e.message : "La connexion a été interrompue. Vérifiez vos fichiers et vos crédits avant de réessayer.");
     } finally {
       setEtape(null);
       void qc.invalidateQueries({ queryKey: ["profil"] });

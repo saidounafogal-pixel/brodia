@@ -5,6 +5,7 @@ import { ATELIER_SYSTEM, AUDIT_DESSIN_ATELIER } from "@/lib/broderie/atelier-pro
 import { requeteAtelierAutorisee } from "@/lib/broderie/import-test";
 import { ATELIER_MODELES, ATELIER_MAX_APPELS_DESIGN, politiqueAtelier, messageAtelier } from "@/lib/broderie/politique-atelier";
 import { lirePlanAtelier } from "@/lib/broderie/atelier";
+import { reprisePossible } from "@/lib/broderie/photo-adaptative";
 const modeleAtelier = () => ATELIER_MODELES.principal.model;
 
 type Img = { label: string; data: string };
@@ -104,7 +105,7 @@ export const Route = createFileRoute("/api/ia")({
       // diagnostic : quelles clés d'IA le serveur voit (oui/non seulement, jamais la valeur)
       GET: async () => Response.json({
         openrouter: !!process.env["OPENROUTER_API_KEY"],
-        modele: modeleAtelier(), atelier: modeleAtelier(), moteur_actif: "atelier", strategie: "economique-v1", modeles: ATELIER_MODELES,
+        modele: modeleAtelier(), atelier: modeleAtelier(), moteur_actif: "atelier", strategie: "adaptative-v2", modeles: ATELIER_MODELES,
       }),
       POST: async ({ request }) => {
         const apiKey = process.env["ANTHROPIC_API_KEY"];
@@ -121,12 +122,17 @@ export const Route = createFileRoute("/api/ia")({
         // Garder les anciens handlers dans le dépôt ne les rend pas accessibles.
         if (!requeteAtelierAutorisee(body)) return Response.json({ error: "Ce parcours de numérisation est désactivé. Actualisez la page pour utiliser Atelier." }, { status: 409 });
         if (!process.env["OPENROUTER_API_KEY"]) return Response.json({error:"Le service Atelier est temporairement indisponible."},{status:503});
-        const images = (body.images ?? []).filter((i) => typeof i?.data === "string" && i.data.length > 100).slice(0, 4);
+        const images = (Array.isArray(body.images)?body.images:[]).filter((i) => typeof i?.data === "string" && i.data.length > 100).slice(0, 4);
         if (!images.length) return Response.json({ error: "Image manquante." }, { status: 400 });
 
         // Repérage de la broderie sur la photo entière (avant toute numérisation, sans crédit)
         if (body.kind === "localiser") {
-          const g = body.moteur === "atelier" ? await appelAtelier("localiser",LOCALISER_SYSTEM,images.slice(0,1),"Repère les broderies.") : await ia(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 2048);
+          const premier = body.moteur === "atelier" ? await appelAtelier("localiser",LOCALISER_SYSTEM,images.slice(0,1),"Repère les broderies, même si la photo est compressée ou de résolution modérée.") : await ia(LOCALISER_SYSTEM, images.slice(0, 1), "Repère les broderies.", 2048);
+          let g=premier;
+          if(body.moteur==="atelier"&&premier.erreur&&reprisePossible(premier.erreur)){
+            await supabaseAdmin.from("ai_calls").insert({user_id:user.userId,design_id:null,kind:"localiser",model:premier.model,input_tokens:premier.tin,output_tokens:premier.tout,cost_usd:premier.cout??null,ok:false,error:premier.erreur} as never);
+            g=await appelAtelier("localiser",LOCALISER_SYSTEM,images.slice(0,1),"Repère les motifs visibles et leurs emplacements, même sur une photo de résolution modérée.",true);
+          }
           let motifs: unknown[] = [];
           try {
             const x = extractJson(g.texte) as unknown;
@@ -135,7 +141,11 @@ export const Route = createFileRoute("/api/ia")({
             if (Array.isArray(liste)) motifs = liste.slice(0, 20);
           } catch { /* vide */ }
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: null, kind: "localiser", model: g.model, input_tokens: g.tin, output_tokens: g.tout, ...({ cost_usd: g.cout ?? null } as object), ok: !g.erreur && motifs.length > 0, error: g.erreur ?? (motifs.length ? null : "aucun motif : " + g.texte.slice(0, 300)) });
-          if(body.moteur==="atelier" && g.erreur)return Response.json({error:messageAtelier(g.erreur)},{status:g.erreur.startsWith("402")?402:502});
+          if(body.moteur==="atelier" && g.erreur){
+            // Le recadrage utilisateur reste exploitable en cas de panne du repérage facultatif.
+            if(reprisePossible(g.erreur))return Response.json({motifs:[],repli:"recadrage_client"});
+            return Response.json({error:messageAtelier(g.erreur)},{status:g.erreur.startsWith("402")?402:502});
+          }
           return Response.json({ motifs });
         }
 
@@ -241,7 +251,7 @@ export const Route = createFileRoute("/api/ia")({
             if (body.moteur === "atelier") {
               const W=Number(body.W),H=Number(body.H);
               if(!Number.isFinite(W)||!Number.isFinite(H)||W<1||H<1||W>1600||H>1600)return {atelier:null,erreur:"Dimensions de photo invalides."};
-              const g=await appelAtelier("geometrie",ATELIER_SYSTEM,images,`Photo de ${W} × ${H} pixels. Largeur du recadrage : ${Number(body.widthCm)||15} cm. ${correction?"Nouvelle reconstruction : contrôle les proportions, les détails, les espaces vides et la répétition exacte.":""}`,correction);
+              const g=await appelAtelier("geometrie",ATELIER_SYSTEM,images,`Photo de ${W} × ${H} pixels. Largeur du recadrage : ${Number(body.widthCm)||15} cm. ${correction?"Seconde analyse : exploite la vue de contraste, les zooms et les motifs répétés. Ne rejette pas pour un simple flou. Contrôle les proportions, les détails et les espaces vides. Observations du premier essai : "+String(body.consigne??"").slice(0,800):""}`,correction);
               let atelier:unknown=null, invalide:string|null=null, insuffisant=false;
               if(!g.erreur)try{
                 const raw=extractJson(g.texte) as Record<string,unknown>;
@@ -251,10 +261,10 @@ export const Route = createFileRoute("/api/ia")({
               }catch(e){invalide=e instanceof Error?e.message:"Plan illisible";}
               await supabaseAdmin.from("ai_calls").insert({user_id:user.userId,design_id:designId,kind:"geometrie",model:g.model,input_tokens:g.tin,output_tokens:g.tout,cost_usd:g.cout??null,ok:!!atelier,error:g.erreur??invalide,duration_ms:Date.now()-t0} as never);
               if(atelier)return {atelier,erreur:null};
-              // Une seule reprise plus forte si le plan est illisible ; jamais sur un refus 402.
-              if(!correction&&!insuffisant&&(!g.erreur||g.erreur==="Réponse tronquée"))return {atelier:null,reprendre:true,erreur:"Plan à reconstruire."};
+              // Une seule reprise plus forte, y compris si le premier modèle déclare la photo insuffisante. Jamais sur 402 ou erreur de clé.
+              if(!correction&&reprisePossible(g.erreur))return {atelier:null,reprendre:true,erreur:"Seconde analyse nécessaire."};
               const {error:refundError}=await supabaseAdmin.rpc("refund_design",{_design_id:designId});
-              const msg=insuffisant?"Photo trop floue : rapprochez-vous de la broderie.":messageAtelier(g.erreur);
+              const msg=insuffisant?"Aucun motif identifiable malgré les deux analyses. Essayez un cadrage différent.":messageAtelier(g.erreur);
               return {atelier:null,erreur:msg+(refundError?"":" Votre crédit a été rendu.")};
             }
             const g = correction
@@ -274,7 +284,15 @@ export const Route = createFileRoute("/api/ia")({
           const flux = new ReadableStream({
             async start(c) {
               const tic = setInterval(() => c.enqueue(enc.encode(" ")), 8000);
-              try { c.enqueue(enc.encode(JSON.stringify(await travail))); } finally { clearInterval(tic); c.close(); }
+              try { c.enqueue(enc.encode(JSON.stringify(await travail))); }
+              catch(e){
+                // Toujours renvoyer un JSON lisible si la reconstruction serveur échoue.
+                console.error("Atelier reconstruction:",e instanceof Error?e.message.slice(0,150):"erreur");
+                if(body.moteur==="atelier"){
+                  const {error:refundError}=await supabaseAdmin.rpc("refund_design",{_design_id:designId});
+                  try{c.enqueue(enc.encode(JSON.stringify({atelier:null,erreur:"La reconstruction a été interrompue côté serveur."+(refundError?"":" Votre crédit a été rendu.")})));}catch{/* flux fermé */}
+                }
+              } finally { clearInterval(tic); try{c.close();}catch{/* flux fermé */} }
             },
           });
           return new Response(flux, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });

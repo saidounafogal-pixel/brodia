@@ -8,6 +8,7 @@ import { lireFormes, ajuster, dessiner, traitsEnVecteurs, surfaces, deplier, typ
 import { chargerPolices } from "./fonts";
 import { lirePlanAtelier, dessinAtelier } from "./atelier";
 import { correctionUtile } from "./politique-atelier";
+import { ameliorerPixels, erreurEtape } from "./photo-adaptative";
 import { moteurDepuisAdresse, type MoteurNumerisation } from "./import-test";
 import { diagnostiquer } from "./analyse";
 import { stats, type Pattern } from "./design";
@@ -160,10 +161,10 @@ async function reperer(photo: HTMLCanvasElement, atelier = false): Promise<Empla
       const cv = document.createElement("canvas");
       cv.width = cw; cv.height = ch;
       cv.getContext("2d")!.drawImage(photo, X0, Y0, cw, ch, 0, 0, cw, ch);
-      res.push({ nom, cv: toCanvas(cv, 1000), zones, largeurPx: ((x1 - x0) / 1000) * W, cadrePx: cw });
+      res.push({ nom, cv: toCanvas(cv, atelier?1600:1000), zones, largeurPx: ((x1 - x0) / 1000) * W, cadrePx: cw });
     }
     return res.length ? res : tout;
-  } catch(e) {if(atelier)throw e;return tout;}
+  } catch(e) {if(atelier)throw erreurEtape(e,"le repérage des motifs");return tout;}
 }
 
 const MISE_AU_PROPRE_IA = false;
@@ -175,6 +176,29 @@ function zooms(photo: HTMLCanvasElement) {
     ? [[0, 0, W, Math.round(H * (0.5 + m)), "moitié haute"], [0, Math.round(H * (0.5 - m)), W, H, "moitié basse"]]
     : [[0, 0, Math.round(W * (0.5 + m)), H, "moitié gauche"], [Math.round(W * (0.5 - m)), 0, W, H, "moitié droite"]];
   return parts.map(([x0, y0, x1, y1, nom]) => ({ label: `Zoom sur la ${nom} (graduations = coordonnées de la photo entière) :`, data: jpegBase64(zoomGradue(photo, x0, y0, x1, y1), 0.85) }));
+}
+
+/** Vues complémentaires, sans quadrillage qui puisse masquer un fil fin. */
+function vuesAtelier(photo:HTMLCanvasElement){
+  const W=photo.width,H=photo.height;
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;
+  const g=cv.getContext("2d")!;
+  g.drawImage(photo,0,0);
+  const pixels=g.getImageData(0,0,W,H);
+  pixels.data.set(ameliorerPixels(pixels.data,W,H));g.putImageData(pixels,0,0);
+  const regions: [number,number,number,number][] = H>=W
+    ? [[0,0,W,Math.ceil(H*.60)],[0,Math.floor(H*.40),W,H]]
+    : [[0,0,Math.ceil(W*.60),H],[Math.floor(W*.40),0,W,H]];
+  return [
+    {label:`Photo originale ${W} × ${H} px (référence couleurs et géométrie)`,data:jpegBase64(photo,.94)},
+    {label:"Même photo, contraste et netteté modérés, repère identique (aide à la lecture, pas une nouvelle géométrie)",data:jpegBase64(cv,.9)},
+    ...regions.map(([x0,y0,x1,y1])=>{
+      const z=document.createElement("canvas"),w=x1-x0,h=y1-y0,scale=Math.min(2.5,1000/Math.max(w,h));
+      z.width=Math.max(1,Math.round(w*scale));z.height=Math.max(1,Math.round(h*scale));
+      const ctx=z.getContext("2d")!;ctx.imageSmoothingQuality="high";ctx.drawImage(cv,x0,y0,w,h,0,0,z.width,z.height);
+      return {label:`Zoom amélioré : zone originale x=${x0} à ${x1}, y=${y0} à ${y1} ; image zoomée ${z.width} × ${z.height}. Convertis toutes les mesures en pixels de la photo originale.`,data:jpegBase64(z,.90)};
+    })
+  ];
 }
 
 /** Mise au propre par l'IA : formes nettes aux positions exactes de la photo (null si échec). */
@@ -624,30 +648,34 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     const progression = 0.24 + 0.58 * i / emplacements.length;
     const largeurMm = i === 0 ? largeurCm * 10 : mmParPx * e.largeurPx;
     let plan: Plan | null = null;
+    const images=vuesAtelier(e.cv);
+    let indications="";
     for (let essai = 0; essai < 2; essai++) {
       onEtape({message: essai?"Affinage des détails de la broderie…":"Reconstruction précise des motifs…", progression});
-      const r = await fetch("/api/ia", {
-        method: "POST", headers: {"content-type": "application/json", authorization: `Bearer ${await token()}`},
-        body: JSON.stringify({kind:"geometrie", moteur:"atelier", designId, W, H, widthCm:mmParPx*e.cadrePx/10, ...(essai ? {formes: []} : {}), images:[
-          {label:`Photo recadrée ${W} × ${H} pixels`,data:jpegBase64(e.cv,0.95)},
-          {label:"Quadrillage en pixels",data:jpegBase64(gridded(e.cv),0.9)},...zooms(e.cv)
-        ]})
-      });
-      if(!r.ok) throw Error("Le moteur Atelier est indisponible.");
-      const j = JSON.parse((await r.text()).trim()) as {atelier?: unknown; erreur?: string; reprendre?:boolean};
-      if(!j.atelier){if(!essai&&j.reprendre)continue;throw Error(j.erreur || "La reconstruction n'a pas abouti.");}
+      let j:{atelier?:unknown;erreur?:string;reprendre?:boolean};
+      try{
+        const r=await fetch("/api/ia",{
+          method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${await token()}`},
+          body:JSON.stringify({kind:"geometrie",moteur:"atelier",designId,W,H,widthCm:mmParPx*e.cadrePx/10,...(essai?{formes:[],consigne:indications}:{}),images})
+        });
+        const raw=await r.text();
+        if(!r.ok){let msg="Reconstruction temporairement indisponible ("+r.status+").";try{msg=JSON.parse(raw).error??msg;}catch{/* réponse non JSON */}throw Error(msg);}
+        try{j=JSON.parse(raw.trim());}catch{throw Error("Connexion interrompue pendant la reconstruction. Vérifiez vos fichiers et vos crédits avant de réessayer.");}
+      }catch(e){throw erreurEtape(e,"la reconstruction");}
+      if(!j.atelier){if(!essai&&j.reprendre){indications="La première analyse n’a pas fourni de plan exploitable : utilise les contours, copies et symétries visibles.";continue;}throw Error(j.erreur || "La reconstruction n’a pas abouti.");}
       const candidat = lirePlanAtelier(j.atelier,W,H);
       const dessin=dessinAtelier(candidat,W,H);
       // Audit de fidélité du premier plan, avant validation humaine.
       if(!essai){
         onEtape({message:"Vérification de la fidélité du dessin…",progression});
         const audit=await controler(designId,e.cv,dessin,true,true);
-        if(correctionUtile(audit?.note,audit?.photo_suffisante))continue;
+        if(correctionUtile(audit?.note,audit?.photo_suffisante)){indications=(audit?.defauts??[]).join("; ").slice(0,800)||"Vérifie les contours et motifs répétés dans les zones moins lisibles.";continue;}
       }
       onEtape({message:"Validez la reconstruction du motif…",progression});
       const reponse = await valider(e.cv,dessin,e.nom);
       if(reponse === "dessin"){ plan = candidat; break; }
-      if(reponse === "photo") throw Error("Dessin Atelier refusé. Aucun fichier fabriqué. Recadrez la photo puis relancez la reconstruction.");
+      if(reponse === "photo") throw Error("Dessin refusé. Aucun fichier fabriqué.");
+      indications="Le client souhaite un dessin plus fidèle. Vérifie la forme et le nombre des détails, notamment les répétitions.";
     }
     if(!plan) throw Error("Le dessin n'a pas été validé. Aucun fichier fabriqué.");
     onEtape({message:"Calcul du satin, des remplissages et des points d'arrêt…",progression:progression+0.03});

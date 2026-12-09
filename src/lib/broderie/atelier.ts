@@ -56,7 +56,7 @@ export function satinAtelier(path:Pt[], profil:number[], avance=0.23):Pt[]{
  */
 export function lirePlanAtelier(raw:unknown,W:number,H:number):Plan {
   const root=obj(raw);
-  if(root["suffisant"]===false)throw Error("Photo trop floue : rapprochez-vous de la broderie.");
+  if(root["suffisant"]===false)throw Error("Aucun motif identifiable dans cette analyse.");
   if(!finite(W)||!finite(H)||W<=0||H<=0)throw Error("Dimensions photo invalides.");
   if(!hex(root["fabric"]))throw Error("Couleur du tissu absente.");
   const fabric=root["fabric"], elements:El[]=[];
