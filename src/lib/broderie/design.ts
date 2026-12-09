@@ -2,16 +2,18 @@
 import { tissuPar, TISSU_DEFAUT, type Tissu } from "./tissus";
 import { type Pt, type Poly, inPoly, resample, pathLen, dist, simplify } from "./geom";
 import { tatami, satin, running, crossChain, perles } from "./stitches";
+import { satinAtelier, echantillonnerAtelier } from "./atelier";
 
 export const STITCH = 0, JUMP = 1, TRIM = 2, COLOR_CHANGE = 3, END = 4;
 export type Cmd = typeof STITCH | typeof JUMP | typeof TRIM | typeof COLOR_CHANGE | typeof END;
 export type Stitch = [number, number, Cmd]; // x, y en 0,1 mm
 export type Pattern = { stitches: Stitch[]; threads: string[]; name: string; fabric: string };
 
-type Op = { color: string; label: string; blocks: Pt[][]; poly?: Poly; ulCount: number; trait?: { path: Pt[]; r: number } };
+type Op = { color: string; label: string; groupe?: string; blocks: Pt[][]; poly?: Poly; ulCount: number; trait?: { path: Pt[]; r: number } };
 
 export class Design {
   ops: Op[] = [];
+  ordreAtelier = false;
   constructor(public name: string, public fabric: string, public tissu: Tissu = tissuPar(TISSU_DEFAUT)) {}
 
   private add(op: Op) {
@@ -36,6 +38,14 @@ export class Design {
     this.add({ color, label, blocks: [b], ulCount: 0, trait: { path, r: Math.max(0.5, Math.min(7, width) / 2) } });
   }
 
+  /** Colonne directe : sous-couche à l’aller, satin au retour. */
+  ligneAtelier(color: string, path: Pt[], profil: number[], mode: "satin" | "droit", groupe: string) {
+    const densite = Math.max(0.23, this.tissu.densiteSatin / 2);
+    const bloc = mode === "satin" ? satinAtelier(path, profil, densite) : echantillonnerAtelier(path, 2.1);
+    const w = Math.max(...profil);
+    this.add({color, label: "atelier", groupe, blocks: [bloc], ulCount: 0, trait: {path, r: Math.max(0.5, Math.min(4,w)/2)}});
+  }
+
   /** Rangée de perles le long d'un tracé (contour ou rang intérieur d'une zone perlée). */
   perles(color: string, path: Pt[], taille = 1.1, ferme = false) {
     if (path.length < 2) return;
@@ -51,6 +61,7 @@ export class Design {
   /** Regroupe les couleurs sans casser la superposition : un élément ne peut passer avant
    *  un élément d'une autre couleur qu'il chevauche (grille d'occupation de 1 mm). */
   order() {
+    if (this.ordreAtelier) return; // l’ordre explicite du numériseur préserve les superpositions
     const cells = this.ops.map((op) => {
       const s = new Set<string>();
       for (const b of op.blocks) for (const p of resample(b, 0.8)) s.add(`${Math.floor(p[0])},${Math.floor(p[1])}`);
@@ -155,7 +166,7 @@ export class Design {
             resample([last, p0], 0.5).every((p) => couverts.some((q) => inPoly(p, q)) || traits.some((t) => procheTrait(p, t)));
           const hidden = d > 0.2 && d < 25 && (sousRemplissage || surBrode);
           const chemin = !hidden && d > 2 && op.poly && bi > 0 && d < 80 ? cheminDans(op.poly, last, p0) : null;
-          if (d <= 2) tie = false;
+          if (d <= (this.ordreAtelier ? 0.4 : 2)) tie = false;
           else if (chemin) { for (const p of echantillonner(chemin, 3, (nVoyages++ * 0.37) % 1)) Sc(p); tie = false; }
           else if (hidden) { for (const p of resample([last, p0], 3).slice(1, -1)) Sc(p); tie = false; }
           else { lock(last, prev ?? last); st.push([last[0] * 10, last[1] * 10, TRIM]); S(p0, JUMP); }
@@ -169,8 +180,97 @@ export class Design {
       if (op.trait) traits.push(op.trait);
     }
     if (last && prev) { lock(last, prev); st.push([last[0] * 10, last[1] * 10, TRIM]); }
-    return normalize({ stitches: st, threads, name: this.name, fabric: this.fabric });
+    if (this.ordreAtelier && (!st.some(s => s[2] === STITCH) || st.length > 90000)) throw Error("Motif vide ou trop dense : réduisez la zone à numériser.");
+    const pattern = normalize({ stitches: st, threads, name: this.name, fabric: this.fabric });
+    return this.ordreAtelier ? sécuriserAtelier(pattern) : pattern;
   }
+}
+
+/** Dernier contrôle sur les coordonnées réelles (0,1 mm), après arrondi machine.
+ *  Le nettoyage flottant d'un bloc ne voit pas les collisions après arrondi,
+ *  ni les points d'arrêt rajoutés par l'assembleur. Préserve les trajets et
+ *  ne déplace une piqûre que dans un voisinage de 0,28 mm.
+ *  Ne s'applique pas au moteur historique.
+ */
+export function sécuriserAtelier(pattern: Pattern): Pattern {
+  const st = pattern.stitches, out: Stitch[] = [];
+  const cartes = new Map<string, Map<string, number>>();
+  let ci = 0, x = 0, y = 0, prev: Pt | null = null;
+  const offsets: Pt[] = [];
+  for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) offsets.push([dx, dy]);
+  offsets.sort((a,b) => Math.hypot(...a)-Math.hypot(...b));
+  const cell = (p: Pt) => `${Math.floor(p[0]/4)},${Math.floor(p[1]/4)}`;
+  const jump = (tx:number,ty:number) => {
+    const n=Math.max(1,Math.ceil(Math.max(Math.abs(tx-x),Math.abs(ty-y))/115));
+    const ox=x,oy=y;
+    for(let k=1;k<=n;k++){x=Math.round(ox+(tx-ox)*k/n);y=Math.round(oy+(ty-oy)*k/n);out.push([x,y,JUMP]);}
+  };
+  // Le filtre peut retirer une partie d'un ancien nœud. Refaire, si nécessaire,
+  // un vrai aller-retour court avant la coupe, dans le fil déjà brodé.
+  const reparerArret = () => {
+    const derniers: Pt[] = [];
+    for(let j=out.length-1;j>=0 && derniers.length<4;j--){
+      const q=out[j]!;if(q[2]!==STITCH)break;derniers.push([q[0],q[1]]);
+    }
+    if(!derniers.length)return;
+    const etendue=Math.max(...derniers.map(q=>Math.hypot(q[0]-x,q[1]-y)));
+    if(derniers.length>=3 && etendue<=20)return;
+    const fil=pattern.threads[ci]??String(ci);
+    const occ=cartes.get(fil)!;
+    const origine:Pt=[x,y], q=derniers[1]??[x-8,y];
+    const angle=Math.atan2(q[1]-y,q[0]-x);
+    // Essaie d'abord l'axe du dernier segment déjà brodé ; déviation modeste.
+    for(const delta of [0,Math.PI/12,-Math.PI/12,Math.PI/6,-Math.PI/6,Math.PI/3,-Math.PI/3,Math.PI]){
+      const t=angle+delta,ux=Math.cos(t),uy=Math.sin(t),nx=-uy,ny=ux;
+      const ajout:Pt[]=[], tmp=new Map<string,number>();
+      let pos=origine;
+      for(const [u,v] of [[8,0],[1,1],[8,-1],[0,-1]] as Pt[]){
+        const cible:Pt=[Math.round(origine[0]+u*ux+v*nx),Math.round(origine[1]+u*uy+v*ny)];
+        let choisi:Pt|undefined;
+        for(const [dx,dy] of offsets){
+          const p:Pt=[cible[0]+dx,cible[1]+dy],d=Math.hypot(p[0]-pos[0],p[1]-pos[1]);
+          const k=cell(p);
+          if(d>=4 && d<=12 && (occ.get(k)??0)+(tmp.get(k)??0)<5){choisi=p;break;}
+        }
+        if(!choisi)break;
+        const k=cell(choisi);tmp.set(k,(tmp.get(k)??0)+1);ajout.push(choisi);pos=choisi;
+      }
+      if(ajout.length!==4)continue;
+      for(const [k,n] of tmp)occ.set(k,(occ.get(k)??0)+n);
+      for(const p of ajout){x=p[0];y=p[1];out.push([x,y,STITCH]);}
+      return;
+    }
+    throw Error("Atelier : impossible de placer un point d'arrêt sûr. Agrandissez le motif.");
+  };
+  for(let i=0;i<st.length;i++){
+    const [sx,sy,c]=st[i]!;
+    if(c===JUMP){jump(sx,sy);prev=null;continue;}
+    if(c!==STITCH){
+      if(c===TRIM || c===COLOR_CHANGE)reparerArret();
+      out.push([x,y,c]);prev=null;
+      if(c===COLOR_CHANGE)ci++;
+      continue;
+    }
+    const fil=pattern.threads[ci]??String(ci);
+    let occ=cartes.get(fil);if(!occ){occ=new Map();cartes.set(fil,occ);}
+    const next=st[i+1]?.[2]===STITCH?st[i+1]!:null;
+    const good=(p:Pt)=> {
+      const d=Math.hypot(p[0]-x,p[1]-y);
+      return (!prev || d>=4) && d<=45.5 && (occ!.get(cell(p))??0)<5 &&
+        (!next || Math.hypot(p[0]-next[0],p[1]-next[1])<=48);
+    };
+    let q:Pt|undefined;
+    for(const [dx,dy] of offsets){const p:Pt=[sx+dx,sy+dy];if(good(p)){q=p;break;}}
+    if(!q){
+      // Une piqûre redondante peut être supprimée si le trajet reste court.
+      // Sinon on refuse le fichier plutôt que de coudre une longue diagonale.
+      if(prev && (!next || Math.hypot(next[0]-x,next[1]-y)<=43))continue;
+      throw Error("Atelier : trajet trop dense ou trop long pour la machine. Agrandissez le motif.");
+    }
+    const k=cell(q);occ.set(k,(occ.get(k)??0)+1);
+    x=q[0];y=q[1];out.push([x,y,STITCH]);prev=q;
+  }
+  return {...pattern,stitches:out};
 }
 
 /** Points intermédiaires tous les `pas` mm le long du chemin, avec un décalage de phase (évite de repiquer les mêmes trous). */

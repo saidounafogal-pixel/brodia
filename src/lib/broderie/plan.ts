@@ -2,18 +2,19 @@
 import { tissuPar } from "./tissus";
 import { type Pt, type Poly, circle, ellipse, arcPts, bbox, polyArea, pathLen } from "./geom";
 import { Design } from "./design";
+import type { AtelierTrait } from "./atelier";
 import { texteEnPolygones, policeValide, type Police } from "./fonts";
 
 export type El =
   | { type: "circle"; cx: number; cy: number; r: number; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
   | { type: "ellipse"; cx: number; cy: number; rx: number; ry: number; angle?: number; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
   | { type: "polygon"; points: Pt[]; holes?: Pt[][]; smooth?: boolean; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number; angle?: number }
-  | { type: "polyline"; points: Pt[]; smooth?: boolean; color: string; width?: number; style?: "perles"; ferme?: boolean }
+  | { type: "polyline"; points: Pt[]; smooth?: boolean; color: string; width?: number; style?: "perles"; ferme?: boolean; atelier?: AtelierTrait }
   | { type: "text"; text: string; box: [number, number, number, number]; font?: Police; color: string; outline?: string; outline_width?: number }
   | { type: "arc"; cx: number; cy: number; r: number; start: number; end: number; color: string; width?: number }
   | { type: "cross"; points: Pt[]; color: string; cell?: number };
 
-export type Plan = { fabric?: string; elements: El[] };
+export type Plan = { fabric?: string; elements: El[]; moteur?: "atelier" };
 
 const FILL_ANGLES = [45, 135, 0, 90, 30, 120];
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -94,6 +95,7 @@ export function buildDesign(plan: Plan, widthMm: number, name = "BrodIA", tissu?
   const k = widthMm / Math.max(1e-6, x1 - x0);
   const T = (q: Pt): Pt => [(q[0] - x0) * k, (q[1] - y0) * k];
   const d = new Design(name, plan.fabric ?? "#eeeeee", tissuPar(tissu));
+  d.ordreAtelier = plan.moteur === "atelier";
   let fi = 0;
   for (const el of plan.elements) {
     const color = el.color.toLowerCase();
@@ -111,6 +113,10 @@ export function buildDesign(plan: Plan, widthMm: number, name = "BrodIA", tissu?
       if (polyArea(poly) < 1) continue;
       const ang = el.type === "polygon" && typeof el.angle === "number" && Number.isFinite(el.angle) ? el.angle : FILL_ANGLES[fi++ % FILL_ANGLES.length];
       d.fill(color, poly, ang, "outline" in el ? el.outline?.toLowerCase() : undefined, el.type, ((el as { outline_width?: number }).outline_width ?? 0) * k);
+    } else if (el.type === "polyline" && plan.moteur === "atelier" && el.atelier) {
+      const p = path(el).map(T);
+      const profil = (el.atelier.largeurs ?? [el.width ?? 1]).map(v => v * k);
+      if (pathLen(p) >= 0.4) d.ligneAtelier(color, p, profil, el.atelier.mode, el.atelier.groupe);
     } else if (el.type === "polyline" && el.style === "perles") {
       d.perles(color, path(el).map(T), (el.width ?? 1.1 / k) * k, !!el.ferme);
     } else {

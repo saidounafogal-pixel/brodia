@@ -1,0 +1,129 @@
+/** Atelier vectoriel : l'IA décrit le fil, le navigateur programme les points.
+ * Aucun motif spécifique au vêtement de référence dans ce moteur.
+ * Toutes les coordonnées du plan sont en pixels de la photo recadrée.
+ */
+import type { Pt } from "./geom";
+import type { Plan, El } from "./plan";
+export type AtelierTrait = { mode: "satin" | "droit"; groupe: string; largeurs?: number[] };
+
+const distance = (a: Pt, b: Pt) => Math.hypot(b[0]-a[0], b[1]-a[1]);
+const lerp = (a: number,b: number,t: number) => a+(b-a)*t;
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const hex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+function obj(v: unknown): Record<string,unknown> { if (!v || typeof v !== "object" || Array.isArray(v)) throw Error("Objet atelier invalide."); return v as Record<string,unknown>; }
+function pt(v: unknown): Pt { if (!Array.isArray(v) || v.length !== 2 || !finite(v[0]) || !finite(v[1])) throw Error("Coordonnée atelier invalide."); return [v[0],v[1]]; }
+function pts(v: unknown,n=2): Pt[] { if (!Array.isArray(v) || v.length<n || v.length>1000) throw Error("Trajet atelier invalide."); return v.map(pt); }
+function positive(v:unknown):number {if (!finite(v)||v<=0) throw Error("Largeur atelier invalide."); return v;}
+function list(v: unknown, max: number): unknown[] { if (!Array.isArray(v)||v.length>max) throw Error("Liste atelier invalide.");return v; }
+
+export function echantillonnerAtelier(path: Pt[], pas: number): Pt[] {
+  if (!(pas>0) || !Number.isFinite(pas) || path.length<2) return [];
+  const p:Pt[]=[path[0]!], ds=[0];
+  for (const q of path.slice(1)) {const d=distance(q,p.at(-1)!);if(d>1e-7){p.push(q);ds.push(ds.at(-1)!+d);}}
+  const total=ds.at(-1)!; if(total<1e-7)return [];
+  const n=Math.max(2,Math.ceil(total/pas)+1); if(n>100000)throw Error("Trajet trop long.");
+  const out:Pt[]=[];let j=0;
+  for(let i=0;i<n;i++){const t=i===n-1?total:i*total/(n-1);while(j<ds.length-2&&ds[j+1]!<t)j++;const f=(t-ds[j]!)/(ds[j+1]!-ds[j]!);out.push([lerp(p[j]![0],p[j+1]![0],f),lerp(p[j]![1],p[j+1]![1],f)]);}
+  return out;
+}
+export function largeurAtelier(profil: number[], t: number): number {
+  const u=Math.max(0,Math.min(1,t))*(profil.length-1), i=Math.floor(u);
+  return lerp(profil[i]!,profil[Math.min(i+1,profil.length-1)]!,u-i);
+}
+/** Sous-couche sur l'axe à l'aller (2,1 mm), zigzag perpendiculaire au retour.
+ * Pas de retracé raster, ni remplacement arbitraire des filets par un point triple.
+ * Une avance de 0,23 mm correspond à un espacement de 0,46 mm sur chaque bord.
+ */
+export function satinAtelier(path:Pt[], profil:number[], avance=0.23):Pt[]{
+  if(!profil.length||profil.some(v=>!Number.isFinite(v)||v<=0))throw Error("Profil satin invalide.");
+  const aller=echantillonnerAtelier(path,2.1);
+  const q=echantillonnerAtelier([...path].reverse(),avance);
+  if(q.length<2)return [];
+  const out:Pt[]=[];
+  const add=(p:Pt)=>{if(!out.length||distance(p,out.at(-1)!)>0.08)out.push(p);};
+  aller.forEach(add);add(q[0]!);
+  for(let i=0;i<q.length;i++){
+    const a=q[Math.max(0,i-1)]!,b=q[Math.min(q.length-1,i+1)]!,p=q[i]!;
+    const dx=b[0]-a[0],dy=b[1]-a[1],l=Math.max(Math.hypot(dx,dy),1e-9);
+    const w=Math.max(0.65,Math.min(4,largeurAtelier(profil,1-i/(q.length-1))));
+    const off=w/2*(i%2===0?1:-1);add([p[0]-dy/l*off,p[1]+dx/l*off]);
+  }
+  add(q.at(-1)!);return out;
+}
+
+/** JSON compact : des groupes de trajets et des motifs réutilisables avec pose, rotation et miroir.
+ * Rejet intégral si un élément est invalide : ne jamais livrer un dessin partiellement lu.
+ */
+export function lirePlanAtelier(raw:unknown,W:number,H:number):Plan {
+  const root=obj(raw);
+  if(root["suffisant"]===false)throw Error("Photo trop floue : rapprochez-vous de la broderie.");
+  if(!finite(W)||!finite(H)||W<=0||H<=0)throw Error("Dimensions photo invalides.");
+  if(!hex(root["fabric"]))throw Error("Couleur du tissu absente.");
+  const fabric=root["fabric"], elements:El[]=[];
+  const motifs=new Map<string,unknown[]>();
+  for(const v of list(root["motifs"]??[],100)){
+    const m=obj(v); if(typeof m["nom"]!=="string"||motifs.has(m["nom"]))throw Error("Motif invalide.");
+    motifs.set(m["nom"],list(m["groupes"],500));
+  }
+  let groupe=0, total=0;
+  type T=(p:Pt)=>Pt;
+  const check=(p:Pt):Pt=>{if(p[0]<-W*.02||p[0]>W*1.02||p[1]<-H*.02||p[1]>H*1.02)throw Error("Trajet hors de la photo.");return p;};
+  function ajouter(v:unknown,T:T,scale:number,angle:number,miroir:boolean){
+    const g=obj(v), color=g["couleur"];
+    if(!hex(color))throw Error("Couleur de fil invalide.");
+    const id=String(groupe++);
+    for(const u of list(g["trajets"],1000)){
+      const t=obj(u), type=t["type"], points=pts(t["points"],type==="tatami"?3:2).map(p=>check(T(p)));
+      total+=points.length;
+      if(elements.length>=1800||total>30000)throw Error("Motif trop complexe : recadrez une zone.");
+      if(type==="tatami"){
+        const holes=list(t["trous"]??[],50).map(h=>pts(h,3).map(p=>check(T(p))));
+        total += holes.reduce((n,h)=>n+h.length,0);
+        if(total>30000)throw Error("Motif trop complexe : recadrez une zone.");
+        const a=finite(t["angle"])?t["angle"]:45;
+        elements.push({type:"polygon",points,color,holes,angle:(miroir?180-a:a)+angle});
+      }else if(type==="satin"||type==="droit"){
+        const w=positive(t["largeur"])*scale;
+        if(w>Math.max(W,H)*.1)throw Error("Trait trop large : utiliser un remplissage.");
+        const profil=t["largeurs"]===undefined?undefined:list(t["largeurs"],32).map(n=>positive(n)*scale);
+        if(profil&&(!profil.length||profil.some(n=>n>Math.max(W,H)*.1)))throw Error("Profil invalide.");
+        elements.push({type:"polyline",points,color,width:w,atelier:{mode:type,groupe:id,...(profil?{largeurs:profil}:{})}});
+      }else throw Error("Type de point inconnu.");
+    }
+  }
+  for(const v of list(root["elements"],1800)){
+    const item=obj(v);
+    if(item["type"]==="groupe")ajouter(item,p=>p,1,0,false);
+    else if(item["type"]==="pose"){
+      const nom=item["motif"],m=typeof nom==="string"?motifs.get(nom):undefined;
+      if(!m)throw Error("Motif répété inconnu.");
+      const c=pt(item["centre"]), scale=positive(item["echelle"]), a=finite(item["angle"])?item["angle"]:0;
+      const mir=item["miroir"]===true, rad=a*Math.PI/180, ca=Math.cos(rad),sa=Math.sin(rad);
+      const T=(p:Pt):Pt=>{const x=p[0]*scale*(mir?-1:1),y=p[1]*scale;return[c[0]+x*ca-y*sa,c[1]+x*sa+y*ca];};
+      for(const g of m)ajouter(g,T,scale,a,mir);
+    }else throw Error("Élément atelier inconnu.");
+  }
+  if(!elements.length)throw Error("Aucune broderie reconnue.");
+  if(elements.every(e=>e.color.toLowerCase()===fabric.toLowerCase()))throw Error("La couleur du fil ne se distingue pas du tissu.");
+  return {fabric,elements,moteur:"atelier"};
+}
+
+/** Dessin de validation sans fabriquer de points : les mêmes vecteurs que le futur fichier. */
+export function dessinAtelier(plan:Plan,W:number,H:number):HTMLCanvasElement{
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;
+  const g=cv.getContext("2d")!;g.fillStyle=plan.fabric??"#eeeeee";g.fillRect(0,0,W,H);
+  g.lineJoin="round";g.lineCap="round";
+  for(const e of plan.elements){
+    if(e.type==="polygon"){
+      g.fillStyle=e.color;g.beginPath();
+      for(const ring of [e.points,...(e.holes??[])]){g.moveTo(...ring[0]!);for(const p of ring.slice(1))g.lineTo(...p);g.closePath();}
+      g.fill("evenodd");
+    }else if(e.type==="polyline"){
+      const profile=e.atelier?.largeurs??[e.width??1];
+      const p=echantillonnerAtelier(e.points,Math.max(.5,(e.width??1)/4));
+      g.strokeStyle=e.color;
+      for(let i=1;i<p.length;i++){g.lineWidth=largeurAtelier(profile,(i-.5)/(p.length-1));g.beginPath();g.moveTo(...p[i-1]!);g.lineTo(...p[i]!);g.stroke();}
+    }
+  }
+  return cv;
+}

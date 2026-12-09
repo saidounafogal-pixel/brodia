@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Camera, Sparkles, Download, RotateCcw, Ruler, Wand2, ShieldCheck } from "lucide-react";
 import { Recadrage } from "@/components/Recadrage";
@@ -9,6 +9,7 @@ import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { useProfile } from "@/lib/profile";
 import { numeriser, telecharger, NOMS_EMPLACEMENTS, type Resultat, type Etape, type Validation } from "@/lib/broderie/numeriser";
 import { toCanvas } from "@/lib/broderie/render";
+import { importerReference, moteurDepuisAdresse, type MoteurNumerisation } from "@/lib/broderie/import-test";
 import { CADRES, tenue, decouper, fabriquerMorceaux } from "@/lib/broderie/decoupe";
 import { writeDST, writeEXP } from "@/lib/broderie/formats";
 import { stats as statsPattern } from "@/lib/broderie/design";
@@ -22,6 +23,20 @@ function Numeriser() {
   const input = useRef<HTMLInputElement>(null);
   const getCanvas = useRef<(() => HTMLCanvasElement) | null>(null);
   const [src, setSrc] = useState<string | null>(null);
+  const [modeTest, setModeTest] = useState(false);
+  const [moteur, setMoteur] = useState<MoteurNumerisation>("claude");
+  const [modeles, setModeles] = useState<{atelier?:string;modele?:string;openrouter?:boolean}|null>(null);
+  const [reference, setReference] = useState("");
+  const [importEnCours, setImportEnCours] = useState(false);
+  useEffect(()=>{
+    const params=new URLSearchParams(location.search);
+    setModeTest(params.get("test")==="1");
+    setMoteur(moteurDepuisAdresse(location.search));
+    if(params.get("test")==="1"){
+      fetch("/api/ia",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(setModeles).catch(()=>setModeles(null));
+    }
+  },[]);
+  useEffect(()=>()=>{if(src?.startsWith("blob:"))URL.revokeObjectURL(src);},[src]);
   const [largeur, setLargeur] = useState(15);
   const [titre, setTitre] = useState("");
   const [tissu, setTissu] = useState(tissuMemorise);
@@ -36,16 +51,24 @@ function Numeriser() {
   const choisir = (f?: File) => {
     if (!f) return;
     setRes(null);
+    getCanvas.current=null;
     setSrc(URL.createObjectURL(f));
   };
 
+  async function chargerReference() {
+    if(importEnCours || !reference.trim())return;
+    setImportEnCours(true);
+    try{choisir(await importerReference(reference));setReference("");toast.success("Photo de référence chargée.");}
+    catch(e){toast.error(e instanceof Error?e.message:"Image non accessible. Vérifiez le lien ou utilisez le fichier local.");}
+    finally{setImportEnCours(false);}
+  }
   async function lancer() {
     if (!getCanvas.current) return;
     if (profile && profile.credits < 1) { toast.error("Plus de crédits : rechargez votre compte."); return; }
     const photo = toCanvas(getCanvas.current(), 1000);
     setEtape({ message: "Préparation…", progression: 0.03 });
     try {
-      const r = await numeriser(photo, largeur, titre.trim() || "Broderie", setEtape, tissu, valider);
+      const r = await numeriser(photo, largeur, titre.trim() || "Broderie", setEtape, tissu, valider, moteur);
       setRes(r);
       toast.success("Votre fichier est prêt !");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -58,14 +81,25 @@ function Numeriser() {
     }
   }
 
-  if (aValider) return <ValiderDessin {...aValider} />;
+  if (aValider) return <ValiderDessin {...aValider} moteur={moteur} />;
   if (etape) return <EnCours etape={etape} />;
-  if (res) return <ResultatVue res={res} titre={titre || "broderie"} tissu={tissu} onAutre={() => { setRes(null); setSrc(null); setTitre(""); }} />;
+  if (res) return <ResultatVue res={res} moteur={moteur} titre={titre || "broderie"} tissu={tissu} onAutre={() => { setRes(null); setSrc(null); setTitre(""); }} />;
 
   return (
     <div className="space-y-4 animate-float-in">
       <PageTitle eyebrow="Sur mesure par l'IA" title="Numériser une broderie" sub="Une photo nette, de face, recadrée sur le motif : c'est la clé d'un fichier parfait." />
 
+      {modeTest && <section className="card-atelier space-y-3 p-4" aria-label="Mode de test BrodIA">
+        <p className="font-semibold text-primary">Mode test Atelier · v1</p>
+        <label className="block text-sm">Moteur de numérisation
+          <select className="field mt-2" value={moteur} onChange={e=>setMoteur(e.target.value==="claude"?"claude":"atelier")}><option value="atelier">Atelier (GPT)</option><option value="claude">Moteur historique (Claude)</option></select>
+        </label>
+        <p className="text-xs text-muted-foreground" role="status">Modèle configuré côté serveur : {modeles ? (moteur==="atelier"?modeles.atelier:modeles.modele)??"non confirmé" : "non confirmé"}{modeles?.openrouter===false?" · OpenRouter indisponible":""}</p>
+        <label className="block text-sm" htmlFor="reference-photo">Importer une photo de référence (URL HTTPS autorisant CORS ou données image base64)</label>
+        <textarea id="reference-photo" className="field min-h-20" rows={3} value={reference} onChange={e=>setReference(e.target.value)} placeholder="https://… ou data:image/jpeg;base64,…" autoComplete="off" spellCheck={false}/>
+        <button type="button" className="btn-ligne w-full py-3" disabled={importEnCours||!reference.trim()} onClick={()=>void chargerReference()}>{importEnCours?"Import en cours…":"Charger la photo de référence"}</button>
+        <p className="text-xs text-muted-foreground">Import dans ce navigateur, sans publication. Aucun appel IA avant Numériser. Le crédit et la validation habituels restent obligatoires.</p>
+      </section>}
       <input ref={input} type="file" accept="image/*" hidden onChange={(e) => choisir(e.target.files?.[0])} />
       {!src ? (
         <button onClick={() => input.current?.click()} className="group relative w-full overflow-hidden rounded-[1.8rem] dashed-gold bg-white/[0.03] px-6 py-12 text-center transition active:scale-[0.99]">
@@ -136,7 +170,7 @@ function EnCours({ etape }: { etape: Etape }) {
   );
 }
 
-function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: string; tissu: string; onAutre: () => void }) {
+function ResultatVue({ res, titre, tissu, onAutre, moteur }: { res: Resultat; titre: string; tissu: string; onAutre: () => void; moteur: MoteurNumerisation }) {
   const s = res.stats;
   // un fichier par emplacement du vêtement (devant, manches…), chacun pour son propre cadre de machine
   const fichiers = [{ nom: res.emplacement, pattern: res.pattern, dst: res.dst, exp: res.exp, plan: res.plan, largeurMm: res.largeurMm, stats: res.stats }, ...res.autres.map((a) => ({ nom: a.nom, pattern: a.pattern, dst: a.dst, exp: a.exp, plan: a.plan, largeurMm: a.largeurMm, stats: a.stats }))];
@@ -146,7 +180,7 @@ function ResultatVue({ res, titre, tissu, onAutre }: { res: Resultat; titre: str
   return (
     <div className="space-y-4 animate-float-in">
       <div>
-        <p className="eyebrow">Fichier prêt</p>
+        <p className="eyebrow">Fichier prêt · {moteur==="atelier"?"Atelier (GPT)":"Historique (Claude)"}</p>
         <h1 className="font-display text-[1.9rem] font-bold leading-tight">{titre}</h1>
       </div>
       {fichiers.length > 1 && (
@@ -235,7 +269,7 @@ function CadreMachine({ f, titre, tissu, nom }: { f: { plan: Resultat["plan"]; l
 }
 
 /** Le client vérifie que le dessin reconstitué par l'IA est bien son motif, avant tout tracé. */
-function ValiderDessin({ photo, dessin, nom, repondre }: { photo: string; dessin: string; nom: string; repondre: (r: "dessin" | "photo" | "refaire") => void }) {
+function ValiderDessin({ photo, dessin, nom, repondre, moteur }: { photo: string; dessin: string; nom: string; repondre: (r: "dessin" | "photo" | "refaire") => void; moteur: MoteurNumerisation }) {
   return (
     <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
       <div>
@@ -250,7 +284,7 @@ function ValiderDessin({ photo, dessin, nom, repondre }: { photo: string; dessin
       <button onClick={() => repondre("dessin")} className="btn-or w-full py-4 text-lg">Oui, c'est mon motif</button>
       <div className="grid grid-cols-2 gap-3">
         <button onClick={() => repondre("refaire")} className="btn-ligne py-3 text-sm">Refaire le dessin</button>
-        <button onClick={() => repondre("photo")} className="btn-ligne py-3 text-sm">Utiliser ma photo telle quelle</button>
+        <button onClick={() => repondre("photo")} className="btn-ligne py-3 text-sm">{moteur === "claude" ? "Utiliser ma photo telle quelle" : "Refuser le dessin"}</button>
       </div>
     </div>
   );

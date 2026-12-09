@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { lireReferenceBase64, moteurDepuisAdresse, importerReference, MAX_REFERENCE } from "../src/lib/broderie/import-test";
+assert.equal(moteurDepuisAdresse("?test=1"),"atelier");
+assert.equal(moteurDepuisAdresse("?test=1&moteur=claude"),"claude");
+assert.equal(moteurDepuisAdresse("?moteur=invalid"),"claude");
+assert.equal(moteurDepuisAdresse(""),"claude");
+assert.equal(moteurDepuisAdresse("?moteur=atelier"),"atelier");
+const png="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jJ2sAAAAASUVORK5CYII=";
+const data=lireReferenceBase64("data:image/png;base64,"+png);
+assert.equal(data.type,"image/png");
+assert.equal(Buffer.from(await data.arrayBuffer()).toString("base64"),png);
+assert.throws(()=>lireReferenceBase64("data:image/svg+xml;base64,PHN2Zz4="));
+assert.throws(()=>lireReferenceBase64("data:image/png;base64,%%%"));
+assert.throws(()=>lireReferenceBase64("data:image/png;base64,"+"A".repeat(Math.ceil(MAX_REFERENCE/3)*4+200)));
+await assert.rejects(importerReference("http://example.org/a.jpg"),/HTTPS/);
+await assert.rejects(importerReference("https://name:secret@example.org/a.jpg"),/HTTPS/);
+let requestOptions:RequestInit|undefined;
+const originalFetch=globalThis.fetch, originalBitmap=globalThis.createImageBitmap;
+try {
+  globalThis.fetch=async(_url,options)=>{requestOptions=options;return new Response(data,{headers:{"content-type":"image/png"}});};
+  globalThis.createImageBitmap=async()=>({width:1,height:1,close(){}} as ImageBitmap);
+  const f=await importerReference("https://example.org/image.png");
+  assert.equal(f.type,"image/png");
+  assert.equal(Buffer.from(await f.arrayBuffer()).toString("base64"),png);
+  assert.equal(requestOptions?.credentials,"omit");
+  assert.equal(requestOptions?.referrerPolicy,"no-referrer");
+  assert.equal(requestOptions?.redirect,"error");
+  globalThis.fetch=async()=>new Response("not an image",{headers:{"content-type":"text/html"}});
+  await assert.rejects(importerReference("https://example.org/index"),/Seules/);
+  globalThis.createImageBitmap=async()=>({width:6000,height:6000,close(){}} as ImageBitmap);
+  await assert.rejects(importerReference("data:image/png;base64,"+png),/Dimensions/);
+} finally {globalThis.fetch=originalFetch;globalThis.createImageBitmap=originalBitmap;}
+console.log("Mode test : choix moteur, import PNG exact, types, limites, confidentialité réseau OK");
