@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM, LOCALISER_SYSTEM, VECTORISER_REGLES, RECONSTITUER_LOIS, FICHE_SYSTEM, GEOMETRIE_SYSTEM, GEOMETRIE_CORRECTION } from "@/lib/broderie/prompts";
 
-import { ATELIER_SYSTEM } from "@/lib/broderie/atelier-prompt";
+import { ATELIER_SYSTEM, AUDIT_DESSIN_ATELIER } from "@/lib/broderie/atelier-prompt";
 import { requeteAtelierAutorisee } from "@/lib/broderie/import-test";
 import { ATELIER_MODELES, ATELIER_MAX_APPELS_DESIGN, politiqueAtelier, messageAtelier } from "@/lib/broderie/politique-atelier";
 import { lirePlanAtelier } from "@/lib/broderie/atelier";
@@ -342,13 +342,13 @@ export const Route = createFileRoute("/api/ia")({
           const t1 = Date.now();
           let ok = false, erreur: string | null = null, rep: unknown = null;
           const consigne = "Contrôle la simulation et donne les réglages." + (await memoireAtelier(supabaseAdmin));
-          const g = body.moteur === "atelier" ? await appelAtelier("controle",CONTROLE_SYSTEM,images.slice(0,2),consigne) : await ia(CONTROLE_SYSTEM, images.slice(0, 2), consigne, 2048);
+          const g = body.moteur === "atelier" ? await appelAtelier("controle",body.consigne==="audit_dessin"?AUDIT_DESSIN_ATELIER:CONTROLE_SYSTEM,images.slice(0,2),body.consigne==="audit_dessin"?"Compare exclusivement les géométries du dessin et de la photo.":consigne) : await ia(CONTROLE_SYSTEM, images.slice(0, 2), consigne, 2048);
           const gModel = g.model, tin = g.tin, tout = g.tout;
           erreur = g.erreur;
           if (!erreur) try {
             const x = extractJson(g.texte) as { note?: unknown; defauts?: unknown; finesse?: unknown; symetrie?: unknown; rendu?: unknown; photo_suffisante?: unknown };
-            const note = Number(x.note);
-            if (Number.isFinite(note)) {
+            const note = x.note;
+            if (typeof note === "number" && Number.isFinite(note)) {
               ok = true;
               rep = {
                 note: Math.max(0, Math.min(10, Math.round(note))),
