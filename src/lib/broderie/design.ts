@@ -205,10 +205,48 @@ export function sécuriserAtelier(pattern: Pattern): Pattern {
     const ox=x,oy=y;
     for(let k=1;k<=n;k++){x=Math.round(ox+(tx-ox)*k/n);y=Math.round(oy+(ty-oy)*k/n);out.push([x,y,JUMP]);}
   };
+  // Le filtre peut retirer une partie d'un ancien nœud. Refaire, si nécessaire,
+  // un vrai aller-retour court avant la coupe, dans le fil déjà brodé.
+  const reparerArret = () => {
+    const derniers: Pt[] = [];
+    for(let j=out.length-1;j>=0 && derniers.length<4;j--){
+      const q=out[j]!;if(q[2]!==STITCH)break;derniers.push([q[0],q[1]]);
+    }
+    if(!derniers.length)return;
+    const etendue=Math.max(...derniers.map(q=>Math.hypot(q[0]-x,q[1]-y)));
+    if(derniers.length>=3 && etendue<=20)return;
+    const fil=pattern.threads[ci]??String(ci);
+    const occ=cartes.get(fil)!;
+    const origine:Pt=[x,y], q=derniers[1]??[x-8,y];
+    const angle=Math.atan2(q[1]-y,q[0]-x);
+    // Essaie d'abord l'axe du dernier segment déjà brodé ; déviation modeste.
+    for(const delta of [0,Math.PI/12,-Math.PI/12,Math.PI/6,-Math.PI/6,Math.PI/3,-Math.PI/3,Math.PI]){
+      const t=angle+delta,ux=Math.cos(t),uy=Math.sin(t),nx=-uy,ny=ux;
+      const ajout:Pt[]=[], tmp=new Map<string,number>();
+      let pos=origine;
+      for(const [u,v] of [[8,0],[1,1],[8,-1],[0,-1]] as Pt[]){
+        const cible:Pt=[Math.round(origine[0]+u*ux+v*nx),Math.round(origine[1]+u*uy+v*ny)];
+        let choisi:Pt|undefined;
+        for(const [dx,dy] of offsets){
+          const p:Pt=[cible[0]+dx,cible[1]+dy],d=Math.hypot(p[0]-pos[0],p[1]-pos[1]);
+          const k=cell(p);
+          if(d>=4 && d<=12 && (occ.get(k)??0)+(tmp.get(k)??0)<5){choisi=p;break;}
+        }
+        if(!choisi)break;
+        const k=cell(choisi);tmp.set(k,(tmp.get(k)??0)+1);ajout.push(choisi);pos=choisi;
+      }
+      if(ajout.length!==4)continue;
+      for(const [k,n] of tmp)occ.set(k,(occ.get(k)??0)+n);
+      for(const p of ajout){x=p[0];y=p[1];out.push([x,y,STITCH]);}
+      return;
+    }
+    throw Error("Atelier : impossible de placer un point d'arrêt sûr. Agrandissez le motif.");
+  };
   for(let i=0;i<st.length;i++){
     const [sx,sy,c]=st[i]!;
     if(c===JUMP){jump(sx,sy);prev=null;continue;}
     if(c!==STITCH){
+      if(c===TRIM || c===COLOR_CHANGE)reparerArret();
       out.push([x,y,c]);prev=null;
       if(c===COLOR_CHANGE)ci++;
       continue;
