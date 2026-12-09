@@ -1,0 +1,29 @@
+name: Atelier checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [atelier-gpt-6-2]
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit -p .
+      - run: npm run build
+      - run: npx --yes tsx scripts/reference-check.ts
+      - name: Fichiers de comparaison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atelier-reference
+          path: reference-output/
+          if-no-files-found: warn
