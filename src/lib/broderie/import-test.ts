@@ -3,7 +3,11 @@ export const MAX_REFERENCE = 8 * 1024 * 1024;
 const TYPES = new Set(["image/jpeg","image/png","image/webp"]);
 export type MoteurNumerisation = "atelier" | "claude";
 export function moteurDepuisAdresse(search:string):MoteurNumerisation {
-  return new URLSearchParams(search).get("moteur")==="claude" ? "claude" : "atelier";
+  const p=new URLSearchParams(search);
+  const explicit=p.get("moteur");
+  if(explicit==="atelier"||explicit==="claude")return explicit;
+  // Le public conserve le moteur historique pendant la validation réelle d’Atelier.
+  return p.get("test")==="1"?"atelier":"claude";
 }
 export function lireReferenceBase64(value:string):Blob {
   const s=value.trim();
