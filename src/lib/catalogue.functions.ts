@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { FORMATS_MAITRES, BUCKET_MAITRES, cheminMaitre, manifeste } from "./catalogue-maitres";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 /** Achat d'un modèle du catalogue avec des crédits (atomique, côté base). */
@@ -31,6 +32,7 @@ export const planModele = createServerFn({ method: "POST" })
     const { data: item } = await supabaseAdmin.from("catalogue_items").select("slug,title,width_mm,fabric").eq("id", data.itemId).maybeSingle();
     if (!item) throw new Error("Modèle introuvable.");
     const { data: src } = await supabaseAdmin.from("catalogue_sources").select("plan,width_mm").eq("item_id", data.itemId).maybeSingle();
+    if (src && manifeste(src.plan)) throw Error("Ce modèle est un fichier maître : choisissez un format de téléchargement.");
     if (src) return { title: item.title, slug: item.slug, plan: JSON.stringify(src.plan), width: Number(src.width_mm) };
     throw new Error("Fichier source manquant.");
   });
@@ -50,4 +52,52 @@ export const lienFichier = createServerFn({ method: "POST" })
     const { data: s, error } = await supabaseAdmin.storage.from("designs").createSignedUrl(path, 600, { download: nom });
     if (error || !s) throw new Error("Lien indisponible.");
     return { url: s.signedUrl };
+  });
+
+/** Un lien privé n'est accordé qu'après achat, pour un format présent au manifeste.
+ * La source peut être retirée de la vente sans retirer l'accès des acheteurs. */
+export const lienMaitre=createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i:unknown)=>z.object({itemId:z.string().uuid(),format:z.enum(FORMATS_MAITRES)}).parse(i))
+  .handler(async({data,context})=>{
+    const {supabaseAdmin:db}=await import("@/integrations/supabase/client.server");
+    const {data:achat,error}=await db.from("purchases").select("id").eq("user_id",context.userId).eq("item_id",data.itemId).maybeSingle();
+    if(error||!achat)throw Error("Modèle non acheté.");
+    const {data:src,error:es}=await db.from("catalogue_sources").select("plan").eq("item_id",data.itemId).maybeSingle();
+    const f=manifeste(src?.plan)?.fichiers[data.format],path=cheminMaitre(data.itemId,data.format);
+    if(es||!f||f.path!==path)throw Error("Format indisponible.");
+    const {data:item}=await db.from("catalogue_items").select("slug").eq("id",data.itemId).maybeSingle();
+    if(!item)throw Error("Modèle indisponible.");
+    const {data:s,error:err}=await db.storage.from(BUCKET_MAITRES).createSignedUrl(path,120,{download:item.slug+"."+data.format});
+    if(err||!s)throw Error("Téléchargement indisponible.");
+    return {url:s.signedUrl};
+  });
+
+const colonnesCatalogue="id,slug,title,description,category,tags,price_credits,width_mm,height_mm,points,threads,fabric,preview_path,featured,sales_count,created_at,stats";
+export const mesModelesCatalogue=createServerFn({method:"GET"})
+  .middleware([requireSupabaseAuth])
+  .handler(async({context})=>{
+    const {supabaseAdmin:db}=await import("@/integrations/supabase/client.server");
+    const resultat=[];
+    for(let debut=0;;debut+=100){
+      const {data:achats,error}=await db.from("purchases").select("item_id,created_at").eq("user_id",context.userId).order("created_at",{ascending:false}).order("id").range(debut,debut+99);
+      if(error)throw Error("Achats indisponibles.");
+      if(!achats.length)break;
+      const {data:items,error:ei}=await db.from("catalogue_items").select(colonnesCatalogue).in("id",achats.map(a=>a.item_id));
+      if(ei)throw Error("Modèles indisponibles.");
+      for(const a of achats){const item=items.find(m=>m.id===a.item_id);if(item)resultat.push({created_at:a.created_at,item});}
+      if(achats.length<100)break;
+    }
+    return resultat;
+  });
+
+export const ficheAchetee=createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i:unknown)=>z.object({slug:z.string().min(1).max(120)}).parse(i))
+  .handler(async({data,context})=>{
+    const {supabaseAdmin:db}=await import("@/integrations/supabase/client.server");
+    const {data:item}=await db.from("catalogue_items").select(colonnesCatalogue).eq("slug",data.slug).maybeSingle();
+    if(!item)return null;
+    const {data:achat,error}=await db.from("purchases").select("id").eq("user_id",context.userId).eq("item_id",item.id).maybeSingle();
+    return !error&&achat?item:null;
   });
