@@ -97,3 +97,19 @@ export function anneauGeometrie(raw:unknown,tol:number):Pt[]{
   if(p.length<4||dist(p[0]!,p.at(-1)!)>tol)throw Error("Surface analytique non fermée.");
   return p.slice(0,-1);
 }
+
+/** Hypothèse seulement : un polygone régulier à 8 sommets ou plus peut être un
+ * cercle mal décrit OU un vrai polygone. Ne jamais l'appliquer sans preuve pixel.
+ * Les losanges, étoiles, polylignes ouvertes et échantillonnages ambigus sont exclus. */
+export function hypotheseCercle(path:Pt[],tol=.15):Pt[]|null{
+  if(path.length<9||path.length>65||dist(path[0]!,path.at(-1)!)>.01)return null;
+  const p=path.slice(0,-1),n=p.length;
+  const c:Pt=[p.reduce((s,q)=>s+q[0],0)/n,p.reduce((s,q)=>s+q[1],0)/n];
+  const rs=p.map(q=>dist(q,c)),r=rs.reduce((s,v)=>s+v,0)/n;
+  if(r<4||rs.some(v=>Math.abs(v-r)>r*.035))return null;
+  const a=p.map(q=>Math.atan2(q[1]-c[1],q[0]-c[0]));
+  const d=a.map((v,i)=>Math.atan2(Math.sin(a[(i+1)%n]!-v),Math.cos(a[(i+1)%n]!-v)));
+  const signe=Math.sign(d[0]!);
+  if(!signe||d.some(v=>Math.sign(v)!==signe||Math.abs(Math.abs(v)-2*Math.PI/n)>.25*2*Math.PI/n))return null;
+  return developperGeometrie({type:"arc",centre:c,rayon:r,depart:a[0]!*180/Math.PI,balayage:signe*360},tol);
+}
