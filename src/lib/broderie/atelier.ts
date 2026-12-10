@@ -4,7 +4,8 @@
  */
 import type { Pt } from "./geom";
 import type { Plan, El } from "./plan";
-export type AtelierTrait = { mode: "satin" | "droit"; groupe: string; largeurs?: number[] };
+import { anneauGeometrie, developperGeometrie, toleranceAtelier } from "./geometrie-adaptative";
+export type AtelierTrait = { mode: "satin" | "droit"; groupe: string; largeurs?: number[]; analytique?: boolean; repetition?: boolean };
 
 const distance = (a: Pt, b: Pt) => Math.hypot(b[0]-a[0], b[1]-a[1]);
 const lerp = (a: number,b: number,t: number) => a+(b-a)*t;
@@ -54,7 +55,7 @@ export function satinAtelier(path:Pt[], profil:number[], avance=0.23):Pt[]{
 /** JSON compact : des groupes de trajets et des motifs réutilisables avec pose, rotation et miroir.
  * Rejet intégral si un élément est invalide : ne jamais livrer un dessin partiellement lu.
  */
-export function lirePlanAtelier(raw:unknown,W:number,H:number):Plan {
+export function lirePlanAtelier(raw:unknown,W:number,H:number,mmParPixel=0.5):Plan {
   const root=obj(raw);
   if(root["suffisant"]===false)throw Error("Aucun motif identifiable dans cette analyse.");
   if(!finite(W)||!finite(H)||W<=0||H<=0)throw Error("Dimensions photo invalides.");
@@ -67,17 +68,21 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number):Plan {
   }
   let groupe=0, total=0;
   type T=(p:Pt)=>Pt;
-  const check=(p:Pt):Pt=>{if(p[0]<-W*.02||p[0]>W*1.02||p[1]<-H*.02||p[1]>H*1.02)throw Error("Trajet hors de la photo.");return p;};
-  function ajouter(v:unknown,T:T,scale:number,angle:number,miroir:boolean){
+  const check=(p:Pt):Pt=>{if(!p.every(Number.isFinite)||p[0]<-W*.02||p[0]>W*1.02||p[1]<-H*.02||p[1]>H*1.02)throw Error("Trajet hors de la photo.");return p;};
+  function ajouter(v:unknown,T:T,scale:number,angle:number,miroir:boolean,repetition=false){
     const g=obj(v), color=g["couleur"];
     if(!hex(color))throw Error("Couleur de fil invalide.");
     const id=String(groupe++);
     for(const u of list(g["trajets"],1000)){
-      const t=obj(u), type=t["type"], points=pts(t["points"],type==="tatami"?3:2).map(p=>check(T(p)));
+      const t=obj(u), type=t["type"], analytique=t["geometrie"]!==undefined;
+      if(analytique&&t["points"]!==undefined)throw Error("Deux descriptions du même trajet.");
+      const tol=toleranceAtelier(mmParPixel,scale);
+      const source=analytique?(type==="tatami"?anneauGeometrie(t["geometrie"],tol):developperGeometrie(t["geometrie"],tol)):pts(t["points"],type==="tatami"?3:2);
+      const points=source.map(p=>check(T(p)));
       total+=points.length;
       if(elements.length>=1800||total>30000)throw Error("Motif trop complexe : recadrez une zone.");
       if(type==="tatami"){
-        const holes=list(t["trous"]??[],50).map(h=>pts(h,3).map(p=>check(T(p))));
+        const holes=list(t["trous"]??[],50).map(h=>(Array.isArray(h)?pts(h,3):anneauGeometrie(h,tol)).map(p=>check(T(p))));
         total += holes.reduce((n,h)=>n+h.length,0);
         if(total>30000)throw Error("Motif trop complexe : recadrez une zone.");
         const a=finite(t["angle"])?t["angle"]:45;
@@ -87,7 +92,7 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number):Plan {
         if(w>Math.max(W,H)*.1)throw Error("Trait trop large : utiliser un remplissage.");
         const profil=t["largeurs"]===undefined?undefined:list(t["largeurs"],32).map(n=>positive(n)*scale);
         if(profil&&(!profil.length||profil.some(n=>n>Math.max(W,H)*.1)))throw Error("Profil invalide.");
-        elements.push({type:"polyline",points,color,width:w,atelier:{mode:type,groupe:id,...(profil?{largeurs:profil}:{})}});
+        elements.push({type:"polyline",points,color,width:w,atelier:{mode:type,groupe:id,...(profil?{largeurs:profil}:{}),...(analytique?{analytique:true}:{}),...(repetition?{repetition:true}:{})}});
       }else throw Error("Type de point inconnu.");
     }
   }
@@ -100,7 +105,7 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number):Plan {
       const c=pt(item["centre"]), scale=positive(item["echelle"]), a=finite(item["angle"])?item["angle"]:0;
       const mir=item["miroir"]===true, rad=a*Math.PI/180, ca=Math.cos(rad),sa=Math.sin(rad);
       const T=(p:Pt):Pt=>{const x=p[0]*scale*(mir?-1:1),y=p[1]*scale;return[c[0]+x*ca-y*sa,c[1]+x*sa+y*ca];};
-      for(const g of m)ajouter(g,T,scale,a,mir);
+      for(const g of m)ajouter(g,T,scale,a,mir,true);
     }else throw Error("Élément atelier inconnu.");
   }
   if(!elements.length)throw Error("Aucune broderie reconnue.");
