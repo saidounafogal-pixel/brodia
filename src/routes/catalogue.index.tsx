@@ -4,6 +4,7 @@ import { Search, Sparkles, Check, ImageOff, SlidersHorizontal } from "lucide-rea
 import { AppShell } from "@/components/AppShell";
 import { CATEGORIES } from "@/components/ui-brodia";
 import { useCatalogue, useAchats, apercuUrl, type Modele } from "@/lib/catalogue";
+import { formatsModele } from "@/lib/catalogue-maitres";
 import { useSession } from "@/hooks/use-session";
 
 export const Route = createFileRoute("/catalogue/")({
@@ -23,6 +24,7 @@ function Catalogue() {
   const [cat, setCat] = useState("tous");
   const [q, setQ] = useState("");
   const [tri, setTri] = useState<Tri>("selection");
+  const [format,setFormat]=useState("tous");
   const [mesModeles, setMesModeles] = useState(false);
   const [limite, setLimite] = useState(ETAPE);
   const possedes = useMemo(() => new Set((achats ?? []).map(a => a.item_id)), [achats]);
@@ -31,15 +33,15 @@ function Catalogue() {
     const termes = norm(q.trim()).split(/\s+/).filter(Boolean);
     const items = (data ?? []).filter(m => {
       const texte = norm([m.title, m.category, CATEGORIES.find(c => c.code === m.category)?.label ?? "", ...(m.tags ?? []), m.description ?? ""].join(" "));
-      return (cat === "tous" || m.category === cat) && (!mesModeles || possedes.has(m.id)) && termes.every(t => texte.includes(t));
+      return (cat === "tous" || m.category === cat) && (!mesModeles || possedes.has(m.id)) && (format==="tous"||formatsModele(m.stats).some(f=>f===format)) && termes.every(t => texte.includes(t));
     });
     if (tri === "recent") items.sort((a,b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
     if (tri === "populaire") items.sort((a,b) => b.sales_count-a.sales_count);
     if (tri === "prix") items.sort((a,b) => a.price_credits-b.price_credits);
     return items;
-  }, [data, q, cat, mesModeles, possedes, tri]);
+  }, [data, q, cat, mesModeles, possedes, tri,format]);
   const vedettes = (data ?? []).filter(m => m.featured).slice(0,6);
-  const reset = () => {setQ("");setCat("tous");setMesModeles(false);setTri("selection");setLimite(ETAPE);};
+  const reset = () => {setQ("");setCat("tous");setFormat("tous");setMesModeles(false);setTri("selection");setLimite(ETAPE);};
 
   return <div className="space-y-4 pb-4">
     <section className="rounded-2xl border border-primary/20 bg-primary/[0.05] px-4 py-4 sm:px-6">
@@ -61,9 +63,10 @@ function Catalogue() {
     </div>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><SlidersHorizontal className="h-3.5 w-3.5"/><select aria-label="Trier les modèles" className="rounded-lg border border-white/10 bg-card px-2 py-2 text-xs text-foreground" value={tri} onChange={e=>{setTri(e.target.value as Tri);setLimite(ETAPE);}}><option value="selection">Sélection BrodIA</option><option value="recent">Nouveautés</option><option value="populaire">Populaires</option><option value="prix">Prix croissant</option></select></label>
+      <select aria-label="Format de machine" className="rounded-lg border border-white/10 bg-card px-2 py-2 text-xs" value={format} onChange={e=>{setFormat(e.target.value);setLimite(ETAPE);}}><option value="tous">Tous formats</option>{["dst","exp","pes","jef","vp3"].map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}</select>
       {session && <button aria-pressed={mesModeles} className={`chip text-xs ${mesModeles?"!border-primary !text-primary":""}`} onClick={()=>{setMesModeles(v=>!v);setLimite(ETAPE);}}>Mes achats</button>}
     </div>
-    {!q.trim() && cat==="tous" && tri==="selection" && !mesModeles && vedettes.length>0 && <section className="space-y-2">
+    {!q.trim() && cat==="tous" && tri==="selection" && format==="tous" && !mesModeles && vedettes.length>0 && <section className="space-y-2">
       <h2 className="flex items-center gap-1.5 text-sm font-semibold"><Sparkles className="h-4 w-4 text-primary"/> À découvrir</h2>
       <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">{vedettes.map(m=><div key={m.id} className="w-28 shrink-0 sm:w-36"><Carte m={m} possede={possedes.has(m.id)}/></div>)}</div>
     </section>}
@@ -92,7 +95,7 @@ function Carte({m,possede}: {m: Modele; possede: boolean}){
     <div className="space-y-1 p-2">
       <p className="line-clamp-2 min-h-[2.1em] text-xs font-semibold leading-tight sm:text-sm" title={m.title}>{m.title}</p>
       {taille(m)&&<p className="truncate text-[10px] text-muted-foreground" title={taille(m)}>{taille(m)}</p>}
-      <div className="flex items-center justify-between gap-1"><span className="text-[9px] font-semibold text-muted-foreground">DST / EXP</span><span className="whitespace-nowrap text-[11px] font-bold text-primary">{possede?"Acquis":m.price_credits===0?"Gratuit":m.price_credits+" cr."}</span></div>
+      <div className="flex items-center justify-between gap-1"><span className="truncate text-[9px] font-semibold text-muted-foreground">{formatsModele(m.stats).map(f=>f.toUpperCase()).join(" · ")}</span><span className="whitespace-nowrap text-[11px] font-bold text-primary">{possede?"Acquis":m.price_credits===0?"Gratuit":m.price_credits+" cr."}</span></div>
     </div>
   </Link>;
 }
