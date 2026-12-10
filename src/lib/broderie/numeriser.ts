@@ -664,7 +664,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
         try{j=JSON.parse(raw.trim());}catch{throw Error("Connexion interrompue pendant la reconstruction. Vérifiez vos fichiers et vos crédits avant de réessayer.");}
       }catch(e){throw erreurEtape(e,"la reconstruction");}
       if(!j.atelier){if(!essai&&j.reprendre){indications="La première analyse n’a pas fourni de plan exploitable : utilise les contours, copies et symétries visibles.";continue;}throw Error(j.erreur || "La reconstruction n’a pas abouti.");}
-      let candidat = lirePlanAtelier(j.atelier,W,H);
+      let candidat = lirePlanAtelier(j.atelier,W,H,mmParPx*e.cadrePx/W);
       let mimetisme:InfoMimetisme|undefined;
       onEtape({message:"Calque intelligent : mesure des contours sur la photo…",progression});
       await pause();
