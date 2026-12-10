@@ -1,6 +1,7 @@
 /** Calage conservateur du plan Atelier sur la photo. Aucun appel réseau, aucun point machine.
  * La mesure ignore les couleurs sans contraste et ne crée ni ne supprime de trajet. */
 import { dessinAtelier, largeurAtelier } from "./atelier";
+import { hypotheseCercle } from "./geometrie-adaptative";
 import type { El, Plan } from "./plan";
 import type { Pt } from "./geom";
 import { corridorPlan, coupeFil, estFil, gainSuffisant, mesureFiable, recouvrement, rgb } from "./mimetisme-masque";
@@ -82,16 +83,44 @@ export function ajusterMimetisme(photo:HTMLCanvasElement,initial:Plan):{plan:Pla
     {...identite,epaisseur:.85},{...identite,epaisseur:1.15},
   ];
   let courant=avant;
+  // Si le modèle a encore polygonisé un cercle, la photo tranche. Une hypothèse
+  // n'est jamais une correction en soi. Exiger aussi un gain sur le composant
+  // isolé et dans la composition entière ; pas d'arrondi global.
+  if(plan.elements.length<=80){
+    let essais=0;
+    for(let index=0;index<plan.elements.length&&essais<12;index++){
+      const e=plan.elements[index]!;
+      if(e.type!=="polyline"||!e.atelier||e.atelier.analytique||e.atelier.repetition||(e.atelier.largeurs?.length??1)>1)continue;
+      const pts=hypotheseCercle(e.points);
+      if(!pts||pts.some(p=>p[0]<0||p[0]>W||p[1]<0||p[1]>H))continue;
+      essais++;
+      const m=masque(rendu([e])),els=plan.elements.filter((_,i)=>i!==index);
+      const autres=masque(rendu(els)),local=corridorPlan(m,w,h,4);
+      const cibleLocale=Uint8Array.from(cible,(v,i)=>local[i]&&!autres[i]?v:0);
+      const avantLocal=recouvrement(cibleLocale,Uint8Array.from(m,(v,i)=>autres[i]?0:v));
+      const arrondi:El={...e,points:pts,atelier:{...e.atelier,analytique:true}};
+      const m2=masque(rendu([arrondi]));
+      const apresLocal=recouvrement(cibleLocale,Uint8Array.from(m2,(v,i)=>autres[i]?0:v));
+      if(!gainSuffisant(avantLocal,apresLocal,.035))continue;
+      const proposition={...plan,elements:plan.elements.map((v,i)=>i===index?arrondi:v)};
+      const verif=recouvrement(cible,masque(rendu(proposition.elements)));
+      if(verif.score>courant.score&&verif.commun>=courant.commun){plan=proposition;courant=verif;ajustements++;}
+    }
+  }
   function optimiser(indices:number[],local:boolean){
     const ensemble=new Set(indices),groupe=indices.map(i=>plan.elements[i]!);
     const groupeMasque=masque(rendu(groupe)),bb=limites(groupeMasque,w,h);
     if(!bb)return;
+    const protege=groupe.some(e=>e.type==="polyline"?(e.atelier?.analytique||e.atelier?.repetition):e.type==="polygon"&&(e.analytique||e.repetition));
+    // Une primitive et ses copies ne doivent pas être déformées ou déplacées indépendamment.
+    if(local&&protege)return;
     const autres=local?masque(rendu(plan.elements.filter((_,i)=>!ensemble.has(i)))):undefined;
     const base=recouvrement(cible,groupeMasque,autres);
     const aire=groupeMasque.reduce((s,v)=>s+v,0);
     if(aire<15)return;
     let meilleur=base,meilleurs:El[]|null=null;
     for(const a of variantes){
+      if(protege&&(a.sx!==a.sy||a.epaisseur!==1))continue;
       const els=transformer(groupe,a,(bb[0]+bb[2])/(2*sx),(bb[1]+bb[3])/(2*sy),W,H);
       if(!els)continue;
       const m=recouvrement(cible,masque(rendu(els)),autres);
@@ -129,7 +158,7 @@ export function ajusterMimetisme(photo:HTMLCanvasElement,initial:Plan):{plan:Pla
     let nb=0;
     for(let index=0;index<plan.elements.length&&nb<12;index++){
       const e=plan.elements[index]!;
-      if(e.type!=="polyline"||!e.atelier||e.atelier.mode!=="satin"||e.points.length<3||signatures.get(signature(e))!==1)continue;
+      if(e.type!=="polyline"||!e.atelier||e.atelier.mode!=="satin"||e.atelier.analytique||e.atelier.repetition||e.points.length<3||signatures.get(signature(e))!==1)continue;
       if(plan.elements.filter(t=>t.type==="polyline"&&t.atelier?.groupe===e.atelier?.groupe).length!==1)continue;
       const profile=e.atelier.largeurs??[e.width??1];
       if(profile.length!==1)continue; // préserve le profil variable d'origine

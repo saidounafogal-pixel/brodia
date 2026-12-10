@@ -8,7 +8,7 @@ import { texteEnPolygones, policeValide, type Police } from "./fonts";
 export type El =
   | { type: "circle"; cx: number; cy: number; r: number; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
   | { type: "ellipse"; cx: number; cy: number; rx: number; ry: number; angle?: number; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
-  | { type: "polygon"; points: Pt[]; holes?: Pt[][]; smooth?: boolean; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number; angle?: number }
+  | { type: "polygon"; points: Pt[]; holes?: Pt[][]; smooth?: boolean; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number; angle?: number; analytique?: boolean; repetition?: boolean }
   | { type: "polyline"; points: Pt[]; smooth?: boolean; color: string; width?: number; style?: "perles"; ferme?: boolean; atelier?: AtelierTrait }
   | { type: "text"; text: string; box: [number, number, number, number]; font?: Police; color: string; outline?: string; outline_width?: number }
   | { type: "arc"; cx: number; cy: number; r: number; start: number; end: number; color: string; width?: number }
