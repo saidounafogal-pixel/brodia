@@ -7,15 +7,18 @@ export function VitrineCouture({onExplorer}:{onExplorer:()=>void}){
   const [photo,setPhoto]=useState(true);
   return <section aria-label="La collection BrodIA" className="relative isolate overflow-hidden rounded-[1.5rem] border border-[#c7a66a]/25 bg-[#131b30] shadow-[0_12px_35px_-20px_#000]">
     <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_80%_20%,#63503a_0%,#222b42_40%,#101827_80%)]"/>
-    {photo?<img src="/catalogue/hero-couture.webp" onError={()=>setPhoto(false)} alt="" aria-hidden="true" fetchPriority="high" className="absolute inset-0 h-full w-full object-cover object-[69%_center] sm:object-right"/>:<div className="absolute inset-y-0 right-0 w-[54%] opacity-80"><svg viewBox="0 0 220 220" className="h-full w-full" aria-hidden="true"><g stroke="#d7ad6c" strokeWidth="1.8" fill="none">{[32,43,54,65].map(r=><circle key={r} cx="115" cy="110" r={r}/>)}{Array.from({length:8},(_,i)=><path key={i} transform={`rotate(${i*45} 115 110)`} d="M115 110 Q79 74 115 38 Q151 74 115 110 M115 96 Q96 75 115 55 Q134 75 115 96"/>)}<path d="M115 8 V25 M115 195 V212 M13 110 H30 M200 110 H217"/></g></svg></div>}
-    <div className="absolute inset-0 bg-gradient-to-r from-[#0c1425] via-[#0c1425]/85 via-42% to-transparent"/>
-    <div className="relative flex min-h-[205px] max-w-[68%] flex-col items-start justify-center px-4 py-5 sm:min-h-[300px] sm:max-w-[56%] sm:px-8 lg:min-h-[345px] lg:px-12">
-      <p className="mb-2 flex items-center gap-2 text-[9px] font-semibold uppercase tracking-[.22em] text-[#e8c587] sm:text-xs"><span className="h-px w-5 bg-[#e8c587]"/> L'art du détail</p>
-      <h1 className="font-display text-[1.85rem] font-bold leading-[1.04] tracking-tight text-[#fff8e9] sm:text-4xl lg:text-5xl">L'élégance<br/>prend forme.</h1>
-      <p className="mt-2 max-w-[18rem] text-[11px] leading-relaxed text-[#e4e0d8] sm:text-sm">Des broderies numériques pour sublimer vos créations.</p>
-      <button type="button" onClick={onExplorer} className="mt-4 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#edc77e] px-3.5 text-[11px] font-bold text-[#192031] transition hover:bg-[#ffe0a4] focus-visible:outline-2 focus-visible:outline-white sm:px-5 sm:text-sm">Explorer la collection <ArrowUpRight className="h-3.5 w-3.5"/></button>
+    {photo?<picture className="absolute inset-y-0 right-0 w-[59%] sm:inset-0 sm:w-full" aria-hidden="true">
+      <source media="(max-width: 639px)" srcSet="/catalogue/hero-couture-mobile.webp"/>
+      <img src="/catalogue/hero-couture.webp" onError={()=>setPhoto(false)} alt="" fetchPriority="high" decoding="async" className="h-full w-full object-cover object-[center_25%] sm:object-right"/>
+    </picture>:<div className="absolute inset-y-0 right-0 w-[54%] opacity-80"><svg viewBox="0 0 220 220" className="h-full w-full" aria-hidden="true"><g stroke="#d7ad6c" strokeWidth="1.8" fill="none">{[32,43,54,65].map(r=><circle key={r} cx="115" cy="110" r={r}/>)}{Array.from({length:8},(_,i)=><path key={i} transform={`rotate(${i*45} 115 110)`} d="M115 110 Q79 74 115 38 Q151 74 115 110 M115 96 Q96 75 115 55 Q134 75 115 96"/>)}<path d="M115 8 V25 M115 195 V212 M13 110 H30 M200 110 H217"/></g></svg></div>}
+    <div className="absolute inset-0 bg-gradient-to-r from-[#0b1324] from-25% via-[#0b1324]/85 via-44% to-transparent sm:from-15% sm:via-40%"/>
+    <div className="relative flex min-h-[226px] max-w-[62%] flex-col items-start justify-center px-4 py-5 sm:min-h-[300px] sm:max-w-[56%] sm:px-8 lg:min-h-[345px] lg:px-12">
+      <p className="mb-2 flex items-center gap-2 text-[9px] font-semibold uppercase tracking-[.22em] text-[#e8c587] sm:text-xs"><span className="h-px w-5 bg-[#e8c587]"/> Collection Prestige</p>
+      <h1 className="font-display text-[1.85rem] font-bold leading-[1.04] tracking-tight text-[#fff8e9] sm:text-4xl lg:text-5xl">L’élégance<br/><span className="text-[#edc77e]">prend forme.</span></h1>
+      <p className="mt-2 max-w-[18rem] text-[11px] leading-relaxed text-[#e4e0d8] sm:text-sm">Des modèles de broderie prêts à sublimer vos créations.</p>
+      <button type="button" onClick={onExplorer} className="mt-4 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#edc77e] px-3.5 text-[11px] font-bold text-[#192031] transition hover:bg-[#ffe0a4] focus-visible:outline-2 focus-visible:outline-white sm:px-5 sm:text-sm">Découvrir <ArrowUpRight className="h-3.5 w-3.5"/></button>
     </div>
-    <span className="absolute bottom-2 right-3 text-[9px] text-white/75">Visuel d'inspiration</span>
+    <span className="absolute bottom-2 right-3 rounded-full bg-black/40 px-2 py-1 text-[9px] text-white/90">Visuel d’inspiration</span>
   </section>;
 }
 
@@ -30,7 +33,7 @@ export function CategoriesCouture({cat,onSelect}:{cat:string;onSelect:(cat:strin
     <div className="flex items-center justify-between"><h2 className="font-display text-lg font-semibold sm:text-xl">Explorer par collection</h2><button onClick={()=>onSelect("tous")} className="flex items-center gap-1 text-xs font-semibold text-primary">Tout voir <ChevronRight className="h-3.5 w-3.5"/></button></div>
     <div className="flex gap-3 overflow-x-auto pb-2 no-scrollbar sm:grid sm:grid-cols-7 sm:gap-4">
       {CATEGORIES.map(c=><button key={c.code} aria-pressed={cat===c.code} onClick={()=>onSelect(c.code)} className="group flex min-w-[59px] shrink-0 flex-col items-center gap-1.5 text-center sm:min-w-0">
-        <span className={`grid h-14 w-14 place-items-center rounded-full border transition sm:h-[72px] sm:w-[72px] ${cat===c.code?"border-primary bg-primary/15 text-primary":"border-white/10 bg-[#202638] text-[#d6bd92] group-hover:border-primary/60"}`}><Pictogramme code={c.code}/></span>
+        <span className={`grid h-14 w-14 place-items-center rounded-[1.1rem] border transition sm:h-[72px] sm:w-[72px] ${cat===c.code?"border-[#edc77e] bg-[#edc77e] text-[#192031]":"border-white/10 bg-[#202638] text-[#d6bd92] group-hover:border-primary/60"}`}><Pictogramme code={c.code}/></span>
         <span className={`text-[10px] font-medium sm:text-xs ${cat===c.code?"text-primary":"text-muted-foreground"}`}>{c.label}</span>
       </button>)}
     </div>
