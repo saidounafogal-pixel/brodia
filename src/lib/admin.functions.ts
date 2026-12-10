@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import type { Json } from "@/integrations/supabase/types";
+import { FORMATS_MAITRES, BUCKET_MAITRES, cheminMaitre, lireBase64, verifierFormat, manifeste, type ManifesteMaitre } from "./catalogue-maitres";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 async function adminClient(userId: string) {
@@ -398,14 +399,80 @@ export const adminSupprimerModele = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({ id: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
     const db = await adminClient(context.userId);
-    const { count } = await db.from("purchases").select("*", { count: "exact", head: true }).eq("item_id", data.id);
-    if ((count ?? 0) > 0) {
+    const { count, error: erreurAchats } = await db.from("purchases").select("*", { count: "exact", head: true }).eq("item_id", data.id);
+    if (erreurAchats || count===null) throw Error("Impossible de vérifier les achats.");
+    if (count > 0) {
       await db.from("catalogue_items").update({ published: false, featured: false }).eq("id", data.id);
       await journal(db, context.userId, "modele_retire", data.id, { raison: "déjà acheté" });
       return { supprime: false };
+    }
+    const {data:source,error:sourceError}=await db.from("catalogue_sources").select("plan").eq("item_id",data.id).maybeSingle();
+    if(sourceError)throw Error("Source indisponible.");
+    if(manifeste(source?.plan)){
+      const {error}=await db.from("catalogue_items").update({published:false,featured:false}).eq("id",data.id);
+      if(error)throw Error("Retrait impossible.");
+      return {supprime:false};
     }
     await db.from("catalogue_sources").delete().eq("item_id", data.id);
     await db.from("catalogue_items").delete().eq("id", data.id);
     await journal(db, context.userId, "modele_supprime", data.id);
     return { supprime: true };
+  });
+
+/** Import administrateur : les fichiers validés restent intacts, aucune IA ni retracé.
+ * Publication en brouillon uniquement, après enregistrement de toutes les sources. */
+export const adminImporterMaitre = createServerFn({method:"POST"})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i:unknown)=>z.object({
+    title:z.string().trim().min(2).max(80),description:z.string().max(400),category:z.enum(CATS),
+    tags:z.array(z.string().max(30)).max(12),price_credits:z.number().int().min(0).max(100),
+    threads:z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).min(1).max(20),
+    fabric:z.string().regex(/^#[0-9a-f]{6}$/i),
+    fichiers:z.array(z.object({format:z.enum(FORMATS_MAITRES),base64:z.string().max(1333336)})).min(1).max(5),
+    apercuPng:z.string().max(1333400),accord:z.literal(true),
+  }).parse(i))
+  .handler(async({data,context})=>{
+    const db=await adminClient(context.userId);
+    const {lireDST,dimensionsDST}=await import("./broderie/lire-dst");
+    const fichiers=data.fichiers.map(f=>({...f,bytes:lireBase64(f.base64)}));
+    if(new Set(fichiers.map(f=>f.format)).size!==fichiers.length||fichiers.reduce((s,f)=>s+f.bytes.length,0)>3_000_000)throw Error("Pack dupliqué ou trop lourd (3 Mo maximum).");
+    for(const f of fichiers)verifierFormat(f.format,f.bytes);
+    const dst=fichiers.find(f=>f.format==="dst");if(!dst)throw Error("DST maître obligatoire.");
+    const pattern=lireDST(dst.bytes,data.threads,data.fabric),mesures=dimensionsDST(pattern);
+    if(mesures.width_mm<=0||mesures.height_mm<=0||mesures.width_mm>2000||mesures.height_mm>2000)throw Error("Dimensions hors limites.");
+    const png=lireBase64(data.apercuPng.replace(/^data:image\/png;base64,/,""));
+    if(![137,80,78,71,13,10,26,10].every((v,i)=>png[i]===v))throw Error("Aperçu PNG invalide.");
+    const id=crypto.randomUUID();
+    const base=data.title.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"modele";
+    const slug=base+"-"+id.slice(0,8);
+    const manifest:ManifesteMaitre={type:"maitre-v1",fichiers:{}};
+    const uploaded:string[]=[];let preview=false,created=false;
+    try{
+      for(const f of fichiers){
+        const path=cheminMaitre(id,f.format);
+        const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",f.bytes));
+        const sha256=Array.from(hash,v=>v.toString(16).padStart(2,"0")).join("");
+        const {error}=await db.storage.from(BUCKET_MAITRES).upload(path,f.bytes,{contentType:"application/octet-stream",upsert:false});
+        if(error)throw Error("Stockage privé indisponible : "+f.format+". Vérifiez la migration.");
+        uploaded.push(path);manifest.fichiers[f.format]={path,sha256,octets:f.bytes.length};
+      }
+      const {error:ep}=await db.storage.from("catalogue").upload(slug+".png",png,{contentType:"image/png",upsert:false});
+      if(ep)throw Error("Aperçu non enregistré.");preview=true;
+      const {data:max}=await db.from("catalogue_items").select("sort_order").order("sort_order",{ascending:false}).limit(1).maybeSingle();
+      const {error:ei}=await db.from("catalogue_items").insert({id,slug,title:data.title,description:data.description,category:data.category,
+        tags:data.tags,price_credits:data.price_credits,...mesures,threads:data.threads,fabric:data.fabric,
+        stats:{source:"maitre-v1",formats:fichiers.map(f=>f.format)} as Json,
+        preview_path:db.storage.from("catalogue").getPublicUrl(slug+".png").data.publicUrl,published:false,featured:false,
+        sort_order:(max?.sort_order??0)+1,created_by:context.userId});
+      if(ei)throw Error("Modèle non enregistré.");created=true;
+      const {error:es}=await db.from("catalogue_sources").insert({item_id:id,plan:manifest as unknown as Json,width_mm:mesures.width_mm});
+      if(es)throw Error("Manifeste non enregistré.");
+    }catch(e){
+      if(created)await db.from("catalogue_items").delete().eq("id",id);
+      if(preview)await db.storage.from("catalogue").remove([slug+".png"]);
+      if(uploaded.length)await db.storage.from(BUCKET_MAITRES).remove(uploaded);
+      throw e;
+    }
+    await journal(db,context.userId,"modele_maitre_importe",id,{formats:fichiers.map(f=>f.format)});
+    return {id,slug};
   });
