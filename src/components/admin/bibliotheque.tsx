@@ -1,3 +1,5 @@
+import { ImportMaitre } from "./import-maitre";
+import { ImportLotMaitres } from "./import-lot-maitres";
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -19,6 +21,8 @@ export function Bibliotheque() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["admin-catalogue"], queryFn: () => adminCatalogue() });
   const [ajout, setAjout] = useState(false);
+  const [maitre,setMaitre]=useState(false);
+  const [lot,setLot]=useState(false);
   const [q, setQ] = useState("");
   const [f, setF] = useState<"tous" | "en_ligne" | "masques" | "vedettes">("tous");
   const maj = async (id: string, champs: Record<string, unknown>) => {
@@ -44,7 +48,9 @@ export function Bibliotheque() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button onClick={() => setAjout(true)} className="btn-or px-5 py-3"><ImagePlus className="h-4 w-4" />Ajouter un modèle</button>
+        <button onClick={()=>setLot(true)} className="btn-or px-5 py-3">Importer une collection</button>
+        <button onClick={()=>setMaitre(true)} className="btn-or px-5 py-3">Importer DST / pack</button>
+        <button onClick={() => setAjout(true)} className="btn-ligne px-5 py-3"><ImagePlus className="h-4 w-4" />Depuis une photo</button>
         <label className="relative min-w-[12rem] flex-1">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input className="field pl-10" placeholder="Rechercher un modèle" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -82,6 +88,8 @@ export function Bibliotheque() {
           ))}
         </div>
       )}
+      {lot&&<ImportLotMaitres onClose={()=>setLot(false)} onDone={()=>{void qc.invalidateQueries({queryKey:["admin-catalogue"]});void qc.invalidateQueries({queryKey:["catalogue"]});}}/>}
+      {maitre&&<ImportMaitre onClose={()=>setMaitre(false)} onDone={()=>{setMaitre(false);void qc.invalidateQueries({queryKey:["admin-catalogue"]});void qc.invalidateQueries({queryKey:["catalogue"]});}}/>}
       {ajout && <AjoutModele onClose={() => setAjout(false)} onDone={async () => { setAjout(false); await qc.invalidateQueries({ queryKey: ["admin-catalogue"] }); await qc.invalidateQueries({ queryKey: ["catalogue"] }); }} />}
     </div>
   );

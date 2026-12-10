@@ -13,14 +13,14 @@ const TABS = [
   { to: "/compte", label: "Compte", icon: UserRound },
 ] as const;
 
-export function AppShell({ children }: { children: ReactNode }) {
+export function AppShell({ children, large = false }: { children: ReactNode; large?: boolean }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const session = useSession();
   const { data: profile } = useProfile();
   return (
     <div className="min-h-screen pb-32">
       <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[oklch(0.17_0.035_272/0.78)] backdrop-blur-xl">
-        <div className="mx-auto flex max-w-xl items-center justify-between px-4 py-3">
+        <div className={`mx-auto flex ${large ? "max-w-6xl" : "max-w-xl"} items-center justify-between px-4 py-3`}>
           <Link to={session ? "/catalogue" : "/"}><Logo /></Link>
           {session === null ? (
             <Link to="/auth" search={{ mode: "login" }} className="btn-or px-4 py-2 text-sm">Se connecter</Link>
@@ -31,7 +31,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
       </header>
-      <main className="mx-auto max-w-xl px-4 pt-6">{children}</main>
+      <main className={`mx-auto ${large ? "max-w-6xl px-3 pt-5 sm:px-4" : "max-w-xl px-4 pt-6"}`}>{children}</main>
       <nav className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(12px,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-md justify-around gap-1 rounded-[1.7rem] border border-white/10 bg-[oklch(0.22_0.04_272/0.86)] p-1.5 shadow-[0_20px_50px_-15px_rgba(0,0,0,.8)] backdrop-blur-xl">
           {TABS.map(({ to, label, icon: Icon }) => {

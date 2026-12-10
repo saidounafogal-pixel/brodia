@@ -3,23 +3,26 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { toast } from "sonner";
-import { ArrowLeft, Download, Ruler, ShieldCheck, Clock, Layers, Check, Loader2 } from "lucide-react";
+import { ArrowLeft, Download, Ruler, ShieldCheck, Clock, Layers, Check, Loader2, Maximize2, ImageOff } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { Prix, Fils, Stat, nomFichier } from "@/components/ui-brodia";
 import { supabase } from "@/integrations/supabase/client";
-import { useAchats, apercuUrl, dureeMin, type Modele } from "@/lib/catalogue";
+import { useCatalogue, useAchats, apercuUrl, dureeMin, type Modele } from "@/lib/catalogue";
 import { useProfile } from "@/lib/profile";
 import { useSession } from "@/hooks/use-session";
-import { acheterModele, planModele } from "@/lib/catalogue.functions";
+import { estMaitre, formatsModele, MARQUES, type FormatMaitre } from "@/lib/catalogue-maitres";
+import { acheterModele, planModele, lienMaitre, ficheAchetee } from "@/lib/catalogue.functions";
 import { sanitize, buildDesign, policesDuPlan } from "@/lib/broderie/plan";
 import { chargerPolices } from "@/lib/broderie/fonts";
 import { writeDST, writeEXP } from "@/lib/broderie/formats";
 import { telecharger } from "@/lib/broderie/numeriser";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
-export const Route = createFileRoute("/catalogue/$slug")({ component: () => <AppShell><Fiche /></AppShell> });
+export const Route = createFileRoute("/catalogue/$slug")({ component: FicheRoute });
 
 const CAT: Record<string, string> = { plastron: "Plastron", motif: "Motif", col: "Col", bordure: "Bordure", manche: "Manche", ensemble: "Ensemble" };
+
+function FicheRoute(){const {slug}=Route.useParams();return <AppShell large><Fiche key={slug}/></AppShell>;}
 
 function Fiche() {
   const { slug } = Route.useParams();
@@ -28,27 +31,34 @@ function Fiche() {
   const qc = useQueryClient();
   const { data: profile } = useProfile();
   const { data: achats } = useAchats(!!session);
-  const { data: m, isLoading } = useQuery({
-    queryKey: ["modele", slug],
+  const {data:collection}=useCatalogue();
+  const { data: m, isLoading, isError, refetch } = useQuery({
+    queryKey: ["modele", slug, session?.user.id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("catalogue_items").select("*").eq("slug", slug).maybeSingle();
+      const { data, error } = await supabase.from("catalogue_items").select("*").eq("slug", slug).eq("published",true).maybeSingle();
       if (error) throw error;
-      return data as unknown as Modele | null;
+      return (data ?? (session ? await ficheAchetee({data:{slug}}) : null)) as unknown as Modele | null;
     },
   });
+  const [zoom,setZoom]=useState(1);
+  const [pleinEcran,setPleinEcran]=useState(false);
+  const [imageErreur,setImageErreur]=useState(false);
   const [largeur, setLargeur] = useState<number | null>(null);
   const [confirmer, setConfirmer] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [tissu, setTissu] = useState(tissuMemorise);
 
   if (isLoading) return <div className="skeleton-or aspect-[4/5] rounded-3xl" />;
+  if (isError) return <div className="card-atelier p-4">Fiche indisponible. <button className="text-primary underline" onClick={()=>void refetch()}>Réessayer</button></div>;
   if (!m) return <p className="py-16 text-center text-muted-foreground">Modèle introuvable.</p>;
 
   const base = Math.round(Number(m.width_mm ?? 100)) / 10;
-  const L = largeur ?? base;
+  const fixe=estMaitre(m.stats),formats=formatsModele(m.stats);
+  const L = fixe?base:largeur ?? base;
   const ratio = L / base;
-  const possede = (achats ?? []).some((a) => a.item_id === m.id);
+  const possede = !!session && (achats ?? []).some((a) => a.item_id === m.id);
   const fils = (m.threads ?? []) as string[];
+  const similaires=(collection??[]).filter(v=>v.id!==m.id&&v.category===m.category).slice(0,6);
 
   async function acheter() {
     setBusy("achat");
@@ -61,13 +71,15 @@ function Fiche() {
       }
       toast.success("Modèle acheté ! Il est dans « Mes fichiers ».");
       setConfirmer(false);
-      await Promise.all([qc.invalidateQueries({ queryKey: ["achats"] }), qc.invalidateQueries({ queryKey: ["profil"] })]);
-    } finally { setBusy(null); }
+      await Promise.all([qc.invalidateQueries({ queryKey: ["achats"] }), qc.invalidateQueries({ queryKey: ["profil"] }),qc.invalidateQueries({queryKey:["achats-detail"]})]);
+    } catch(e){toast.error(e instanceof Error?e.message:"Achat impossible.");} finally { setBusy(null); }
   }
 
-  async function fichier(format: "dst" | "exp") {
+  async function fichier(format: FormatMaitre) {
     setBusy(format);
     try {
+      if(fixe){const {url}=await lienMaitre({data:{itemId:m!.id,format}});window.location.assign(url);return;}
+      if(format!=="dst"&&format!=="exp")throw Error("Format indisponible.");
       const src = await planModele({ data: { itemId: m!.id } });
       const plan = sanitize(JSON.parse(src.plan));
       await chargerPolices(policesDuPlan(plan));
@@ -80,26 +92,34 @@ function Fiche() {
   }
 
   return (
-    <div className="space-y-5 animate-float-in">
+    <div className="space-y-5 pb-6 animate-float-in">
       <Link to="/catalogue" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground"><ArrowLeft className="h-4 w-4" />Catalogue</Link>
-      <div className="overflow-hidden rounded-[1.8rem] border border-white/10 shadow-2xl shadow-black/40">
-        <img src={apercuUrl(m)} alt={m.title} className="aspect-[4/5] w-full object-cover" />
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_1fr] lg:gap-10">
+      <div className="overflow-hidden rounded-[1.5rem] border border-white/10 bg-[#101422] p-3 shadow-xl shadow-black/20 lg:sticky lg:top-24">
+        <div className="mb-2 flex justify-between px-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground"><span>Aperçu du motif</span><span className="text-primary">{Math.round(zoom*100)} %</span></div>
+        <div className="relative rounded-xl bg-[#0c101d]">
+          {m.preview_path&&!imageErreur?<><div className="max-h-[65vh] overflow-auto rounded-xl"><img src={apercuUrl(m)} onError={()=>setImageErreur(true)} alt={m.title} style={{width:zoom*100+"%",maxWidth:"none",maxHeight:zoom===1?"60vh":undefined}} className="mx-auto h-auto object-contain"/></div>
+          <button type="button" aria-label="Afficher l’aperçu en grand" onClick={()=>setPleinEcran(true)} className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-black/60 text-white"><Maximize2 className="h-4 w-4"/></button></>:<div className="grid min-h-52 place-items-center text-center text-sm text-muted-foreground"><div><ImageOff className="mx-auto mb-2 h-7 w-7"/>Aperçu indisponible</div></div>}
+        </div>
+        <div className="mt-2 flex items-center gap-3 px-2 py-1"><span className="text-xs text-muted-foreground">Zoom</span><input aria-label="Zoom de l'aperçu" disabled={!m.preview_path||imageErreur} type="range" min={1} max={3} step={.25} value={zoom} onChange={e=>setZoom(Number(e.target.value))} className="min-w-0 flex-1 accent-[var(--gold)]"/><button className="chip text-xs" onClick={()=>setZoom(1)}>Réinitialiser</button></div>
       </div>
+      <div className="space-y-5">
       <div>
         <p className="eyebrow">{CAT[m.category] ?? "Modèle"}{m.featured ? " · Coup de cœur" : ""}</p>
-        <h1 className="mt-1 font-display text-[2.1rem] font-bold leading-tight">{m.title}</h1>
+        <h1 className="mt-1 font-display text-[2.1rem] font-bold leading-tight lg:text-[2.7rem]">{m.title}</h1>
+        <div className="mt-3 flex items-center gap-3"><Prix n={m.price_credits} className="text-lg text-primary"/>{possede&&<span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-xs text-emerald-300">Dans ma bibliothèque</span>}</div>
         {m.description && <p className="mt-2 leading-relaxed text-muted-foreground">{m.description}</p>}
         <div className="mt-3 flex flex-wrap gap-2">{m.tags.map((t) => <span key={t} className="chip text-xs">{t}</span>)}</div>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5">
         <Stat label="Taille" value={`${L.toFixed(1)} × ${((Number(m.height_mm ?? 0) / 10) * ratio).toFixed(1)} cm`} />
-        <Stat label="Points" value={m.points ? `≈ ${Math.round(m.points * ratio * ratio).toLocaleString("fr-FR")}` : "—"} />
+        <Stat label="Points" value={m.points ? `${fixe?"":"≈ "}${Math.round(m.points * ratio * ratio).toLocaleString("fr-FR")}` : "—"} />
         <Stat label="Durée machine" value={m.points ? `≈ ${dureeMin(Math.round(m.points * ratio * ratio))} min` : "—"} />
         <Stat label="Fils" value={String(fils.length)} />
       </div>
 
-      <div className="card-atelier p-5">
+      {fixe?<div className="card-atelier p-4"><p className="font-semibold text-primary">Fichier maître · taille fixe</p><p className="mt-1 text-xs text-muted-foreground">Le fichier original est livré sans recalcul. Vérifiez les dimensions utiles de votre cadre avant achat.</p></div>:<><div className="card-atelier p-5">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2 text-sm font-bold"><Ruler className="h-4 w-4 text-primary" />Largeur souhaitée</span>
           <span className="rounded-lg bg-primary/15 px-2.5 py-1 font-display text-lg font-bold text-primary">{L.toFixed(1)} cm</span>
@@ -108,19 +128,17 @@ function Fiche() {
           onChange={(e) => setLargeur(Number(e.target.value))} className="mt-4 w-full accent-[var(--gold)]" />
         <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Le fichier est recalculé à la taille choisie (densité des points conservée), pas simplement agrandi.</p>
       </div>
-      <div className="card-atelier p-5"><ChoixTissu valeur={tissu} onChange={setTissu} /></div>
+      <div className="card-atelier p-5"><ChoixTissu valeur={tissu} onChange={setTissu} /></div></>}
+      <div className="card-atelier p-4"><p className="font-semibold">Formats disponibles</p><div className="mt-2 grid grid-cols-2 gap-2">{formats.map(f=><div key={f} className="rounded-xl border border-white/10 p-2"><p className="font-bold text-primary">.{f.toUpperCase()}</p><p className="text-xs text-muted-foreground">{MARQUES[f]}</p></div>)}</div><p className="mt-2 text-xs text-muted-foreground">Compatibilité selon le modèle et le cadre de votre machine.</p></div>
 
       {fils.length > 0 && <Fils fils={fils} />}
 
-      <div className="sticky bottom-[6.2rem] z-20 -mx-4 bg-gradient-to-t from-[oklch(0.17_0.035_272)] via-[oklch(0.17_0.035_272/0.96)] to-transparent px-4 pb-3 pt-6">
+      <div className="sticky bottom-[6.2rem] z-20 -mx-3 bg-gradient-to-t lg:static lg:mx-0 lg:bg-none lg:px-0 from-[oklch(0.17_0.035_272)] via-[oklch(0.17_0.035_272/0.96)] to-transparent px-4 pb-3 pt-6">
         {!session ? (
           <Link to="/auth" search={{ mode: "signup" }} className="btn-or w-full py-4 text-lg">Créer un compte pour acheter</Link>
         ) : possede ? (
           <div className="space-y-2">
-            <button onClick={() => fichier("dst")} disabled={!!busy} className="btn-or w-full py-4 text-lg">
-              {busy === "dst" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />} Télécharger le .DST
-            </button>
-            <button onClick={() => fichier("exp")} disabled={!!busy} className="btn-ligne w-full bg-[oklch(0.22_0.04_272)] py-3">{busy === "exp" ? "Préparation…" : "Format .EXP (Melco)"}</button>
+            {formats.map((f,i)=><button key={f} onClick={()=>fichier(f)} disabled={!!busy} className={`${i===0?"btn-or":"btn-ligne"} w-full py-3`}>{busy===f?<Loader2 className="h-4 w-4 animate-spin"/>:<Download className="h-4 w-4"/>} Télécharger .{f.toUpperCase()}</button>)}
           </div>
         ) : (
           <button onClick={() => setConfirmer(true)} className="btn-or w-full py-4 text-lg">Acheter · <Prix n={m.price_credits} /></button>
@@ -128,11 +146,19 @@ function Fiche() {
       </div>
 
       <div className="space-y-2 pb-2 text-sm text-muted-foreground">
-        <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0 text-primary" />Achat définitif : retéléchargez le fichier quand vous voulez, à la taille voulue.</p>
-        <p className="flex gap-2"><Layers className="h-4 w-4 shrink-0 text-primary" />DST pour Tajima et la plupart des brodeuses chinoises, EXP pour Melco.</p>
+        <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0 text-primary" />Achat définitif : retrouvez ce modèle dans Mes fichiers et retéléchargez les formats disponibles.</p>
+        <p className="flex gap-2"><Layers className="h-4 w-4 shrink-0 text-primary" />Vérifiez le format accepté par votre machine.</p>
         <p className="flex gap-2"><Clock className="h-4 w-4 shrink-0 text-primary" />Faites un essai sur une chute du même tissu avec un entoilage adapté.</p>
       </div>
 
+      </div></div>
+      {similaires.length>0&&<section className="space-y-3"><h2 className="font-display text-xl font-semibold">Dans la même collection</h2><div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">{similaires.map(v=><Link key={v.id} to="/catalogue/$slug" params={{slug:v.slug}} className="overflow-hidden rounded-xl border border-white/10 bg-card"><div className="aspect-[4/5] bg-[#101422]">{v.preview_path&&<img src={apercuUrl(v)} alt={v.title} loading="lazy" className="h-full w-full object-contain p-2"/>}</div><div className="p-2"><p className="line-clamp-2 text-xs font-semibold">{v.title}</p><p className="mt-1 text-xs text-primary">{v.price_credits} cr.</p></div></Link>)}</div></section>}
+      <Dialog open={pleinEcran} onOpenChange={setPleinEcran}>
+        <DialogContent className="max-w-[95vw] rounded-2xl border-white/10 bg-[#0c101d] p-3 sm:max-w-4xl">
+          <DialogHeader><DialogTitle className="pr-8 text-base">{m.title}</DialogTitle><DialogDescription className="text-xs">Aperçu du motif • taille réelle indiquée sur la fiche</DialogDescription></DialogHeader>
+          <img src={apercuUrl(m)} alt={m.title} className="mx-auto max-h-[76vh] w-full object-contain"/>
+        </DialogContent>
+      </Dialog>
       <Dialog open={confirmer} onOpenChange={setConfirmer}>
         <DialogContent className="max-w-sm rounded-3xl border-white/10 bg-[oklch(0.22_0.04_272)]">
           <DialogHeader>

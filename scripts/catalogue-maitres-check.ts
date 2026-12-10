@@ -1,0 +1,23 @@
+/** Vérification sans réseau ni base : npx tsx scripts/catalogue-maitres-check.ts */
+import assert from "node:assert/strict";
+import {STITCH,JUMP,TRIM,COLOR_CHANGE,END,type Pattern} from "../src/lib/broderie/design";
+import {writeDST} from "../src/lib/broderie/formats";
+import {lireDST,dimensionsDST} from "../src/lib/broderie/lire-dst";
+import {formatsModele,cheminMaitre,lireBase64,verifierFormat,manifeste} from "../src/lib/catalogue-maitres";
+const pattern:Pattern={name:"TEST",fabric:"#17213a",threads:["#ffffff","#e3b242"],stitches:[[0,0,JUMP],[0,0,STITCH],[10,10,STITCH],[20,0,STITCH],[20,0,TRIM],[20,0,COLOR_CHANGE],[40,20,JUMP],[40,20,STITCH],[50,30,STITCH],[50,30,END]]};
+const dst=writeDST(pattern),avant=dst.slice(),p=lireDST(dst,pattern.threads);
+assert.deepEqual(dst,avant,"Le maître est immuable.");
+assert.deepEqual(p.stitches,pattern.stitches);
+assert.deepEqual(dimensionsDST(p),{width_mm:5,height_mm:3,points:5});
+assert.throws(()=>lireDST(dst,["#ffffff"]));
+assert.throws(()=>lireDST(dst.slice(0,-3),pattern.threads));
+assert.throws(()=>lireDST(new Uint8Array(100),pattern.threads));
+assert.deepEqual(formatsModele(null),["dst","exp"]);
+assert.deepEqual(formatsModele({source:"maitre-v1",formats:["dst","pes","exe"]}),["dst","pes"]);
+assert.deepEqual(formatsModele({source:"maitre-v1",formats:[]}),[]);
+assert.equal(cheminMaitre("123","dst"),"123/original.dst");
+assert.equal(manifeste({type:"ancien"}),null);
+assert.throws(()=>lireBase64("!!!!"));
+assert.throws(()=>verifierFormat("pes",new Uint8Array([1,2,3])));
+assert.throws(()=>verifierFormat("vp3",new Uint8Array([1,2,3])));
+console.log("Catalogue : lecture DST, dimensions, couleurs, coupes, intégrité et formats OK.");
