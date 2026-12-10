@@ -1,9 +1,9 @@
 /** Calage conservateur du plan Atelier sur la photo. Aucun appel réseau, aucun point machine.
  * La mesure ignore les couleurs sans contraste et ne crée ni ne supprime de trajet. */
-import { dessinAtelier } from "./atelier";
+import { dessinAtelier, largeurAtelier } from "./atelier";
 import type { El, Plan } from "./plan";
 import type { Pt } from "./geom";
-import { estFil, gainSuffisant, mesureFiable, recouvrement, rgb } from "./mimetisme-masque";
+import { coupeFil, estFil, gainSuffisant, mesureFiable, recouvrement, rgb } from "./mimetisme-masque";
 type Box=[number,number,number,number];
 type Ajustement={dx:number;dy:number;sx:number;sy:number;epaisseur:number};
 export type InfoMimetisme={calque:string;ecarts?:string;avant?:number;apres?:number;fiable:boolean;ajustements:number};
@@ -113,6 +113,57 @@ export function ajusterMimetisme(photo:HTMLCanvasElement,initial:Plan):{plan:Pla
     });
     // Sur motif complexe, seul le calage global est permis afin de borner le temps de calcul.
     if(groupes.size>1&&groupes.size<=16)for(const ids of groupes.values())optimiser(ids,true);
+  }
+  // Relevé fin des axes : seulement pour les trajets suffisamment contrastés,
+  // continus et bien résolus. Conserve les sommets anguleux et n'altère pas les profils.
+  // Les trajets de forme répétée restent ensemble (pas d'ajustement indépendant).
+  if(plan.elements.length<=80){
+    const signatures=new Map<string,number>();
+    const signature=(e:Extract<El,{type:"polyline"}>)=>{
+      const x=e.points.map(p=>p[0]),y=e.points.map(p=>p[1]);
+      const l=Math.max(...x)-Math.min(...x),h=Math.max(...y)-Math.min(...y);
+      return [e.points.length,Math.round(l/Math.max(1,h)*10),Math.round(Math.hypot(l,h)*scale/5)].join(":");
+    };
+    for(const e of plan.elements)if(e.type==="polyline"){const s=signature(e);signatures.set(s,(signatures.get(s)??0)+1);}
+    let nb=0;
+    for(let index=0;index<plan.elements.length&&nb<12;index++){
+      const e=plan.elements[index]!;
+      if(e.type!=="polyline"||!e.atelier||e.atelier.mode!=="satin"||e.points.length<3||signatures.get(signature(e))!==1)continue;
+      if(plan.elements.filter(t=>t.type==="polyline"&&t.atelier?.groupe===e.atelier?.groupe).length!==1)continue;
+      const profile=e.atelier.largeurs??[e.width??1];
+      if(profile.length!==1)continue; // préserve le profil variable d'origine
+      const width=largeurAtelier(profile,.5)*scale;
+      if(width<1.7||width>15)continue;
+      nb++;
+      const chemin:Pt[]=[e.points[0]!];
+      for(let k=1;k<e.points.length;k++){
+        const a=e.points[k-1]!,b=e.points[k]!;
+        const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])*scale/3));
+        for(let j=1;j<=n;j++)chemin.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n]);
+        if(chemin.length>1200)break;
+      }
+      if(chemin.length<6||chemin.length>1200)continue;
+      const normaux:(Pt|null)[]=chemin.map((p,i)=>{
+        if(i===0||i===chemin.length-1)return null;
+        const a=chemin[i-1]!,b=chemin[i+1]!,u:Pt=[(p[0]-a[0])*sx,(p[1]-a[1])*sy],v:Pt=[(b[0]-p[0])*sx,(b[1]-p[1])*sy];
+        const L=Math.hypot(...u)*Math.hypot(...v);
+        if(L<1e-5||(u[0]*v[0]+u[1]*v[1])/L<.85)return null;
+        const dx=u[0]+v[0],dy=u[1]+v[1],d=Math.hypot(dx,dy);
+        return d>1e-5?[-dy/d,dx/d]:null;
+      });
+      const offsets=chemin.map((p,i)=>{const n=normaux[i];return n?coupeFil(cible,w,h,p[0]*sx,p[1]*sy,n[0],n[1],width):null;});
+      if(offsets.filter(o=>o!==null).length<chemin.length*.65)continue;
+      const pts=chemin.map((p,i):Pt=>{
+        const n=normaux[i],o=offsets[i],a=offsets[i-1],b=offsets[i+1];
+        if(!n||o==null||a==null||b==null)return p;
+        const d=(a+2*o+b)/4*.8;
+        return [p[0]+n[0]*d/sx,p[1]+n[1]*d/sy];
+      });
+      if(pts.some(p=>p[0]<0||p[0]>W||p[1]<0||p[1]>H))continue;
+      const candidat={...plan,elements:plan.elements.map((t,i)=>i===index?{...e,points:pts}:t)};
+      const test=recouvrement(cible,masque(rendu(candidat.elements)));
+      if(gainSuffisant(courant,test,.0007)){plan=candidat;courant=test;ajustements++;}
+    }
   }
   const final=masque(rendu(plan.elements)),apres=recouvrement(cible,final);
   const carte=canvas(w,h),g=carte.getContext("2d")!;
