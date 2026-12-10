@@ -3,7 +3,7 @@
 import { dessinAtelier, largeurAtelier } from "./atelier";
 import type { El, Plan } from "./plan";
 import type { Pt } from "./geom";
-import { coupeFil, estFil, gainSuffisant, mesureFiable, recouvrement, rgb } from "./mimetisme-masque";
+import { corridorPlan, coupeFil, estFil, gainSuffisant, mesureFiable, recouvrement, rgb } from "./mimetisme-masque";
 type Box=[number,number,number,number];
 type Ajustement={dx:number;dy:number;sx:number;sy:number;epaisseur:number};
 export type InfoMimetisme={calque:string;ecarts?:string;avant?:number;apres?:number;fiable:boolean;ajustements:number};
@@ -66,8 +66,9 @@ export function ajusterMimetisme(photo:HTMLCanvasElement,initial:Plan):{plan:Pla
   const median=(a:Uint32Array)=>{let sum=0;for(let i=0;i<256;i++){sum+=a[i]!;if(sum>=n/2)return i;}return 255;};
   const fond:[number,number,number]=[median(hist[0]!),median(hist[1]!),median(hist[2]!)];
   const cible=new Uint8Array(w*h);
+  const corridor=corridorPlan(m0,w,h);
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-    const i=y*w+x,k=i*4;cible[i]=estFil([p[k]!,p[k+1]!,p[k+2]!],fond,fils)?1:0;
+    const i=y*w+x,k=i*4;cible[i]=corridor[i]&&estFil([p[k]!,p[k+1]!,p[k+2]!],fond,fils)?1:0;
   }
   const avant=recouvrement(cible,m0);
   if(!mesureFiable(avant))return neutre();
