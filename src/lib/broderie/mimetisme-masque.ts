@@ -32,3 +32,28 @@ export function estFil(pixel:RGB,fond:RGB,fils:RGB[]):boolean{
   }
   return false;
 }
+
+/** Une coupe perpendiculaire au trajet. Mesure en pixels de travail.
+ * Une seule bande doit être visible près de l'axe ; si plusieurs bandes sont plausibles,
+ * on s'abstient afin de ne jamais fusionner des contours parallèles. */
+export function coupeFil(mask:Uint8Array,w:number,h:number,x:number,y:number,nx:number,ny:number,largeur:number):number|null{
+  if(largeur<1.7||largeur>15)return null;
+  const rayon=Math.min(11,largeur*.85+2),pas=.5;
+  const runs:[number,number][]=[];
+  let debut:number|null=null;
+  for(let t=-rayon;t<=rayon+1e-6;t+=pas){
+    const X=Math.round(x+nx*t),Y=Math.round(y+ny*t);
+    if(X<0||X>=w||Y<0||Y>=h)return null;
+    const oui=!!mask[Y*w+X];
+    if(oui&&debut===null)debut=t;
+    if(!oui&&debut!==null){runs.push([debut,t-pas]);debut=null;}
+  }
+  if(debut!==null)return null; // bord de bande non observé
+  const proches=runs.filter(([a,b])=>b>=-largeur*.6&&a<=largeur*.6);
+  if(proches.length!==1)return null;
+  const [a,b]=proches[0]!;
+  if(a<=-rayon+pas||b>=rayon-pas)return null;
+  const ep=b-a+pas,centre=(a+b)/2;
+  if(ep<largeur*.55||ep>largeur*1.6||Math.abs(centre)>Math.min(2,largeur*.55))return null;
+  return centre;
+}
