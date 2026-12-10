@@ -86,7 +86,7 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number,mmParPixel=0.5):Pl
         total += holes.reduce((n,h)=>n+h.length,0);
         if(total>30000)throw Error("Motif trop complexe : recadrez une zone.");
         const a=finite(t["angle"])?t["angle"]:45;
-        elements.push({type:"polygon",points,color,holes,angle:(miroir?180-a:a)+angle});
+        elements.push({type:"polygon",points,color,holes,angle:(miroir?180-a:a)+angle,...(analytique||list(t["trous"]??[],50).some(h=>!Array.isArray(h))?{analytique:true}:{}),...(repetition?{repetition:true}:{})});
       }else if(type==="satin"||type==="droit"){
         const w=positive(t["largeur"])*scale;
         if(w>Math.max(W,H)*.1)throw Error("Trait trop large : utiliser un remplissage.");
@@ -126,9 +126,27 @@ export function dessinAtelier(plan:Plan,W:number,H:number,transparent=false,eche
       g.fill("evenodd");
     }else if(e.type==="polyline"){
       const profile=e.atelier?.largeurs??[e.width??1];
-      const p=echantillonnerAtelier(e.points,Math.max(.5,(e.width??1)/4));
+      const p=e.points;
+      if(p.length<2)continue;
       g.strokeStyle=e.color;
-      for(let i=1;i<p.length;i++){g.lineWidth=largeurAtelier(profile,(i-.5)/(p.length-1));g.beginPath();g.moveTo(...p[i-1]!);g.lineTo(...p[i]!);g.stroke();}
+      if(profile.length===1){
+        g.lineWidth=profile[0]!;g.beginPath();g.moveTo(...p[0]!);
+        for(const q of p.slice(1))g.lineTo(...q);
+        g.stroke();continue;
+      }
+      const ds=[0];for(let i=1;i<p.length;i++)ds.push(ds[i-1]!+distance(p[i-1]!,p[i]!));
+      const L=ds.at(-1)!;if(!L)continue;
+      for(let i=1;i<p.length;i++){
+        const a=p[i-1]!,b=p[i]!,len=ds[i]!-ds[i-1]!;
+        if(!len)continue;
+        const n=Math.max(1,Math.ceil(len/Math.max(.5,(e.width??1)/4)));
+        for(let j=0;j<n;j++){
+          const t=(ds[i-1]!+len*(j+.5)/n)/L;
+          g.lineWidth=largeurAtelier(profile,t);g.beginPath();
+          g.moveTo(lerp(a[0],b[0],j/n),lerp(a[1],b[1],j/n));
+          g.lineTo(lerp(a[0],b[0],(j+1)/n),lerp(a[1],b[1],(j+1)/n));g.stroke();
+        }
+      }
     }
   }
   return cv;
