@@ -1,3 +1,4 @@
+import { useSession } from "@/hooks/use-session";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -32,15 +33,19 @@ export function useCatalogue() {
 }
 
 export function useAchats(enabled = true) {
+  const session=useSession();
   return useQuery({
-    queryKey: ["achats"],
-    enabled,
+    queryKey: ["achats",session?.user.id],
+    enabled:enabled&&!!session,
     queryFn: async () => {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) return [];
-      const { data, error } = await supabase.from("purchases").select("item_id,created_at").eq("user_id", u.user.id);
-      if (error) throw error;
-      return data;
+      const achats:{item_id:string;created_at:string}[]=[];
+      for(let debut=0;;debut+=200){
+        const {data,error}=await supabase.from("purchases").select("item_id,created_at").eq("user_id",u.user.id).order("id").range(debut,debut+199);
+        if(error)throw error;achats.push(...data);if(data.length<200)break;
+      }
+      return achats;
     },
   });
 }
