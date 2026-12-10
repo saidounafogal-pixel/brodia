@@ -86,12 +86,16 @@ export function ajusterMimetisme(photo:HTMLCanvasElement,initial:Plan):{plan:Pla
     const ensemble=new Set(indices),groupe=indices.map(i=>plan.elements[i]!);
     const groupeMasque=masque(rendu(groupe)),bb=limites(groupeMasque,w,h);
     if(!bb)return;
+    const protege=groupe.some(e=>e.type==="polyline"?(e.atelier?.analytique||e.atelier?.repetition):e.type==="polygon"&&(e.analytique||e.repetition));
+    // Une primitive et ses copies ne doivent pas être déformées ou déplacées indépendamment.
+    if(local&&protege)return;
     const autres=local?masque(rendu(plan.elements.filter((_,i)=>!ensemble.has(i)))):undefined;
     const base=recouvrement(cible,groupeMasque,autres);
     const aire=groupeMasque.reduce((s,v)=>s+v,0);
     if(aire<15)return;
     let meilleur=base,meilleurs:El[]|null=null;
     for(const a of variantes){
+      if(protege&&(a.sx!==a.sy||a.epaisseur!==1))continue;
       const els=transformer(groupe,a,(bb[0]+bb[2])/(2*sx),(bb[1]+bb[3])/(2*sy),W,H);
       if(!els)continue;
       const m=recouvrement(cible,masque(rendu(els)),autres);
@@ -129,7 +133,7 @@ export function ajusterMimetisme(photo:HTMLCanvasElement,initial:Plan):{plan:Pla
     let nb=0;
     for(let index=0;index<plan.elements.length&&nb<12;index++){
       const e=plan.elements[index]!;
-      if(e.type!=="polyline"||!e.atelier||e.atelier.mode!=="satin"||e.points.length<3||signatures.get(signature(e))!==1)continue;
+      if(e.type!=="polyline"||!e.atelier||e.atelier.mode!=="satin"||e.atelier.analytique||e.atelier.repetition||e.points.length<3||signatures.get(signature(e))!==1)continue;
       if(plan.elements.filter(t=>t.type==="polyline"&&t.atelier?.groupe===e.atelier?.groupe).length!==1)continue;
       const profile=e.atelier.largeurs??[e.width??1];
       if(profile.length!==1)continue; // préserve le profil variable d'origine
