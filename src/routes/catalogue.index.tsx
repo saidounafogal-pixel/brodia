@@ -1,102 +1,98 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Search, Sparkles, Check } from "lucide-react";
+import { Search, Sparkles, Check, ImageOff, SlidersHorizontal } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
-import { PageTitle, Prix, CATEGORIES } from "@/components/ui-brodia";
+import { CATEGORIES } from "@/components/ui-brodia";
 import { useCatalogue, useAchats, apercuUrl, type Modele } from "@/lib/catalogue";
 import { useSession } from "@/hooks/use-session";
-import { useProfile } from "@/lib/profile";
-import { Store } from "lucide-react";
 
 export const Route = createFileRoute("/catalogue/")({
-  head: () => ({ meta: [{ title: "Catalogue — BrodIA" }, { name: "description", content: "Modèles de broderie prêts à broder : fichiers DST pour machines à broder." }] }),
-  component: () => <AppShell><Catalogue /></AppShell>,
+  head: () => ({ meta: [{ title: "Bibliothèque de broderies — BrodIA" }, { name: "description", content: "Découvrez les modèles de broderie prêts à télécharger aux formats DST et EXP." }] }),
+  component: () => <AppShell large><Catalogue /></AppShell>,
 });
-
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+type Tri = "selection" | "recent" | "populaire" | "prix";
+const GRILLE = "grid grid-cols-2 gap-2 min-[360px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6";
+const taille = (m: Modele) => m.width_mm && m.height_mm ? `${(Number(m.width_mm)/10).toFixed(1)} × ${(Number(m.height_mm)/10).toFixed(1)} cm` : "";
+const ETAPE = 36;
 
 function Catalogue() {
   const session = useSession();
-  const { data, isLoading } = useCatalogue();
+  const { data, isLoading, isError, refetch } = useCatalogue();
   const { data: achats } = useAchats(!!session);
   const [cat, setCat] = useState("tous");
   const [q, setQ] = useState("");
-  const possedes = new Set((achats ?? []).map((a) => a.item_id));
-  const cats = useMemo(() => CATEGORIES.filter((c) => c.code === "tous" || data?.some((m) => m.category === c.code)), [data]);
-  const liste = (data ?? []).filter((m) => (cat === "tous" || m.category === cat) && (!q || norm(m.title + " " + m.tags.join(" ") + " " + (m.description ?? "")).includes(norm(q))));
-  const vedettes = (data ?? []).filter((m) => m.featured);
-  const { data: profil } = useProfile();
-  const prenom = (profil?.full_name ?? "").split(" ")[0];
+  const [tri, setTri] = useState<Tri>("selection");
+  const [mesModeles, setMesModeles] = useState(false);
+  const [limite, setLimite] = useState(ETAPE);
+  const possedes = useMemo(() => new Set((achats ?? []).map(a => a.item_id)), [achats]);
+  const cats = useMemo(() => CATEGORIES.filter(c => c.code === "tous" || data?.some(m => m.category === c.code)), [data]);
+  const liste = useMemo(() => {
+    const termes = norm(q.trim()).split(/\s+/).filter(Boolean);
+    const items = (data ?? []).filter(m => {
+      const texte = norm([m.title, m.category, CATEGORIES.find(c => c.code === m.category)?.label ?? "", ...(m.tags ?? []), m.description ?? ""].join(" "));
+      return (cat === "tous" || m.category === cat) && (!mesModeles || possedes.has(m.id)) && termes.every(t => texte.includes(t));
+    });
+    if (tri === "recent") items.sort((a,b) => (b.created_at ?? "").localeCompare(a.created_at ?? ""));
+    if (tri === "populaire") items.sort((a,b) => b.sales_count-a.sales_count);
+    if (tri === "prix") items.sort((a,b) => a.price_credits-b.price_credits);
+    return items;
+  }, [data, q, cat, mesModeles, possedes, tri]);
+  const vedettes = (data ?? []).filter(m => m.featured).slice(0,6);
+  const reset = () => {setQ("");setCat("tous");setMesModeles(false);setTri("selection");setLimite(ETAPE);};
 
-  return (
-    <div className="space-y-5">
-      {session && profil && (
-        <div className="card-atelier flex items-center gap-3 p-4 animate-float-in">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-primary/15 text-primary"><Store className="h-5 w-5" /></span>
-          <div className="min-w-0">
-            <p className="truncate font-display text-lg font-bold leading-tight">{profil.atelier || `Bonjour ${prenom}`}</p>
-            <p className="truncate text-sm text-muted-foreground">{profil.atelier ? `Bienvenue ${prenom} · ${profil.credits} crédit(s)` : `${profil.credits} crédit(s) disponible(s)`}</p>
-          </div>
-        </div>
-      )}
-      <PageTitle eyebrow="Prêts à broder" title="Le catalogue" sub="Des modèles originaux, numérisés avec soin. Achetez, téléchargez, brodez." />
-
-      {!q && cat === "tous" && vedettes.length > 0 && (
-        <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 no-scrollbar animate-float-in">
-          {vedettes.map((m) => (
-            <Link key={m.id} to="/catalogue/$slug" params={{ slug: m.slug }} className="relative w-[78%] shrink-0 snap-center overflow-hidden rounded-[1.6rem] border border-white/10">
-              <img src={apercuUrl(m)} alt={m.title} className="aspect-[4/5] w-full object-cover" />
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0f1329] via-[#0f1329]/80 to-transparent p-4 pt-16">
-                <p className="eyebrow flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5" />Coup de cœur</p>
-                <p className="font-display text-2xl font-bold">{m.title}</p>
-                <Prix n={m.price_credits} className="mt-1 text-sm text-primary" />
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
-
-      <div className="relative">
-        <Search className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <input className="field pl-11" placeholder="Rechercher un modèle…" value={q} onChange={(e) => setQ(e.target.value)} />
+  return <div className="space-y-4 pb-4">
+    <section className="rounded-2xl border border-primary/20 bg-primary/[0.05] px-4 py-4 sm:px-6">
+      <p className="eyebrow">Collection BrodIA</p>
+      <h1 className="mt-1 font-display text-2xl font-bold leading-tight sm:text-3xl">Bibliothèque de broderies</h1>
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground sm:text-sm">Choisissez votre motif, téléchargez le fichier machine et brodez.</p>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] font-semibold text-muted-foreground">
+        {data && <span className="text-primary">{data.length.toLocaleString("fr-FR")} modèle{data.length>1?"s":""}</span>}
+        <span className="rounded-md border border-white/10 px-2 py-1">DST · Tajima</span>
+        <span className="rounded-md border border-white/10 px-2 py-1">EXP · Melco</span>
       </div>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 no-scrollbar">
-        {cats.map((c) => (
-          <button key={c.code} onClick={() => setCat(c.code)} className={`chip ${cat === c.code ? "!border-primary !bg-primary !text-primary-foreground" : ""}`}>{c.label}</button>
-        ))}
-      </div>
-
-      {isLoading && <div className="grid grid-cols-2 gap-3">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton-or aspect-[4/5] rounded-2xl" />)}</div>}
-      <div className="grid grid-cols-2 gap-3">
-        {liste.map((m, i) => <Carte key={m.id} m={m} possede={possedes.has(m.id)} i={i} />)}
-      </div>
-      {data && !liste.length && <p className="py-8 text-center text-muted-foreground">{data.length ? "Aucun modèle ne correspond." : "Les premiers modèles arrivent bientôt. En attendant, numérisez votre propre broderie à partir d'une photo."}</p>}
-
-      <Link to="/numeriser" className="card-atelier seam flex items-center gap-4 p-5">
-        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary/15 text-primary"><Sparkles className="h-6 w-6" /></div>
-        <div>
-          <p className="font-display text-lg font-semibold">Vous avez votre propre modèle ?</p>
-          <p className="text-sm text-muted-foreground">Envoyez la photo : l'IA le numérise pour vous.</p>
-        </div>
-      </Link>
+    </section>
+    <label className="relative block">
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/>
+      <input aria-label="Rechercher une broderie" className="field pl-10" placeholder="Motif, col, boubou, fleur…" value={q} onChange={e=>{setQ(e.target.value);setLimite(ETAPE);}}/>
+    </label>
+    <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar" aria-label="Catégories">
+      {cats.map(c=><button key={c.code} aria-pressed={cat===c.code} onClick={()=>{setCat(c.code);setLimite(ETAPE);}} className={`chip shrink-0 ${cat===c.code?"!border-primary !bg-primary !text-primary-foreground":""}`}>{c.label}</button>)}
     </div>
-  );
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <label className="flex items-center gap-1.5 text-xs text-muted-foreground"><SlidersHorizontal className="h-3.5 w-3.5"/><select aria-label="Trier les modèles" className="rounded-lg border border-white/10 bg-card px-2 py-2 text-xs text-foreground" value={tri} onChange={e=>{setTri(e.target.value as Tri);setLimite(ETAPE);}}><option value="selection">Sélection BrodIA</option><option value="recent">Nouveautés</option><option value="populaire">Populaires</option><option value="prix">Prix croissant</option></select></label>
+      {session && <button aria-pressed={mesModeles} className={`chip text-xs ${mesModeles?"!border-primary !text-primary":""}`} onClick={()=>{setMesModeles(v=>!v);setLimite(ETAPE);}}>Mes achats</button>}
+    </div>
+    {!q.trim() && cat==="tous" && tri==="selection" && !mesModeles && vedettes.length>0 && <section className="space-y-2">
+      <h2 className="flex items-center gap-1.5 text-sm font-semibold"><Sparkles className="h-4 w-4 text-primary"/> À découvrir</h2>
+      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">{vedettes.map(m=><div key={m.id} className="w-28 shrink-0 sm:w-36"><Carte m={m} possede={possedes.has(m.id)}/></div>)}</div>
+    </section>}
+    <section className="space-y-2">
+      <div className="flex items-center justify-between gap-2"><h2 className="font-display text-lg font-semibold">{mesModeles?"Mes modèles":"Tous les modèles"}</h2>{data && <span className="text-xs text-muted-foreground">{liste.length} résultat{liste.length>1?"s":""}</span>}</div>
+      {isLoading && <div className={GRILLE}>{Array.from({length:12},(_,i)=><div key={i} className="skeleton-or aspect-[3/4] rounded-xl"/>)}</div>}
+      {isError && <div className="card-atelier p-4 text-sm">Impossible de charger le catalogue. <button onClick={()=>void refetch()} className="text-primary underline">Réessayer</button></div>}
+      <div className={GRILLE}>{liste.slice(0,limite).map(m=><Carte key={m.id} m={m} possede={possedes.has(m.id)}/>)}</div>
+      {liste.length>limite && <button className="btn-ligne w-full py-3 text-sm" onClick={()=>setLimite(v=>v+ETAPE)}>Afficher plus de modèles · {Math.min(limite,liste.length)}/{liste.length}</button>}
+      {data && !liste.length && <div className="card-atelier p-5 text-center text-sm text-muted-foreground"><p>{data.length?"Aucun modèle ne correspond à ces critères.":"La collection est en préparation."}</p>{data.length>0 && <button className="mt-2 text-primary underline" onClick={reset}>Réinitialiser les filtres</button>}</div>}
+    </section>
+    <Link to="/numeriser" className="card-atelier flex items-center gap-3 p-3">
+      <Sparkles className="h-5 w-5 shrink-0 text-primary"/><div><p className="text-sm font-semibold">Vous avez un autre modèle ?</p><p className="text-xs text-muted-foreground">Numérisez votre propre photographie.</p></div>
+    </Link>
+  </div>;
 }
 
-function Carte({ m, possede, i }: { m: Modele; possede: boolean; i: number }) {
-  return (
-    <Link to="/catalogue/$slug" params={{ slug: m.slug }} className="group overflow-hidden rounded-[1.3rem] border border-white/[0.08] bg-[oklch(0.22_0.04_272)] animate-float-in" style={{ animationDelay: `${Math.min(i, 8) * 0.04}s` }}>
-      <div className="relative">
-        <img src={apercuUrl(m)} alt={m.title} loading="lazy" className="aspect-[4/5] w-full object-cover transition duration-500 group-active:scale-[1.03]" />
-        {possede && <span className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-emerald-500 px-2 py-0.5 text-[11px] font-bold text-white"><Check className="h-3 w-3" />Acheté</span>}
-      </div>
-      <div className="p-3">
-        <p className="truncate font-display text-[15px] font-semibold">{m.title}</p>
-        <div className="mt-1 flex items-center justify-between text-xs text-muted-foreground">
-          <span>{m.width_mm ? `${Math.round(Number(m.width_mm) / 10)}×${Math.round(Number(m.height_mm) / 10)} cm` : ""}</span>
-          <Prix n={m.price_credits} className="text-primary" />
-        </div>
-      </div>
-    </Link>
-  );
+function Carte({m,possede}: {m: Modele; possede: boolean}){
+  const [erreur,setErreur]=useState(false);
+  const src=apercuUrl(m);
+  return <Link to="/catalogue/$slug" params={{slug:m.slug}} className="group block min-w-0 overflow-hidden rounded-xl border border-white/10 bg-card transition hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-primary">
+    <div className="relative aspect-square overflow-hidden bg-[#101422]">
+      {src&&!erreur?<img src={src} alt={m.title} loading="lazy" decoding="async" onError={()=>setErreur(true)} className="h-full w-full object-contain p-1.5 transition-transform group-hover:scale-[1.04]"/>:<div className="grid h-full place-items-center text-muted-foreground"><ImageOff className="h-6 w-6"/></div>}
+      {possede&&<span className="absolute right-1 top-1 rounded-full bg-emerald-700 p-1 text-white" aria-label="Acheté"><Check className="h-3 w-3"/></span>}
+    </div>
+    <div className="space-y-1 p-2">
+      <p className="line-clamp-2 min-h-[2.1em] text-xs font-semibold leading-tight sm:text-sm" title={m.title}>{m.title}</p>
+      {taille(m)&&<p className="truncate text-[10px] text-muted-foreground" title={taille(m)}>{taille(m)}</p>}
+      <div className="flex items-center justify-between gap-1"><span className="text-[9px] font-semibold text-muted-foreground">DST / EXP</span><span className="whitespace-nowrap text-[11px] font-bold text-primary">{possede?"Acquis":m.price_credits===0?"Gratuit":m.price_credits+" cr."}</span></div>
+    </div>
+  </Link>;
 }
