@@ -20,7 +20,7 @@ export function ImportMaitre({onClose,onDone}:{onClose:()=>void;onDone:()=>void}
   const invalider=()=>{setApercu(null);setDiag(null);setAccord(false);};
   const threads=()=>couleurs.split(/[ ,;]+/).filter(Boolean);
   async function controle(){
-    if(!fichiers.dst)return toast.error("Choisissez le DST maître.");
+    if(!fichiers.dst){toast.error("Choisissez le DST maître.");return;}
     setBusy(true);invalider();
     try{
       let total=0;
