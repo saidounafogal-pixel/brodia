@@ -57,3 +57,28 @@ export function coupeFil(mask:Uint8Array,w:number,h:number,x:number,y:number,nx:
   if(ep<largeur*.55||ep>largeur*1.6||Math.abs(centre)>Math.min(2,largeur*.55))return null;
   return centre;
 }
+
+/** Distance approchée au plan initial, dans un repère fixe. Écarte les
+ * objets éloignés (étiquette, cintre, décor) de la mesure de calage.
+ * Ne permet pas de conclure sur les motifs totalement oubliés. */
+export function corridorPlan(mask:Uint8Array,w:number,h:number,rayon=12):Uint8Array{
+  if(mask.length!==w*h||w<1||h<1)throw Error("Masque invalide.");
+  const d=new Float32Array(mask.length);
+  for(let i=0;i<d.length;i++)d[i]=mask[i]?0:1e6;
+  const diag=Math.SQRT2;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=y*w+x;
+    let v=d[i]!;
+    if(x>0)v=Math.min(v,d[i-1]!+1);
+    if(y>0){v=Math.min(v,d[i-w]!+1);if(x>0)v=Math.min(v,d[i-w-1]!+diag);if(x+1<w)v=Math.min(v,d[i-w+1]!+diag);}
+    d[i]=v;
+  }
+  for(let y=h-1;y>=0;y--)for(let x=w-1;x>=0;x--){
+    const i=y*w+x;
+    let v=d[i]!;
+    if(x+1<w)v=Math.min(v,d[i+1]!+1);
+    if(y+1<h){v=Math.min(v,d[i+w]!+1);if(x>0)v=Math.min(v,d[i+w-1]!+diag);if(x+1<w)v=Math.min(v,d[i+w+1]!+diag);}
+    d[i]=v;
+  }
+  return Uint8Array.from(d,v=>v<=rayon?1:0);
+}
