@@ -7,7 +7,7 @@ import { ArrowLeft, Download, Ruler, ShieldCheck, Clock, Layers, Check, Loader2 
 import { AppShell } from "@/components/AppShell";
 import { Prix, Fils, Stat, nomFichier } from "@/components/ui-brodia";
 import { supabase } from "@/integrations/supabase/client";
-import { useAchats, apercuUrl, dureeMin, type Modele } from "@/lib/catalogue";
+import { useCatalogue, useAchats, apercuUrl, dureeMin, type Modele } from "@/lib/catalogue";
 import { useProfile } from "@/lib/profile";
 import { useSession } from "@/hooks/use-session";
 import { estMaitre, formatsModele, MARQUES, type FormatMaitre } from "@/lib/catalogue-maitres";
@@ -18,7 +18,7 @@ import { writeDST, writeEXP } from "@/lib/broderie/formats";
 import { telecharger } from "@/lib/broderie/numeriser";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 
-export const Route = createFileRoute("/catalogue/$slug")({ component: () => <AppShell><Fiche /></AppShell> });
+export const Route = createFileRoute("/catalogue/$slug")({ component: () => <AppShell large><Fiche /></AppShell> });
 
 const CAT: Record<string, string> = { plastron: "Plastron", motif: "Motif", col: "Col", bordure: "Bordure", manche: "Manche", ensemble: "Ensemble" };
 
@@ -29,6 +29,7 @@ function Fiche() {
   const qc = useQueryClient();
   const { data: profile } = useProfile();
   const { data: achats } = useAchats(!!session);
+  const {data:collection}=useCatalogue();
   const { data: m, isLoading, isError, refetch } = useQuery({
     queryKey: ["modele", slug, session?.user.id],
     queryFn: async () => {
@@ -53,6 +54,7 @@ function Fiche() {
   const ratio = L / base;
   const possede = !!session && (achats ?? []).some((a) => a.item_id === m.id);
   const fils = (m.threads ?? []) as string[];
+  const similaires=(collection??[]).filter(v=>v.id!==m.id&&v.category===m.category).slice(0,6);
 
   async function acheter() {
     setBusy("achat");
@@ -86,15 +88,19 @@ function Fiche() {
   }
 
   return (
-    <div className="space-y-5 animate-float-in">
+    <div className="space-y-5 pb-6 animate-float-in">
       <Link to="/catalogue" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground"><ArrowLeft className="h-4 w-4" />Catalogue</Link>
-      <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#101422] p-2 shadow-xl shadow-black/20">
-        <div className="max-h-[65vh] overflow-auto rounded-xl"><img src={apercuUrl(m)} alt={m.title} style={{width:zoom*100+"%",maxWidth:"none"}} className="mx-auto h-auto object-contain"/></div>
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_1fr] lg:gap-10">
+      <div className="overflow-hidden rounded-[1.5rem] border border-white/10 bg-[#101422] p-3 shadow-xl shadow-black/20 lg:sticky lg:top-24">
+        <div className="mb-2 flex justify-between px-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground"><span>Aperçu du motif</span><span className="text-primary">{Math.round(zoom*100)} %</span></div>
+        <div className="max-h-[65vh] overflow-auto rounded-xl bg-[#0c101d]"><img src={apercuUrl(m)} alt={m.title} style={{width:zoom*100+"%",maxWidth:"none"}} className="mx-auto h-auto object-contain"/></div>
         <div className="mt-2 flex items-center gap-3 px-2 py-1"><span className="text-xs text-muted-foreground">Zoom</span><input aria-label="Zoom de l'aperçu" type="range" min={1} max={3} step={.25} value={zoom} onChange={e=>setZoom(Number(e.target.value))} className="min-w-0 flex-1 accent-[var(--gold)]"/><button className="chip text-xs" onClick={()=>setZoom(1)}>Réinitialiser</button></div>
       </div>
+      <div className="space-y-5">
       <div>
         <p className="eyebrow">{CAT[m.category] ?? "Modèle"}{m.featured ? " · Coup de cœur" : ""}</p>
-        <h1 className="mt-1 font-display text-[2.1rem] font-bold leading-tight">{m.title}</h1>
+        <h1 className="mt-1 font-display text-[2.1rem] font-bold leading-tight lg:text-[2.7rem]">{m.title}</h1>
+        <div className="mt-3 flex items-center gap-3"><Prix n={m.price_credits} className="text-lg text-primary"/>{possede&&<span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-xs text-emerald-300">Dans ma bibliothèque</span>}</div>
         {m.description && <p className="mt-2 leading-relaxed text-muted-foreground">{m.description}</p>}
         <div className="mt-3 flex flex-wrap gap-2">{m.tags.map((t) => <span key={t} className="chip text-xs">{t}</span>)}</div>
       </div>
@@ -120,7 +126,7 @@ function Fiche() {
 
       {fils.length > 0 && <Fils fils={fils} />}
 
-      <div className="sticky bottom-[6.2rem] z-20 -mx-4 bg-gradient-to-t from-[oklch(0.17_0.035_272)] via-[oklch(0.17_0.035_272/0.96)] to-transparent px-4 pb-3 pt-6">
+      <div className="sticky bottom-[6.2rem] z-20 -mx-3 bg-gradient-to-t lg:static lg:mx-0 lg:bg-none lg:px-0 from-[oklch(0.17_0.035_272)] via-[oklch(0.17_0.035_272/0.96)] to-transparent px-4 pb-3 pt-6">
         {!session ? (
           <Link to="/auth" search={{ mode: "signup" }} className="btn-or w-full py-4 text-lg">Créer un compte pour acheter</Link>
         ) : possede ? (
@@ -138,6 +144,8 @@ function Fiche() {
         <p className="flex gap-2"><Clock className="h-4 w-4 shrink-0 text-primary" />Faites un essai sur une chute du même tissu avec un entoilage adapté.</p>
       </div>
 
+      </div></div>
+      {similaires.length>0&&<section className="space-y-3"><h2 className="font-display text-xl font-semibold">Dans la même collection</h2><div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">{similaires.map(v=><Link key={v.id} to="/catalogue/$slug" params={{slug:v.slug}} className="overflow-hidden rounded-xl border border-white/10 bg-card"><div className="aspect-[4/5] bg-[#101422]">{v.preview_path&&<img src={apercuUrl(v)} alt={v.title} loading="lazy" className="h-full w-full object-contain p-2"/>}</div><div className="p-2"><p className="line-clamp-2 text-xs font-semibold">{v.title}</p><p className="mt-1 text-xs text-primary">{v.price_credits} cr.</p></div></Link>)}</div></section>}
       <Dialog open={confirmer} onOpenChange={setConfirmer}>
         <DialogContent className="max-w-sm rounded-3xl border-white/10 bg-[oklch(0.22_0.04_272)]">
           <DialogHeader>
