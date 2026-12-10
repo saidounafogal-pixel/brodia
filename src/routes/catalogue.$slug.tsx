@@ -82,8 +82,8 @@ function Fiche() {
   return (
     <div className="space-y-5 animate-float-in">
       <Link to="/catalogue" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground"><ArrowLeft className="h-4 w-4" />Catalogue</Link>
-      <div className="overflow-hidden rounded-[1.8rem] border border-white/10 shadow-2xl shadow-black/40">
-        <img src={apercuUrl(m)} alt={m.title} className="aspect-[4/5] w-full object-cover" />
+      <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#101422] p-2 shadow-xl shadow-black/20">
+        <img src={apercuUrl(m)} alt={m.title} className="mx-auto h-auto max-h-[65vh] w-full object-contain" />
       </div>
       <div>
         <p className="eyebrow">{CAT[m.category] ?? "Modèle"}{m.featured ? " · Coup de cœur" : ""}</p>
@@ -128,7 +128,7 @@ function Fiche() {
       </div>
 
       <div className="space-y-2 pb-2 text-sm text-muted-foreground">
-        <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0 text-primary" />Achat définitif : retéléchargez le fichier quand vous voulez, à la taille voulue.</p>
+        <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0 text-primary" />Achat définitif : retrouvez ce modèle dans Mes fichiers et retéléchargez-le à la taille voulue.</p>
         <p className="flex gap-2"><Layers className="h-4 w-4 shrink-0 text-primary" />DST pour Tajima et la plupart des brodeuses chinoises, EXP pour Melco.</p>
         <p className="flex gap-2"><Clock className="h-4 w-4 shrink-0 text-primary" />Faites un essai sur une chute du même tissu avec un entoilage adapté.</p>
       </div>
