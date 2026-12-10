@@ -29,8 +29,8 @@ function Fiche() {
   const qc = useQueryClient();
   const { data: profile } = useProfile();
   const { data: achats } = useAchats(!!session);
-  const { data: m, isLoading } = useQuery({
-    queryKey: ["modele", slug, !!session],
+  const { data: m, isLoading, isError, refetch } = useQuery({
+    queryKey: ["modele", slug, session?.user.id],
     queryFn: async () => {
       const { data, error } = await supabase.from("catalogue_items").select("*").eq("slug", slug).eq("published",true).maybeSingle();
       if (error) throw error;
@@ -44,13 +44,14 @@ function Fiche() {
   const [tissu, setTissu] = useState(tissuMemorise);
 
   if (isLoading) return <div className="skeleton-or aspect-[4/5] rounded-3xl" />;
+  if (isError) return <div className="card-atelier p-4">Fiche indisponible. <button className="text-primary underline" onClick={()=>void refetch()}>Réessayer</button></div>;
   if (!m) return <p className="py-16 text-center text-muted-foreground">Modèle introuvable.</p>;
 
   const base = Math.round(Number(m.width_mm ?? 100)) / 10;
   const fixe=estMaitre(m.stats),formats=formatsModele(m.stats);
   const L = fixe?base:largeur ?? base;
   const ratio = L / base;
-  const possede = (achats ?? []).some((a) => a.item_id === m.id);
+  const possede = !!session && (achats ?? []).some((a) => a.item_id === m.id);
   const fils = (m.threads ?? []) as string[];
 
   async function acheter() {
