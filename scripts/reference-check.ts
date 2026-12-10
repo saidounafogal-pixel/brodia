@@ -1,3 +1,4 @@
+import "./catalogue-maitres-check";
 import "./mimetisme-check";
 /** Régression Atelier : géométrie historique mesurée à la main, jamais utilisée en production.
  * npx tsx scripts/reference-check.ts [DST historique] [dossier sortie]
