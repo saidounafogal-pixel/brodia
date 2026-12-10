@@ -109,9 +109,10 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number):Plan {
 }
 
 /** Dessin de validation sans fabriquer de points : les mêmes vecteurs que le futur fichier. */
-export function dessinAtelier(plan:Plan,W:number,H:number):HTMLCanvasElement{
-  const cv=document.createElement("canvas");cv.width=W;cv.height=H;
-  const g=cv.getContext("2d")!;g.fillStyle=plan.fabric??"#eeeeee";g.fillRect(0,0,W,H);
+export function dessinAtelier(plan:Plan,W:number,H:number,transparent=false,echelle=1):HTMLCanvasElement{
+  const cv=document.createElement("canvas");cv.width=Math.max(1,Math.round(W*echelle));cv.height=Math.max(1,Math.round(H*echelle));
+  const g=cv.getContext("2d")!;g.scale(cv.width/W,cv.height/H);
+  if(!transparent){g.fillStyle=plan.fabric??"#eeeeee";g.fillRect(0,0,W,H);}
   g.lineJoin="round";g.lineCap="round";
   for(const e of plan.elements){
     if(e.type==="polygon"){

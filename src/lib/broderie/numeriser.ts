@@ -7,6 +7,7 @@ import { lireFiche, appliquerFiche, type FicheEl } from "./fiche";
 import { lireFormes, ajuster, dessiner, traitsEnVecteurs, surfaces, deplier, type Forme } from "./geometrie";
 import { chargerPolices } from "./fonts";
 import { lirePlanAtelier, dessinAtelier } from "./atelier";
+import { ajusterMimetisme, type InfoMimetisme } from "./mimetisme";
 import { correctionUtile } from "./politique-atelier";
 import { ameliorerPixels, erreurEtape } from "./photo-adaptative";
 import { moteurDepuisAdresse, type MoteurNumerisation } from "./import-test";
@@ -231,7 +232,7 @@ async function vectoriser(designId: string, photo: HTMLCanvasElement, largeurCm:
 }
 
 /** Choix du client entre sa photo et le dessin reconstitué par l'IA. */
-export type Validation = (photo: HTMLCanvasElement, dessin: HTMLCanvasElement, emplacement: string) => Promise<"dessin" | "photo" | "refaire">;
+export type Validation = (photo: HTMLCanvasElement, dessin: HTMLCanvasElement, emplacement: string, mimetisme?: InfoMimetisme) => Promise<"dessin" | "photo" | "refaire">;
 
 /** Dessin reconstitué (modèle d'image d'OpenAI via le serveur) : la broderie remise au propre, à plat, en haute résolution. */
 async function reconstituer(designId: string, cv: HTMLCanvasElement, consigne: string): Promise<HTMLCanvasElement | null> {
@@ -663,7 +664,14 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
         try{j=JSON.parse(raw.trim());}catch{throw Error("Connexion interrompue pendant la reconstruction. Vérifiez vos fichiers et vos crédits avant de réessayer.");}
       }catch(e){throw erreurEtape(e,"la reconstruction");}
       if(!j.atelier){if(!essai&&j.reprendre){indications="La première analyse n’a pas fourni de plan exploitable : utilise les contours, copies et symétries visibles.";continue;}throw Error(j.erreur || "La reconstruction n’a pas abouti.");}
-      const candidat = lirePlanAtelier(j.atelier,W,H);
+      let candidat = lirePlanAtelier(j.atelier,W,H);
+      let mimetisme:InfoMimetisme|undefined;
+      onEtape({message:"Calque intelligent : mesure des contours sur la photo…",progression});
+      await pause();
+      try {
+        const ajuste=ajusterMimetisme(e.cv,candidat);
+        candidat=ajuste.plan;mimetisme=ajuste.info;
+      } catch(e) { console.warn("Mesure du calque indisponible",e); }
       const dessin=dessinAtelier(candidat,W,H);
       // Audit de fidélité du premier plan, avant validation humaine.
       if(!essai){
@@ -672,10 +680,10 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
         if(correctionUtile(audit?.note,audit?.photo_suffisante)){indications=(audit?.defauts??[]).join("; ").slice(0,800)||"Vérifie les contours et motifs répétés dans les zones moins lisibles.";continue;}
       }
       onEtape({message:"Validez la reconstruction du motif…",progression});
-      const reponse = await valider(e.cv,dessin,e.nom);
+      const reponse = await valider(e.cv,dessin,e.nom,mimetisme);
       if(reponse === "dessin"){ plan = candidat; break; }
       if(reponse === "photo") throw Error("Dessin refusé. Aucun fichier fabriqué.");
-      indications="Le client souhaite un dessin plus fidèle. Vérifie la forme et le nombre des détails, notamment les répétitions.";
+      indications="Le client souhaite un dessin plus fidèle. Vérifie la forme exacte, les épaisseurs, les courbures, les écarts entre contours et le nombre des détails, notamment les répétitions. Ne stylise pas le motif.";
     }
     if(!plan) throw Error("Le dessin n'a pas été validé. Aucun fichier fabriqué.");
     onEtape({message:"Calcul du satin, des remplissages et des points d'arrêt…",progression:progression+0.03});

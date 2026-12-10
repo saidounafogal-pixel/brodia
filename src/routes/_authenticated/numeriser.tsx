@@ -9,6 +9,7 @@ import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { useProfile } from "@/lib/profile";
 import { numeriser, telecharger, NOMS_EMPLACEMENTS, type Resultat, type Etape, type Validation } from "@/lib/broderie/numeriser";
 import { toCanvas } from "@/lib/broderie/render";
+import type { InfoMimetisme } from "@/lib/broderie/mimetisme";
 import { moteurDepuisAdresse, type MoteurNumerisation } from "@/lib/broderie/import-test";
 import { CADRES, tenue, decouper, fabriquerMorceaux } from "@/lib/broderie/decoupe";
 import { writeDST, writeEXP } from "@/lib/broderie/formats";
@@ -30,10 +31,10 @@ function Numeriser() {
   const [tissu, setTissu] = useState(tissuMemorise);
   const [etape, setEtape] = useState<Etape | null>(null);
   const [res, setRes] = useState<Resultat | null>(null);
-  const [aValider, setAValider] = useState<{ photo: string; dessin: string; nom: string; repondre: (r: "dessin" | "photo" | "refaire") => void } | null>(null);
+  const [aValider, setAValider] = useState<{ photo: string; dessin: string; nom: string; mimetisme?: InfoMimetisme; repondre: (r: "dessin" | "photo" | "refaire") => void } | null>(null);
   // le client compare sa photo et le dessin reconstitué par l'IA avant le tracé
-  const valider: Validation = (photo, dessin, nom) => new Promise((repondre) => {
-    setAValider({ photo: photo.toDataURL("image/jpeg", 0.9), dessin: dessin.toDataURL("image/png"), nom, repondre: (r) => { setAValider(null); repondre(r); } });
+  const valider: Validation = (photo, dessin, nom, mimetisme) => new Promise((repondre) => {
+    setAValider({ photo: photo.toDataURL("image/jpeg", 0.9), dessin: dessin.toDataURL("image/png"), nom, ...(mimetisme?{mimetisme}:{}), repondre: (r) => { setAValider(null); repondre(r); } });
   });
 
   const choisir = (f?: File) => {
@@ -241,7 +242,21 @@ function CadreMachine({ f, titre, tissu, nom }: { f: { plan: Resultat["plan"]; l
 }
 
 /** Le client vérifie que le dessin reconstitué par l'IA est bien son motif, avant tout tracé. */
-function ValiderDessin({ photo, dessin, nom, repondre, moteur }: { photo: string; dessin: string; nom: string; repondre: (r: "dessin" | "photo" | "refaire") => void; moteur: MoteurNumerisation }) {
+function ValiderDessin({ photo, dessin, nom, repondre, mimetisme }: { photo: string; dessin: string; nom: string; repondre: (r: "dessin" | "photo" | "refaire") => void; moteur: MoteurNumerisation; mimetisme?: InfoMimetisme }) {
+  type Vue="cote"|"calque"|"photo"|"dessin"|"ecarts"|"clignoter";
+  const [vue,setVue]=useState<Vue>("cote");
+  const [opacite,setOpacite]=useState(65);
+  const [alterne,setAlterne]=useState(false);
+  useEffect(()=>{
+    if(vue!=="clignoter")return;
+    const timer=window.setInterval(()=>setAlterne(v=>!v),900);
+    return ()=>window.clearInterval(timer);
+  },[vue]);
+  const vues:{id:Vue;nom:string}[]=[
+    {id:"cote",nom:"Côte à côte"},{id:"calque",nom:"Calque"},{id:"photo",nom:"Original"},
+    {id:"dessin",nom:"Dessin"},{id:"clignoter",nom:"Alternance"},
+    ...(mimetisme?.ecarts?[{id:"ecarts" as const,nom:"Écarts"}]:[])
+  ];
   return (
     <div className="mx-auto max-w-2xl space-y-4 px-4 py-6">
       <div>
@@ -249,10 +264,29 @@ function ValiderDessin({ photo, dessin, nom, repondre, moteur }: { photo: string
         <h1 className="mt-1 font-display text-2xl font-bold">Est-ce bien votre motif ?</h1>
         <p className="mt-1 text-sm text-muted-foreground">L'IA a remis la broderie au propre, à plat et en haute définition. Comparez avec votre photo : chaque élément doit être le même, à la même place.</p>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <figure className="card-atelier overflow-hidden p-2"><img src={photo} alt="Votre photo" className="h-72 w-full object-contain" /><figcaption className="mt-1 text-center text-xs text-muted-foreground">Votre photo</figcaption></figure>
-        <figure className="card-atelier overflow-hidden p-2"><img src={dessin} alt="Dessin reconstitué" className="h-72 w-full object-contain" /><figcaption className="mt-1 text-center text-xs text-muted-foreground">Dessin reconstitué</figcaption></figure>
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Modes de comparaison">
+        {vues.map(v=><button key={v.id} aria-pressed={vue===v.id} onClick={()=>setVue(v.id)} className={`chip ${vue===v.id?"!border-primary !bg-primary !text-primary-foreground":""}`}>{v.nom}</button>)}
       </div>
+      {vue==="cote"?(
+        <div className="grid grid-cols-2 gap-3">
+          <figure className="card-atelier overflow-hidden p-2"><img src={photo} alt="Votre photo" className="h-72 w-full object-contain" /><figcaption className="mt-1 text-center text-xs text-muted-foreground">Votre photo</figcaption></figure>
+          <figure className="card-atelier overflow-hidden p-2"><img src={dessin} alt="Dessin reconstitué" className="h-72 w-full object-contain" /><figcaption className="mt-1 text-center text-xs text-muted-foreground">Dessin reconstitué</figcaption></figure>
+        </div>
+      ):(
+        <div className="card-atelier overflow-hidden p-2">
+          <div className="relative h-[52vh] min-h-64 overflow-hidden rounded-xl">
+            <img src={vue==="dessin"||(vue==="clignoter"&&alterne)?dessin:vue==="ecarts"&&mimetisme?.ecarts?mimetisme.ecarts:photo} alt={vue==="ecarts"?"Carte indicative des écarts":"Comparaison du motif"} className="absolute inset-0 h-full w-full object-contain"/>
+            {vue==="calque"&&<img src={mimetisme?.calque??dessin} alt="Tracé superposé" className="pointer-events-none absolute inset-0 h-full w-full object-contain" style={{opacity:opacite/100}}/>}
+          </div>
+          {vue==="calque"&&<label className="block px-3 py-2 text-sm">Opacité du calque : {opacite}%<input aria-label="Opacité du calque" type="range" min={0} max={100} value={opacite} onChange={e=>setOpacite(Number(e.target.value))} className="mt-2 w-full accent-[var(--gold)]"/></label>}
+          {vue==="ecarts"&&<p className="px-2 py-2 text-xs">Cyan : fil détecté manquant près du tracé. Orange : tracé sans fil détecté. Les ombres et reflets peuvent tromper la mesure ; vérifiez aussi les zones éloignées du dessin.</p>}
+          {vue==="clignoter"&&<p className="px-2 py-2 text-xs">Alternance entre les deux images dans le même repère.</p>}
+        </div>
+      )}
+      {mimetisme&&<div className="card-atelier space-y-1 p-3 text-sm">
+        <p className="font-semibold">Contrôle géométrique local</p>
+        {mimetisme.fiable&&mimetisme.avant!==undefined&&mimetisme.apres!==undefined?<><p>Recouvrement local des pixels détectés : {Math.round(mimetisme.avant*100)}% → {Math.round(mimetisme.apres*100)}% · {mimetisme.ajustements} ajustement(s) retenu(s).</p><p className="text-xs text-muted-foreground">Indicateur visuel, pas une note de qualité de broderie. Vérifiez les petits détails avant d'accepter.</p></>:<p className="text-xs text-muted-foreground">Mesure automatique incertaine sur cette photo. Le dessin reste inchangé : utilisez le calque pour vérifier.</p>}
+      </div>}
       <button onClick={() => repondre("dessin")} className="btn-or w-full py-4 text-lg">Oui, c'est mon motif</button>
       <div className="grid grid-cols-2 gap-3">
         <button onClick={() => repondre("refaire")} className="btn-ligne py-3 text-sm">Refaire le dessin</button>
