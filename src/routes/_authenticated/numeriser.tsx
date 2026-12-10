@@ -279,13 +279,13 @@ function ValiderDessin({ photo, dessin, nom, repondre, mimetisme }: { photo: str
             {vue==="calque"&&<img src={mimetisme?.calque??dessin} alt="Tracé superposé" className="pointer-events-none absolute inset-0 h-full w-full object-contain" style={{opacity:opacite/100}}/>}
           </div>
           {vue==="calque"&&<label className="block px-3 py-2 text-sm">Opacité du calque : {opacite}%<input aria-label="Opacité du calque" type="range" min={0} max={100} value={opacite} onChange={e=>setOpacite(Number(e.target.value))} className="mt-2 w-full accent-[var(--gold)]"/></label>}
-          {vue==="ecarts"&&<p className="px-2 py-2 text-xs">Cyan : fil détecté manquant. Orange : tracé sans fil détecté. Les ombres et reflets peuvent tromper la mesure.</p>}
+          {vue==="ecarts"&&<p className="px-2 py-2 text-xs">Cyan : fil détecté manquant près du tracé. Orange : tracé sans fil détecté. Les ombres et reflets peuvent tromper la mesure ; vérifiez aussi les zones éloignées du dessin.</p>}
           {vue==="clignoter"&&<p className="px-2 py-2 text-xs">Alternance entre les deux images dans le même repère.</p>}
         </div>
       )}
       {mimetisme&&<div className="card-atelier space-y-1 p-3 text-sm">
         <p className="font-semibold">Contrôle géométrique local</p>
-        {mimetisme.fiable&&mimetisme.avant!==undefined&&mimetisme.apres!==undefined?<><p>Recouvrement des pixels détectés : {Math.round(mimetisme.avant*100)}% → {Math.round(mimetisme.apres*100)}% · {mimetisme.ajustements} ajustement(s) retenu(s).</p><p className="text-xs text-muted-foreground">Indicateur visuel, pas une note de qualité de broderie. Vérifiez les petits détails avant d'accepter.</p></>:<p className="text-xs text-muted-foreground">Mesure automatique incertaine sur cette photo. Le dessin reste inchangé : utilisez le calque pour vérifier.</p>}
+        {mimetisme.fiable&&mimetisme.avant!==undefined&&mimetisme.apres!==undefined?<><p>Recouvrement local des pixels détectés : {Math.round(mimetisme.avant*100)}% → {Math.round(mimetisme.apres*100)}% · {mimetisme.ajustements} ajustement(s) retenu(s).</p><p className="text-xs text-muted-foreground">Indicateur visuel, pas une note de qualité de broderie. Vérifiez les petits détails avant d'accepter.</p></>:<p className="text-xs text-muted-foreground">Mesure automatique incertaine sur cette photo. Le dessin reste inchangé : utilisez le calque pour vérifier.</p>}
       </div>}
       <button onClick={() => repondre("dessin")} className="btn-or w-full py-4 text-lg">Oui, c'est mon motif</button>
       <div className="grid grid-cols-2 gap-3">
