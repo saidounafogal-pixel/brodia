@@ -424,6 +424,7 @@ export const adminSupprimerModele = createServerFn({ method: "POST" })
 export const adminImporterMaitre = createServerFn({method:"POST"})
   .middleware([requireSupabaseAuth])
   .inputValidator((i:unknown)=>z.object({
+    reference:z.string().regex(/^BRD-[0-9]{3,8}$/).optional(),
     title:z.string().trim().min(2).max(80),description:z.string().max(400),category:z.enum(CATS),
     tags:z.array(z.string().max(30)).max(12),price_credits:z.number().int().min(0).max(100),
     threads:z.array(z.string().regex(/^#[0-9a-f]{6}$/i)).min(1).max(20),
@@ -444,7 +445,8 @@ export const adminImporterMaitre = createServerFn({method:"POST"})
     if(![137,80,78,71,13,10,26,10].every((v,i)=>png[i]===v))throw Error("Aperçu PNG invalide.");
     const id=crypto.randomUUID();
     const base=data.title.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"modele";
-    const slug=base+"-"+id.slice(0,8);
+    const slug=data.reference?data.reference.toLowerCase():base+"-"+id.slice(0,8);
+    if(data.reference){const {data:existant,error}=await db.from("catalogue_items").select("id").eq("slug",slug).maybeSingle();if(error)throw Error("Vérification de la référence impossible.");if(existant)throw Error("Référence déjà importée : "+data.reference);}
     const manifest:ManifesteMaitre={type:"maitre-v1",fichiers:{}};
     const uploaded:string[]=[];let preview=false,created=false;
     try{
@@ -461,7 +463,7 @@ export const adminImporterMaitre = createServerFn({method:"POST"})
       const {data:max}=await db.from("catalogue_items").select("sort_order").order("sort_order",{ascending:false}).limit(1).maybeSingle();
       const {error:ei}=await db.from("catalogue_items").insert({id,slug,title:data.title,description:data.description,category:data.category,
         tags:data.tags,price_credits:data.price_credits,...mesures,threads:data.threads,fabric:data.fabric,
-        stats:{source:"maitre-v1",formats:fichiers.map(f=>f.format)} as Json,
+        stats:{source:"maitre-v1",formats:fichiers.map(f=>f.format),...(data.reference?{reference:data.reference}:{})} as Json,
         preview_path:db.storage.from("catalogue").getPublicUrl(slug+".png").data.publicUrl,published:false,featured:false,
         sort_order:(max?.sort_order??0)+1,created_by:context.userId});
       if(ei)throw Error("Modèle non enregistré.");created=true;
