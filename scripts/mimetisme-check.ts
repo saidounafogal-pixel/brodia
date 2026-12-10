@@ -1,6 +1,6 @@
 /** Contrôles déterministes du calque : npx --yes tsx scripts/mimetisme-check.ts */
 import assert from "node:assert/strict";
-import { coupeFil, estFil, gainSuffisant, mesureFiable, recouvrement } from "../src/lib/broderie/mimetisme-masque";
+import { corridorPlan, coupeFil, estFil, gainSuffisant, mesureFiable, recouvrement } from "../src/lib/broderie/mimetisme-masque";
 const w=100,h=80;
 function bande(x0:number,x1:number){
   const m=new Uint8Array(w*h);
@@ -23,3 +23,10 @@ const double=bande(38,39),b=bande(43,44);for(let i=0;i<double.length;i++)double[
 assert.equal(coupeFil(double,w,h,41,40,1,0,5),null,"Ne pas fusionner deux contours distincts");
 assert.equal(coupeFil(cible,w,h,41,40,1,0,1),null,"Ne pas inventer les détails sous-résolus");
 console.log("Calque : mesures, correction, contraste, contours multiples et abstention OK");
+
+const corridor=corridorPlan(cible,w,h,12);
+assert.equal(corridor[40*w+42],1);
+assert.equal(corridor[40*w+52],1);
+assert.equal(corridor[40*w+59],0);
+assert.equal(corridor[0],0);
+console.log("Corridor : les objets éloignés ne faussent pas le calage.");
