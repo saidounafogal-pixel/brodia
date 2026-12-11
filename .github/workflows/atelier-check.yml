@@ -1,9 +1,9 @@
 name: Atelier checks
 on:
   pull_request:
-    branches: [main]
+    branches: [main, carnet-atelier]
   push:
-    branches: [atelier-gpt-6-2]
+    branches: [atelier-gpt-6-2, catalogue-tenues]
 permissions:
   contents: read
 jobs:
