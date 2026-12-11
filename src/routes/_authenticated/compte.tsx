@@ -6,9 +6,9 @@ import { Pencil, Store, User, LogOut, ShieldCheck, Loader2, Smartphone, LayoutDa
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/lib/profile";
 import { PageTitle, Piece } from "@/components/ui-brodia";
-import { initiateCheckout, getPaymentAvailability } from "@/lib/payments/checkout.functions";
+import { verifierMesCommandes } from "@/lib/payments/checkout.functions";
+import { ListePacks, PaiementPack, type Pack } from "@/components/recharge";
 import { estAdmin } from "@/lib/admin.functions";
-import { PAY_COUNTRIES } from "@/lib/payments/phone";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useQueryClient } from "@tanstack/react-query";
 import { nomPays, decouperNumero } from "@/lib/pays";
@@ -16,8 +16,6 @@ import { Champ, ChampWhatsApp, whatsappComplet } from "@/components/auth-ui";
 
 export const Route = createFileRoute("/_authenticated/compte")({ component: Compte });
 
-type Pack = { code: string; name: string; credits: number; price_xof: number; highlight: boolean };
-const fcfa = (n: number) => n.toLocaleString("fr-FR") + " FCFA";
 const MOTIFS: Record<string, string> = { bienvenue: "Cadeau de bienvenue", numerisation: "Numérisation IA", remboursement: "Crédit rendu", achat_catalogue: "Achat catalogue", achat_pack: "Recharge", geste_admin: "Geste commercial" };
 
 function Compte() {
@@ -25,14 +23,13 @@ function Compte() {
   const { data: p } = useProfile();
   const nav = useNavigate();
   const [pack, setPack] = useState<Pack | null>(null);
-  const { data: packs } = useQuery({
-    queryKey: ["packs"],
-    queryFn: async () => {
-      const { data } = await supabase.from("credit_packs").select("code,name,credits,price_xof,highlight").eq("active", true).order("sort_order");
-      return (data ?? []) as Pack[];
-    },
+  const qc = useQueryClient();
+  // Rattrape un paiement confirmé dont le webhook se serait perdu.
+  useQuery({
+    queryKey: ["mes-commandes"],
+    queryFn: async () => { const r = await verifierMesCommandes(); if (r.credites > 0) { toast.success("Paiement confirmé : crédits ajoutés."); void qc.invalidateQueries({ queryKey: ["profil"] }); void qc.invalidateQueries({ queryKey: ["mouvements"] }); } return r; },
+    staleTime: 60_000,
   });
-  const { data: dispo } = useQuery({ queryKey: ["paiement-dispo"], queryFn: () => getPaymentAvailability() });
   const { data: admin } = useQuery({ queryKey: ["admin"], queryFn: () => estAdmin() });
   const { data: wa } = useQuery({
     queryKey: ["whatsapp"],
@@ -65,18 +62,7 @@ function Compte() {
 
       <div>
         <h2 className="font-display text-xl font-semibold">Recharger</h2>
-        <div className="mt-3 space-y-2.5">
-          {packs?.map((k) => (
-            <button key={k.code} onClick={() => setPack(k)} className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left transition active:scale-[0.99] ${k.highlight ? "border-primary/60 bg-primary/10" : "border-white/10 bg-white/[0.03]"}`}>
-              <div>
-                <p className="flex items-center gap-2 font-display text-lg font-semibold">{k.name}{k.highlight && <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-primary-foreground">Le plus choisi</span>}</p>
-                <p className="text-sm text-muted-foreground">{k.credits} crédits · {Math.round(k.price_xof / k.credits)} FCFA le crédit</p>
-              </div>
-              <p className="font-display text-lg font-bold text-primary">{fcfa(k.price_xof)}</p>
-            </button>
-          ))}
-        </div>
-        <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4 text-primary" />Paiement sécurisé par Mobile Money ou carte (Chariow).</p>
+        <div className="mt-3"><ListePacks onChoisir={setPack} /></div>
       </div>
 
       {mouvements && mouvements.length > 0 && (
@@ -106,59 +92,8 @@ function Compte() {
         <LogOut className="h-4 w-4" /> Se déconnecter
       </button>
 
-      <Paiement pack={pack} onClose={() => setPack(null)} dispo={dispo?.available ?? false} wa={wa ?? ""} email={p?.email ?? ""} telephone={p?.phone ?? ""} />
+      <PaiementPack pack={pack} onClose={() => setPack(null)} email={p?.email} telephone={p?.phone} />
     </div>
-  );
-}
-
-function Paiement({ pack, onClose, dispo, wa, email, telephone }: { pack: Pack | null; onClose: () => void; dispo: boolean; wa: string; email: string; telephone: string }) {
-  const [pays, setPays] = useState("NE");
-  const [tel, setTel] = useState(telephone);
-  const [busy, setBusy] = useState(false);
-  async function payer() {
-    if (!pack) return;
-    setBusy(true);
-    try {
-      const r = await initiateCheckout({ data: { pack: pack.code, countryCode: pays, phone: tel } });
-      if (!r.ok) { toast.error(r.message); return; }
-      window.location.href = r.url;
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Paiement impossible."); }
-    finally { setBusy(false); }
-  }
-  return (
-    <Dialog open={!!pack} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-sm rounded-3xl border-white/10 bg-[oklch(0.22_0.04_272)]">
-        {pack && (<>
-          <DialogHeader>
-            <DialogTitle className="font-display text-2xl">Pack {pack.name}</DialogTitle>
-            <DialogDescription>{pack.credits} crédits · {fcfa(pack.price_xof)}</DialogDescription>
-          </DialogHeader>
-          {dispo ? (
-            <div className="space-y-3">
-              <select className="field" value={pays} onChange={(e) => setPays(e.target.value)}>
-                {PAY_COUNTRIES.map((c) => <option key={c.iso} value={c.iso}>{c.name}</option>)}
-              </select>
-              <div className="relative">
-                <Smartphone className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <input className="field pl-11" inputMode="tel" placeholder="Numéro Mobile Money" value={tel} onChange={(e) => setTel(e.target.value)} />
-              </div>
-              <button onClick={payer} disabled={busy || tel.replace(/\D/g, "").length < 6} className="btn-or w-full py-3.5">
-                {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : null} Payer {fcfa(pack.price_xof)}
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-3 text-sm">
-              <p className="text-muted-foreground">Le paiement en ligne arrive très bientôt. En attendant, rechargez directement auprès de l'équipe BrodIA.</p>
-              {wa ? (
-                <a className="btn-or w-full py-3.5" href={`https://wa.me/${wa}?text=${encodeURIComponent(`Bonjour, je souhaite le pack ${pack.name} (${pack.credits} crédits, ${fcfa(pack.price_xof)}) pour le compte ${email}.`)}`}>
-                  <MessageCircle className="h-5 w-5" /> Commander sur WhatsApp
-                </a>
-              ) : <p className="font-semibold">Contactez l'équipe BrodIA pour recharger.</p>}
-            </div>
-          )}
-        </>)}
-      </DialogContent>
-    </Dialog>
   );
 }
 

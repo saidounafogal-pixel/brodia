@@ -19,6 +19,15 @@ export async function processVerifiedSale(saleId: string, orderRef?: string | nu
   let order = null as null | { id: string; user_id: string; status: string; credits: number; amount_xof: number; pack_code: string };
   if (ref && /^[0-9a-f-]{36}$/i.test(ref)) ({ data: order } = await supabaseAdmin.from("orders").select("*").eq("id", ref).maybeSingle());
   if (!order) ({ data: order } = await supabaseAdmin.from("orders").select("*").eq("chariow_sale_id", saleId).maybeSingle());
+  // Dernier recours (comme MY FSS) : commande en attente (48 h) du même e-mail client, uniquement si elle est unique.
+  const email = String(sale.customer?.email ?? "").trim().toLowerCase();
+  if (!order && email) {
+    const { data: candidates } = await supabaseAdmin.from("orders").select("*")
+      .eq("status", "pending").is("chariow_sale_id", null).ilike("customer_email", email)
+      .gte("created_at", new Date(Date.now() - 48 * 3600_000).toISOString())
+      .order("created_at", { ascending: false }).limit(2);
+    if (candidates?.length === 1) order = candidates[0]!;
+  }
   if (!order) return { handled: false, reason: "no_matching_order" };
   if (order.status === "completed") return { handled: true, reason: "order_already_completed" };
 

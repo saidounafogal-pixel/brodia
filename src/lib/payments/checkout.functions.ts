@@ -8,10 +8,10 @@ import { isPlausiblePhone, normalizePhoneNumber } from "./phone";
 export const initiateCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => {
-    const v = z.object({ pack: z.string().min(2).max(40), countryCode: z.string().length(2), phone: z.string().min(6).max(25) }).parse(input);
+    const v = z.object({ pack: z.string().min(2).max(40), countryCode: z.string().length(2), phone: z.string().min(6).max(25), retour: z.string().regex(/^[a-z0-9-]{1,80}$/).optional() }).parse(input);
     const phone = normalizePhoneNumber(v.countryCode, v.phone);
     if (!isPlausiblePhone(phone)) throw new Error("Numéro de téléphone invalide.");
-    return { pack: v.pack, countryCode: v.countryCode.toUpperCase(), phone };
+    return { pack: v.pack, countryCode: v.countryCode.toUpperCase(), phone, retour: v.retour };
   })
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -33,10 +33,16 @@ export const initiateCheckout = createServerFn({ method: "POST" })
     const res = await createCheckout({
       product_id: pack.chariow_product_id, email, first_name: first || "Client", last_name: rest.join(" ") || "BrodIA",
       phone: { country_code: data.countryCode, number: data.phone },
-      redirect_url: `${origin}/paiement?commande=${order.id}`,
+      redirect_url: `${origin}/paiement?commande=${order.id}${data.retour ? `&retour=${data.retour}` : ""}`,
       custom_metadata: { order_ref: order.id },
     });
     if (res.ok && res.data.saleId) await supabaseAdmin.from("orders").update({ chariow_sale_id: res.data.saleId }).eq("id", order.id);
+    // Vente déjà réglée (montant nul / déjà achetée) : on la vérifie tout de suite au lieu d'ouvrir un paiement (comme MY FSS).
+    if (res.ok && !res.data.url && res.data.saleId && (res.data.step === "completed" || res.data.step === "already_purchased")) {
+      const { processVerifiedSale } = await import("./verify.server");
+      await processVerifiedSale(res.data.saleId, order.id).catch(() => null);
+      return { ok: true as const, url: `${origin}/paiement?commande=${order.id}${data.retour ? `&retour=${data.retour}` : ""}`, orderId: order.id };
+    }
     if (!res.ok || !res.data.url) {
       await supabaseAdmin.from("orders").update({ status: "failed", note: res.ok ? "URL absente" : res.message }).eq("id", order.id);
       return { ok: false as const, message: res.ok ? "Lien de paiement indisponible." : res.message };
@@ -60,7 +66,28 @@ export const getOrderStatus = createServerFn({ method: "POST" })
     return { status: order.status, credits: order.credits };
   });
 
+/** Packs payables en ligne : clé Chariow présente côté serveur ET identifiant de produit renseigné dans l'admin. */
 export const getPaymentAvailability = createServerFn({ method: "GET" }).handler(async () => {
   const { chariowConfigured } = await import("./chariow.server");
-  return { available: chariowConfigured() };
+  if (!chariowConfigured()) return { available: false, packs: [] as string[] };
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data } = await supabaseAdmin.from("credit_packs").select("code").eq("active", true).not("chariow_product_id", "is", null);
+  const packs = (data ?? []).map((p) => p.code);
+  return { available: packs.length > 0, packs };
 });
+
+/** Relit les commandes en attente (48 h) du client connecté : rattrape un webhook perdu sans tâche planifiée. */
+export const verifierMesCommandes = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { processVerifiedSale } = await import("./verify.server");
+    const since = new Date(Date.now() - 48 * 3600_000).toISOString();
+    const { data } = await supabaseAdmin.from("orders").select("id,chariow_sale_id").eq("user_id", context.userId).eq("status", "pending").not("chariow_sale_id", "is", null).gte("created_at", since).limit(5);
+    let credites = 0;
+    for (const o of data ?? []) {
+      const r = await processVerifiedSale(o.chariow_sale_id!, o.id).catch(() => null);
+      if (r?.reason === "success") credites++;
+    }
+    return { credites };
+  });

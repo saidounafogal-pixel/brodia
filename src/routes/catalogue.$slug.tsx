@@ -17,6 +17,7 @@ import { chargerPolices } from "@/lib/broderie/fonts";
 import { writeDST, writeEXP } from "@/lib/broderie/formats";
 import { telecharger } from "@/lib/broderie/numeriser";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { ListePacks, PaiementPack, type Pack } from "@/components/recharge";
 
 export const Route = createFileRoute("/catalogue/$slug")({ component: FicheRoute });
 
@@ -47,6 +48,7 @@ function Fiche() {
   const [confirmer, setConfirmer] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [tissu, setTissu] = useState(tissuMemorise);
+  const [pack, setPack] = useState<Pack | null>(null);
 
   if (isLoading) return <div className="skeleton-or aspect-[4/5] rounded-3xl" />;
   if (isError) return <div className="card-atelier p-4">Fiche indisponible. <button className="text-primary underline" onClick={()=>void refetch()}>Réessayer</button></div>;
@@ -66,7 +68,7 @@ function Fiche() {
       const r = await acheterModele({ data: { itemId: m!.id } });
       if (!r.ok) {
         toast.error(r.message);
-        if (r.code === "credits") await nav({ to: "/compte" });
+        if (r.code === "credits") await qc.invalidateQueries({ queryKey: ["profil"] });
         return;
       }
       toast.success("Modèle acheté ! Il est dans « Mes fichiers ».");
@@ -159,6 +161,7 @@ function Fiche() {
           <img src={apercuUrl(m)} alt={m.title} className="mx-auto max-h-[76vh] w-full object-contain"/>
         </DialogContent>
       </Dialog>
+      <PaiementPack pack={pack} onClose={() => setPack(null)} email={profile?.email} telephone={profile?.phone} retour={m.slug} />
       <Dialog open={confirmer} onOpenChange={setConfirmer}>
         <DialogContent className="max-w-sm rounded-3xl border-white/10 bg-[oklch(0.22_0.04_272)]">
           <DialogHeader>
@@ -168,7 +171,10 @@ function Fiche() {
             </DialogDescription>
           </DialogHeader>
           {profile && profile.credits < m.price_credits ? (
-            <Link to="/compte" className="btn-or w-full py-3.5">Recharger mes crédits</Link>
+            <div className="space-y-2">
+              <p className="text-sm font-semibold">Crédits insuffisants : choisissez un pack, vous reviendrez ici après le paiement.</p>
+              <ListePacks minimum={m.price_credits - profile.credits} onChoisir={(k) => { setConfirmer(false); setPack(k); }} />
+            </div>
           ) : (
             <button onClick={acheter} disabled={busy === "achat"} className="btn-or w-full py-3.5">
               {busy === "achat" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />} Confirmer l'achat

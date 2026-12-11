@@ -5,13 +5,13 @@ import { CheckCircle2, Loader2, XCircle } from "lucide-react";
 import { getOrderStatus } from "@/lib/payments/checkout.functions";
 
 export const Route = createFileRoute("/_authenticated/paiement")({
-  validateSearch: (s: Record<string, unknown>) => ({ commande: typeof s["commande"] === "string" ? s["commande"] : "" }),
+  validateSearch: (s: Record<string, unknown>) => ({ commande: typeof s["commande"] === "string" ? s["commande"] : "", retour: typeof s["retour"] === "string" && /^[a-z0-9-]{1,80}$/.test(s["retour"]) ? s["retour"] : "" }),
   component: Retour,
 });
 
 /** Retour de paiement : on ne fait jamais confiance à l'URL, on relit la vente côté serveur. */
 function Retour() {
-  const { commande } = Route.useSearch();
+  const { commande, retour } = Route.useSearch();
   const qc = useQueryClient();
   const { data } = useQuery({
     queryKey: ["commande", commande],
@@ -28,7 +28,9 @@ function Retour() {
       <p className="mt-2 max-w-xs text-muted-foreground">
         {ok ? `${data?.credits ?? ""} crédits ont été ajoutés à votre compte.` : ko ? "Aucun montant n'a été crédité. Vous pouvez réessayer." : "Cela prend généralement quelques secondes après la validation sur votre téléphone."}
       </p>
-      <Link to={ok ? "/catalogue" : "/compte"} className="btn-or mt-8 px-6 py-3.5">{ok ? "Choisir un modèle" : "Retour au compte"}</Link>
+      {retour
+        ? <Link to="/catalogue/$slug" params={{ slug: retour }} className="btn-or mt-8 px-6 py-3.5">{ok ? "Revenir au modèle et l'acheter" : "Revenir au modèle"}</Link>
+        : <Link to={ok ? "/catalogue" : "/compte"} className="btn-or mt-8 px-6 py-3.5">{ok ? "Choisir un modèle" : "Retour au compte"}</Link>}
     </div>
   );
 }
