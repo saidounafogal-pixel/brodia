@@ -18,7 +18,7 @@ z.object({action:z.literal("offres"),...a}),
 z.object({action:z.literal("offre"),...a,tenue:id,prix:z.number().int().min(0).max(100000000),delai:z.number().int().min(1).max(90),actif:z.boolean()}),
 z.object({action:z.literal("decider"),...a,commande:id,decision:z.enum(["acceptee","refusee"]),motif:z.string().max(500).optional(),date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()}),
 z.object({action:z.literal("admin_liste")}),
-z.object({action:z.literal("admin_creer"),titre:z.string().trim().min(2).max(120),type:z.enum(TYPES),sexe:z.enum(["homme","femme","enfant"]),description:z.string().max(1500),photo:z.string().url().refine(x=>x.startsWith("https://gpplgftpmrdnuyhkqivk.supabase.co/storage/v1/object/public/catalogue/")),broderie:id}),
+z.object({action:z.literal("admin_creer"),titre:z.string().trim().min(2).max(120),type:z.enum(TYPES),sexe:z.enum(["homme","femme","enfant"]),description:z.string().max(1500),base64:z.string().min(24).max(2666668).regex(/^[A-Za-z0-9+/]+={0,2}$/),droits:z.literal(true),broderie:id}),
 z.object({action:z.literal("admin_publier"),tenue:id,publiee:z.boolean()}),
 ]);
 export type ActionTenue=z.infer<typeof schema>;
@@ -31,8 +31,26 @@ export const actionTenue=createServerFn({method:"POST"}).middleware([requireSupa
  const sb=await db();
  if(data.action.startsWith("admin_")){const {data:u,error}=await sb.auth.admin.getUserById(context.userId);if(error||u.user?.email?.toLowerCase()!=="saidounafogal@gmail.com")throw Error("Accès réservé au fondateur.");}
  const rpc=sb.rpc.bind(sb) as unknown as (n:string,p:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>;
- const p=data.action==="admin_creer"?{...data,mesures:MODELES[data.type]!.cles.filter(c=>c!=="tete")}:data;
+ let path:string|undefined;
+ let p:Record<string,unknown>=data;
+ if(data.action==="admin_creer"){
+   // Vérification du rôle avant tout envoi au stockage.
+   const {data:role,error:roleErr}=await sb.from("user_roles").select("role").eq("user_id",context.userId).eq("role","admin").maybeSingle();
+   if(roleErr||!role)throw Error("Accès réservé au fondateur.");
+   const bytes=Uint8Array.from(atob(data.base64),c=>c.charCodeAt(0));
+   const sig=(i:number,n:number)=>String.fromCharCode(...bytes.slice(i,i+n));
+   if(bytes.length>2000000||sig(0,4)!=="RIFF"||sig(8,4)!=="WEBP")throw Error("Photo WebP invalide.");
+   const {data:broderie,error:broderieErr}=await sb.from("catalogue_items").select("id").eq("id",data.broderie).eq("published",true).maybeSingle();
+   if(broderieErr||!broderie)throw Error("Choisissez une broderie publiée.");
+   path="tenues/"+crypto.randomUUID()+".webp";
+   const bucket=sb.storage.from("catalogue");
+   const {error:uploadErr}=await bucket.upload(path,bytes,{contentType:"image/webp",upsert:false});
+   if(uploadErr)throw Error("Impossible d’envoyer la photo.");
+   const {base64,droits,...infos}=data;
+   p={...infos,photo:bucket.getPublicUrl(path).data.publicUrl,mesures:MODELES[data.type]!.cles.filter(c=>c!=="tete")};
+ }
  const r=await rpc("tenue_action",{p_user:context.userId,p_action:data.action,p});
+ if(r.error&&path)await sb.storage.from("catalogue").remove([path]);
  if(r.error){const m=r.error.message;throw Error(m.includes("mensurations")?"Veuillez passer à votre atelier pour vos mensurations.":m.includes("Acquérez")?"Acquérez la broderie dans le catalogue avant acceptation.":"Opération impossible. Vérifiez les informations et vos accès.");}
  return JSON.stringify(r.data);
 });
