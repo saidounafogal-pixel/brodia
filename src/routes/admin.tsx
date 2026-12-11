@@ -11,6 +11,8 @@ import { VueEnsemble, SectionIA, SectionCredits, SectionPays, Donut, type Stats 
 import { Clients, Commandes, Numerisations, AppelsIA, Journal } from "@/components/admin/listes";
 import { Bibliotheque } from "@/components/admin/bibliotheque";
 import { Reglages } from "@/components/admin/reglages";
+import { TenuesAdmin } from "@/components/admin/tenues";
+import { AteliersAdmin } from "@/components/admin/ateliers";
 import { SupportAdmin } from "@/components/admin/support";
 import { Carte, Chargement, Kpi, fcfa, nb, pct } from "@/components/admin/ui";
 
@@ -28,6 +30,8 @@ const SECTIONS: { k: string; label: string; icon: LucideIcon; periode?: boolean 
   { k: "vue", label: "Vue d'ensemble", icon: LayoutDashboard, periode: true },
   { k: "argent", label: "Revenus et paiements", icon: Wallet, periode: true },
   { k: "clients", label: "Utilisateurs", icon: Users },
+  { k: "ateliers", label: "Ateliers", icon: Users },
+  { k: "tenues", label: "Modèles de couture", icon: BookOpen },
   { k: "pays", label: "Pays", icon: Globe2, periode: true },
   { k: "bibliotheque", label: "Bibliothèque", icon: BookOpen },
   { k: "numerisations", label: "Numérisations", icon: ScanLine, periode: true },
@@ -116,6 +120,8 @@ function Admin() {
           </>)}
         </AvecStats>
         {k === "clients" && <Clients />}
+        {k === "ateliers" && <AteliersAdmin />}
+        {k === "tenues" && <TenuesAdmin />}
         {k === "bibliotheque" && <Bibliotheque />}
         {k === "support" && <SupportAdmin />}
         {k === "reglages" && <Reglages />}

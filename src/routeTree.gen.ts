@@ -9,6 +9,8 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as AtelierRouteImport } from './routes/atelier'
+import { Route as InvitationAtelierRouteImport } from './routes/a.$slug'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AdminRouteImport } from './routes/admin'
@@ -27,6 +29,8 @@ import { Route as CatalogueIndexRouteImport } from './routes/catalogue.index'
 import { Route as CatalogueSlugRouteImport } from './routes/catalogue.$slug'
 import { Route as ApiPublicChariowWebhookRouteImport } from './routes/api/public/chariow/webhook'
 
+const AtelierRoute = AtelierRouteImport.update({id:'/atelier',path:'/atelier',getParentRoute:()=>rootRouteImport} as any)
+const InvitationAtelierRoute = InvitationAtelierRouteImport.update({id:'/a/$slug',path:'/a/$slug',getParentRoute:()=>rootRouteImport} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -113,6 +117,8 @@ const ApiPublicChariowWebhookRoute = ApiPublicChariowWebhookRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
+  '/a/$slug': typeof InvitationAtelierRoute
+  '/atelier': typeof AtelierRoute
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
@@ -131,6 +137,8 @@ export interface FileRoutesByFullPath {
   '/api/public/chariow/webhook': typeof ApiPublicChariowWebhookRoute
 }
 export interface FileRoutesByTo {
+  '/a/$slug': typeof InvitationAtelierRoute
+  '/atelier': typeof AtelierRoute
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
@@ -149,6 +157,8 @@ export interface FileRoutesByTo {
   '/api/public/chariow/webhook': typeof ApiPublicChariowWebhookRoute
 }
 export interface FileRoutesById {
+  '/a/$slug': typeof InvitationAtelierRoute
+  '/atelier': typeof AtelierRoute
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
@@ -171,6 +181,8 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
+    | '/a/$slug'
+    | '/atelier'
     | '/'
     | '/admin'
     | '/auth'
@@ -189,6 +201,8 @@ export interface FileRouteTypes {
     | '/api/public/chariow/webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/a/$slug'
+    | '/atelier'
     | '/'
     | '/admin'
     | '/auth'
@@ -206,6 +220,8 @@ export interface FileRouteTypes {
     | '/catalogue'
     | '/api/public/chariow/webhook'
   id:
+    | '/a/$slug'
+    | '/atelier'
     | '__root__'
     | '/'
     | '/_authenticated'
@@ -227,6 +243,8 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  InvitationAtelierRoute: typeof InvitationAtelierRoute
+  AtelierRoute: typeof AtelierRoute
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AdminRoute: typeof AdminRoute
@@ -243,6 +261,8 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/a/$slug': {id:'/a/$slug',path:'/a/$slug',fullPath:'/a/$slug',preLoaderRoute:typeof InvitationAtelierRouteImport,parentRoute:typeof rootRouteImport}
+    '/atelier': {id:'/atelier',path:'/atelier',fullPath:'/atelier',preLoaderRoute:typeof AtelierRouteImport,parentRoute:typeof rootRouteImport}
     '/': {
       id: '/'
       path: '/'
@@ -385,6 +405,8 @@ const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
+  InvitationAtelierRoute: InvitationAtelierRoute,
+  AtelierRoute: AtelierRoute,
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AdminRoute: AdminRoute,
