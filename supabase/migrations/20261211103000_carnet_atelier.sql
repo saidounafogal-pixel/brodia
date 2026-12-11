@@ -68,7 +68,7 @@ declare a public.ateliers%rowtype; c public.atelier_clients%rowtype; f public.fi
  i public.invitations_atelier%rowtype; aid uuid; cid uuid; role_atelier text; etapes text[]:=array['recue','coupe','broderie','couture','finition','prete','livree'];
  suivant text; admin_ok boolean; result jsonb; v integer; prix integer; ac integer;
 begin
- if p_user is null or not exists(select 1 from auth.users where id=p_user) then raise exception 'Connexion requise'; end if;
+ if p_user is null then raise exception 'Connexion requise'; end if;
  if p_action='liste' then
  return coalesce((select jsonb_agg(jsonb_build_object('id',x.id,'nom',x.nom,'slug',x.slug,'couleur',x.couleur,'role',x.role,'statut',x.statut)) from
  (select a.id,a.nom,a.slug,a.couleur,a.statut,m.role from public.ateliers a join public.atelier_membres m on m.atelier_id=a.id where m.user_id=p_user
@@ -88,7 +88,7 @@ begin
  update public.invitations_atelier set utilisations=1 where code=i.code;
  return jsonb_build_object('id',a.id);
  elsif p_action in ('admin_liste','admin_statut') then
- select exists(select 1 from public.user_roles r join auth.users u on u.id=r.user_id where r.user_id=p_user and r.role='admin' and lower(u.email)='saidounafogal@gmail.com') into admin_ok;
+ select exists(select 1 from public.user_roles r where r.user_id=p_user and r.role='admin') into admin_ok;
  if not admin_ok then raise exception 'Accès réservé'; end if;
  if p_action='admin_statut' then update public.ateliers set statut=p->>'statut' where id=(p->>'atelier')::uuid; return '{}'::jsonb; end if;
  return coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'nom',a.nom,'statut',a.statut,'clients',(select count(*) from public.atelier_clients c where c.atelier_id=a.id),'encours',(select count(*) from public.commandes_atelier o where o.atelier_id=a.id and etape not in ('prete','livree')),'retard',(select count(*) from public.commandes_atelier o where o.atelier_id=a.id and etape not in ('prete','livree') and date_promise<current_date))) from public.ateliers a),'[]'::jsonb);
@@ -160,3 +160,12 @@ begin
 end $$;
 revoke all on function public.carnet_action(uuid,text,jsonb) from public,anon,authenticated;
 grant execute on function public.carnet_action(uuid,text,jsonb) to service_role;
+
+create or replace function public.carnet_invitation(p_slug text,p_code uuid)
+returns jsonb language sql stable security invoker set search_path='' as $$
+ select jsonb_build_object('nom',a.nom,'couleur',a.couleur,'slug',a.slug,'type',i.type)
+ from public.invitations_atelier i join public.ateliers a on a.id=i.atelier_id
+ where i.code=p_code and a.slug=p_slug and a.statut='actif' and i.expire>now() and i.utilisations=0
+$$;
+revoke all on function public.carnet_invitation(text,uuid) from public,anon,authenticated;
+grant execute on function public.carnet_invitation(text,uuid) to service_role;
