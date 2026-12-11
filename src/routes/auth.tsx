@@ -7,7 +7,7 @@ import { Logo } from "@/components/Logo";
 import { AuthCadre, AsideMarque, Champ, ChampMotDePasse, ChampWhatsApp, BoutonGoogle, Separateur, BoutonPrincipal, whatsappComplet, useGoogleActif } from "@/components/auth-ui";
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (s: Record<string, unknown>) => ({ mode: s["mode"] === "signup" ? ("signup" as const) : ("login" as const), retour: typeof s["retour"]==="string" && /^\/a\/[a-z0-9-]+\?invite=[0-9a-f-]{36}$/i.test(s["retour"]) ? s["retour"] : undefined }),
+  validateSearch: (s: Record<string, unknown>): {mode:"signup"|"login";retour?:string} => ({ mode: s["mode"] === "signup" ? ("signup" as const) : ("login" as const), retour: typeof s["retour"]==="string" && /^\/a\/[a-z0-9-]+\?invite=[0-9a-f-]{36}$/i.test(s["retour"]) ? s["retour"] : undefined }),
   head: () => ({ meta: [{ title: "Connexion · BrodIA" }] }),
   component: Auth,
 });
