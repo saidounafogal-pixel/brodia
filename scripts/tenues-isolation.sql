@@ -30,6 +30,30 @@ begin
  if not denied then raise exception 'Acceptation sans achat';end if;
  denied=false;begin perform public.tenue_action(u3,'photo_lire',jsonb_build_object('atelier',a1,'commande',o1));exception when others then denied=true;end;
  if not denied then raise exception 'Photo exposée';end if;
+ -- Achat fictif en transaction annulée, sans appel au débit de crédits.
+ insert into public.purchases(user_id,item_id,price_credits) values(u1,b1,0);
+ perform public.tenue_action(u1,'decider',jsonb_build_object('atelier',a1,'commande',o1,'decision','acceptee'));
+ if not exists(select 1 from public.commandes_atelier where id=o1 and decision='acceptee') then raise exception 'Acceptation non enregistrée';end if;
+ perform public.carnet_action(u1,'avancer',jsonb_build_object('atelier',a1,'commande',o1,'etape','recue'));
+ perform public.carnet_action(u1,'avancer',jsonb_build_object('atelier',a1,'commande',o1,'etape','coupe'));
+ perform public.carnet_action(u1,'avancer',jsonb_build_object('atelier',a1,'commande',o1,'etape','broderie'));
+ perform public.carnet_action(u1,'avancer',jsonb_build_object('atelier',a1,'commande',o1,'etape','couture'));
+ if not exists(select 1 from public.commandes_atelier where id=o1 and etape='finition') then raise exception 'Finition non enregistrée';end if;
+ perform public.tenue_action(u1,'photo_autoriser',jsonb_build_object('atelier',a1,'commande',o1));
+ -- Vérifie uniquement la métadonnée de photo : aucun objet n'est écrit dans Storage.
+ perform public.tenue_action(u1,'photo_joindre',jsonb_build_object('atelier',a1,'commande',o1,'path',a1::text||'/'||o1::text||'/test.webp'));
+ res=public.tenue_action(u2,'photo_lire',jsonb_build_object('atelier',a1,'commande',o1));
+ if res->>'path' is distinct from a1::text||'/'||o1::text||'/test.webp' then raise exception 'Photo client indisponible';end if;
+ perform public.carnet_action(u1,'avancer',jsonb_build_object('atelier',a1,'commande',o1,'etape','finition'));
+ if not exists(select 1 from public.commandes_atelier where id=o1 and etape='prete') then raise exception 'Commande prête non enregistrée';end if;
+ perform public.carnet_action(u1,'avancer',jsonb_build_object('atelier',a1,'commande',o1,'etape','prete'));
+ if not exists(select 1 from public.commandes_atelier where id=o1 and etape='livree') then raise exception 'Livraison non enregistrée';end if;
+ if (select count(*) from public.notifications where user_id=u2 and link='/atelier')<7 then raise exception 'Notifications incomplètes';end if;
+ if exists(select 1 from storage.buckets where id='ateliers' and public) then raise exception 'Bucket public';end if;
+ -- Deuxième demande, refusée.
+ req=gen_random_uuid();
+ perform public.tenue_action(u2,'commander',jsonb_build_object('atelier',a1,'tenue',t1,'requete',req,'tissu','Coton','couleur','#18334e','fil','#d8b36a','note','Test refus'));
+ select id into o1 from public.commandes_atelier where requete_catalogue=req;
  perform public.tenue_action(u1,'decider',jsonb_build_object('atelier',a1,'commande',o1,'decision','refusee','motif','Test'));
  if not exists(select 1 from public.notifications where user_id=u2 and link='/atelier') then raise exception 'Notification absente';end if;
  if has_table_privilege('authenticated','public.tenues','select') or has_function_privilege('authenticated','public.tenue_action(uuid,text,jsonb)','execute') then raise exception 'Accès brut';end if;
