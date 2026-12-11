@@ -26,9 +26,21 @@ export type Action=z.infer<typeof schema>;
 export const carnet=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((v:unknown)=>schema.parse(v)).handler(async({data,context})=>{
  const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
  // Fonction nouvelle, types générés après migration. Identité tirée du JWT, jamais de l'entrée.
+ if(data.action==="admin_liste"||data.action==="admin_statut"){
+ const {data:u,error}=await supabaseAdmin.auth.admin.getUserById(context.userId);
+ if(error||u.user?.email?.toLowerCase()!=="saidounafogal@gmail.com")throw Error("Accès réservé au fondateur.");
+ }
  const rpc=supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>;
  const res=await rpc("carnet_action",{p_user:context.userId,p_action:data.action,p:data});
  if(res.error)throw Error("Opération impossible. Vérifiez vos accès et les informations saisies.");
  return JSON.stringify(res.data);
 });
 export async function agir<T>(data:Action):Promise<T>{return JSON.parse(await carnet({data})) as T;}
+
+export const accueilInvitation=createServerFn({method:"POST"}).inputValidator((v:unknown)=>z.object({slug:z.string().max(150),code:id}).parse(v)).handler(async({data})=>{
+ const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
+ const rpc=supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (name:string,args:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>;
+ const r=await rpc("carnet_invitation",{p_slug:data.slug,p_code:data.code});
+ if(r.error)throw Error("Invitation indisponible.");
+ return JSON.stringify(r.data);
+});
