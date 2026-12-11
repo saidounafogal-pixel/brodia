@@ -11,7 +11,7 @@ import {MODELES,MESURES,ETAPES,libelle,type Cle} from "@/lib/atelier/mesures";
 import type {Atelier,Carnet,Client,Commande} from "@/lib/atelier/types";
 import {useSession} from "@/hooks/use-session";
 
-export const Route=createFileRoute("/atelier")({ssr:false,validateSearch:(s:Record<string,unknown>):{invite?:string}=>({invite:typeof s["invite"]==="string"?s["invite"]:undefined}),beforeLoad:async()=>{const {data}=await supabase.auth.getSession();if(!data.session)throw redirect({to:"/auth",search:{mode:"login"}});},component:()=> <AppShell large><AtelierPage/></AppShell>});
+export const Route=createFileRoute("/atelier")({ssr:false,validateSearch:(s:Record<string,unknown>):{invite?:string|undefined}=>({invite:typeof s["invite"]==="string"?s["invite"]:undefined}),beforeLoad:async()=>{const {data}=await supabase.auth.getSession();if(!data.session)throw redirect({to:"/auth",search:{mode:"login"}});},component:()=> <AppShell large><AtelierPage/></AppShell>});
 const dateJour=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Niamey"});
 const fdate=(s:string)=>new Date(s).toLocaleDateString("fr-FR");
 const fcfa=(n:number)=>n.toLocaleString("fr-FR")+" F";
