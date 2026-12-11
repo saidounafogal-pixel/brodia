@@ -40,7 +40,7 @@ assert.equal(principal.model,"openai/gpt-5.6-terra");
 assert.equal(reprise.model,"openai/gpt-6-sol");
 assert.equal(principal.maxTokens*principal.completion/1e6,0.072);
 assert.equal(reprise.maxTokens*reprise.completion/1e6,0.16);
-assert.equal(principal.provider.max_price.completion,6);
+assert.equal(principal.provider.max_price.completion,13.2);
 assert.equal(reprise.provider.max_price.completion,10);
 assert.equal(correctionUtile(7,true),true);
 assert.equal(correctionUtile(8,true),false);

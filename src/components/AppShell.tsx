@@ -2,8 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { Store, ScanLine, FolderDown, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { Logo } from "./Logo";
-import { Piece } from "./ui-brodia";
-import { useProfile } from "@/lib/profile";
+import { Cloche, MenuProfil, PastilleCredits } from "./BarreHaut";
 import { useSession } from "@/hooks/use-session";
 
 const TABS = [
@@ -16,30 +15,34 @@ const TABS = [
 export function AppShell({ children, large = false }: { children: ReactNode; large?: boolean }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const session = useSession();
-  const { data: profile } = useProfile();
+  const largeur = large ? "max-w-6xl" : "max-w-xl";
   return (
-    <div className="min-h-screen pb-32">
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-[oklch(0.17_0.035_272/0.78)] backdrop-blur-xl">
-        <div className={`mx-auto flex ${large ? "max-w-6xl" : "max-w-xl"} items-center justify-between px-4 py-3`}>
-          <Link to={session ? "/catalogue" : "/"}><Logo /></Link>
+    <div className="min-h-screen pb-36">
+      {/* Barre du haut flottante : logo, crédits, notifications, profil */}
+      <header className="sticky top-0 z-40 px-3 pt-[max(10px,env(safe-area-inset-top))]">
+        <div className={`mx-auto flex ${largeur} items-center justify-between gap-2 rounded-full border border-white/[0.09] bg-[oklch(0.2_0.04_272/0.72)] py-1.5 pl-2 pr-1.5 shadow-[0_18px_40px_-20px_rgba(0,0,0,.9)] backdrop-blur-2xl`}>
+          <Link to={session ? "/catalogue" : "/"} className="pl-1"><Logo /></Link>
           {session === null ? (
             <Link to="/auth" search={{ mode: "login" }} className="btn-or px-4 py-2 text-sm">Se connecter</Link>
-          ) : (
-            <Link to="/compte" className="flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 py-1.5 pl-1.5 pr-3.5 text-sm font-bold text-primary">
-              <Piece className="h-6 w-6" />{profile ? (profile.admin ? "∞" : profile.credits) : "…"}
-            </Link>
-          )}
+          ) : session ? (
+            <div className="flex items-center gap-1.5">
+              <PastilleCredits />
+              <Cloche userId={session.user.id} />
+              <MenuProfil />
+            </div>
+          ) : <span className="h-10" />}
         </div>
       </header>
-      <main className={`mx-auto ${large ? "max-w-6xl px-3 pt-5 sm:px-4" : "max-w-xl px-4 pt-6"}`}>{children}</main>
-      <nav className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-        <div className="mx-auto flex max-w-md justify-around gap-1 rounded-[1.7rem] border border-white/10 bg-[oklch(0.22_0.04_272/0.86)] p-1.5 shadow-[0_20px_50px_-15px_rgba(0,0,0,.8)] backdrop-blur-xl">
+      <main className={`mx-auto ${large ? "max-w-6xl px-3 pt-5 sm:px-4" : "max-w-xl px-4 pt-5"}`}>{children}</main>
+      {/* Barre du bas flottante */}
+      <nav className="fixed inset-x-0 bottom-[max(14px,env(safe-area-inset-bottom))] z-40 px-4">
+        <div className="mx-auto flex max-w-sm items-center justify-between gap-1 rounded-full border border-white/[0.1] bg-[oklch(0.2_0.04_272/0.8)] p-1.5 shadow-[0_24px_50px_-18px_rgba(0,0,0,.95),inset_0_1px_0_rgba(255,255,255,.06)] backdrop-blur-2xl">
           {TABS.map(({ to, label, icon: Icon }) => {
             const on = path === to || path.startsWith(to + "/");
             return (
-              <Link key={to} to={to} className={`relative flex flex-1 flex-col items-center gap-1 rounded-[1.3rem] py-2 text-[10.5px] font-bold transition ${on ? "text-primary-foreground" : "text-muted-foreground"}`}>
-                {on && <span className="absolute inset-0 rounded-[1.3rem] bg-gradient-to-b from-[oklch(0.86_0.12_82)] to-[oklch(0.74_0.14_72)] shadow-lg shadow-primary/25" />}
-                <Icon className="relative h-[22px] w-[22px]" strokeWidth={on ? 2.4 : 2} />
+              <Link key={to} to={to} aria-current={on ? "page" : undefined} className={`relative flex h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-bold tracking-wide transition active:scale-95 ${on ? "text-[oklch(0.2_0.04_272)]" : "text-muted-foreground hover:text-foreground"}`}>
+                {on && <span className="absolute inset-0 rounded-full bg-gradient-to-b from-[oklch(0.88_0.11_84)] to-[oklch(0.72_0.14_70)] shadow-[0_8px_20px_-8px_oklch(0.79_0.135_78)]" />}
+                <Icon className="relative h-[21px] w-[21px]" strokeWidth={on ? 2.4 : 1.9} />
                 <span className="relative">{label}</span>
               </Link>
             );

@@ -101,3 +101,14 @@ export const ficheAchetee=createServerFn({method:"POST"})
     const {data:achat,error}=await db.from("purchases").select("id").eq("user_id",context.userId).eq("item_id",item.id).maybeSingle();
     return !error&&achat?item:null;
   });
+
+/** Renommer une de mes numérisations. */
+export const renommerNumerisation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ designId: z.string().uuid(), titre: z.string().trim().min(2).max(80) }).parse(i))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.from("designs").update({ title: data.titre, updated_at: new Date().toISOString() }).eq("id", data.designId).eq("user_id", context.userId);
+    if (error) throw new Error("Renommage impossible.");
+    return { ok: true };
+  });

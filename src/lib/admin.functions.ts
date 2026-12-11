@@ -468,7 +468,7 @@ export const adminImporterMaitre = createServerFn({method:"POST"})
         preview_path:db.storage.from("catalogue").getPublicUrl(slug+".png").data.publicUrl,published:false,featured:false,
         sort_order:(max?.sort_order??0)+1,created_by:context.userId});
       if(ei)throw Error("Modèle non enregistré.");created=true;
-      const {error:es}=await db.from("catalogue_sources").insert({item_id:id,plan:manifest as unknown as Json,width_mm:mesures.width_mm});
+      const {error:es}=await db.from("catalogue_sources").insert({item_id:id,plan:manifest as unknown as NonNullable<Json>,width_mm:mesures.width_mm});
       if(es)throw Error("Manifeste non enregistré.");
     }catch(e){
       if(created)await db.from("catalogue_items").delete().eq("id",id);

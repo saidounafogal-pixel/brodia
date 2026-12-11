@@ -19,6 +19,7 @@ import { Route as AuthenticatedCompteRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedFichiersRouteImport } from './routes/_authenticated/fichiers'
 import { Route as AuthenticatedNumeriserRouteImport } from './routes/_authenticated/numeriser'
 import { Route as AuthenticatedPaiementRouteImport } from './routes/_authenticated/paiement'
+import { Route as AuthenticatedSupportRouteImport } from './routes/_authenticated/support'
 import { Route as ApiBroderieRouteImport } from './routes/api/broderie'
 import { Route as ApiIaRouteImport } from './routes/api/ia'
 import { Route as ApiInscriptionRouteImport } from './routes/api/inscription'
@@ -75,6 +76,11 @@ const AuthenticatedPaiementRoute = AuthenticatedPaiementRouteImport.update({
   path: '/paiement',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedSupportRoute = AuthenticatedSupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const ApiBroderieRoute = ApiBroderieRouteImport.update({
   id: '/api/broderie',
   path: '/api/broderie',
@@ -116,6 +122,7 @@ export interface FileRoutesByFullPath {
   '/fichiers': typeof AuthenticatedFichiersRoute
   '/numeriser': typeof AuthenticatedNumeriserRoute
   '/paiement': typeof AuthenticatedPaiementRoute
+  '/support': typeof AuthenticatedSupportRoute
   '/api/broderie': typeof ApiBroderieRoute
   '/api/ia': typeof ApiIaRoute
   '/api/inscription': typeof ApiInscriptionRoute
@@ -133,6 +140,7 @@ export interface FileRoutesByTo {
   '/fichiers': typeof AuthenticatedFichiersRoute
   '/numeriser': typeof AuthenticatedNumeriserRoute
   '/paiement': typeof AuthenticatedPaiementRoute
+  '/support': typeof AuthenticatedSupportRoute
   '/api/broderie': typeof ApiBroderieRoute
   '/api/ia': typeof ApiIaRoute
   '/api/inscription': typeof ApiInscriptionRoute
@@ -152,6 +160,7 @@ export interface FileRoutesById {
   '/_authenticated/fichiers': typeof AuthenticatedFichiersRoute
   '/_authenticated/numeriser': typeof AuthenticatedNumeriserRoute
   '/_authenticated/paiement': typeof AuthenticatedPaiementRoute
+  '/_authenticated/support': typeof AuthenticatedSupportRoute
   '/api/broderie': typeof ApiBroderieRoute
   '/api/ia': typeof ApiIaRoute
   '/api/inscription': typeof ApiInscriptionRoute
@@ -171,6 +180,7 @@ export interface FileRouteTypes {
     | '/fichiers'
     | '/numeriser'
     | '/paiement'
+    | '/support'
     | '/api/broderie'
     | '/api/ia'
     | '/api/inscription'
@@ -188,6 +198,7 @@ export interface FileRouteTypes {
     | '/fichiers'
     | '/numeriser'
     | '/paiement'
+    | '/support'
     | '/api/broderie'
     | '/api/ia'
     | '/api/inscription'
@@ -206,6 +217,7 @@ export interface FileRouteTypes {
     | '/_authenticated/fichiers'
     | '/_authenticated/numeriser'
     | '/_authenticated/paiement'
+    | '/_authenticated/support'
     | '/api/broderie'
     | '/api/ia'
     | '/api/inscription'
@@ -301,6 +313,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedPaiementRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/support': {
+      id: '/_authenticated/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof AuthenticatedSupportRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/api/broderie': {
       id: '/api/broderie'
       path: '/api/broderie'
@@ -351,6 +370,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedFichiersRoute: typeof AuthenticatedFichiersRoute
   AuthenticatedNumeriserRoute: typeof AuthenticatedNumeriserRoute
   AuthenticatedPaiementRoute: typeof AuthenticatedPaiementRoute
+  AuthenticatedSupportRoute: typeof AuthenticatedSupportRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -358,6 +378,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedFichiersRoute: AuthenticatedFichiersRoute,
   AuthenticatedNumeriserRoute: AuthenticatedNumeriserRoute,
   AuthenticatedPaiementRoute: AuthenticatedPaiementRoute,
+  AuthenticatedSupportRoute: AuthenticatedSupportRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =

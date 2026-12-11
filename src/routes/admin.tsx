@@ -2,7 +2,7 @@ import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import {
-  ArrowLeft, Globe2, BookOpen, Coins, Cpu, LayoutDashboard, Menu, RefreshCw, ScanLine, ScrollText, Settings, Users, Wallet, X, type LucideIcon,
+  ArrowLeft, Globe2, LifeBuoy, BookOpen, Coins, Cpu, LayoutDashboard, Menu, RefreshCw, ScanLine, ScrollText, Settings, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { LogoMark } from "@/components/Logo";
@@ -11,6 +11,7 @@ import { VueEnsemble, SectionIA, SectionCredits, SectionPays, Donut, type Stats 
 import { Clients, Commandes, Numerisations, AppelsIA, Journal } from "@/components/admin/listes";
 import { Bibliotheque } from "@/components/admin/bibliotheque";
 import { Reglages } from "@/components/admin/reglages";
+import { SupportAdmin } from "@/components/admin/support";
 import { Carte, Chargement, Kpi, fcfa, nb, pct } from "@/components/admin/ui";
 
 export const Route = createFileRoute("/admin")({
@@ -32,6 +33,7 @@ const SECTIONS: { k: string; label: string; icon: LucideIcon; periode?: boolean 
   { k: "numerisations", label: "Numérisations", icon: ScanLine, periode: true },
   { k: "ia", label: "IA et coûts", icon: Cpu, periode: true },
   { k: "credits", label: "Crédits", icon: Coins, periode: true },
+  { k: "support", label: "Support client", icon: LifeBuoy },
   { k: "reglages", label: "Tarifs et réglages", icon: Settings },
   { k: "journal", label: "Journal", icon: ScrollText },
 ];
@@ -39,7 +41,7 @@ const PERIODES = [{ j: 1, l: "Jour" }, { j: 7, l: "7 j" }, { j: 30, l: "30 j" },
 
 function Admin() {
   const { data: a, isLoading } = useQuery({ queryKey: ["admin"], queryFn: () => estAdmin() });
-  const [k, setK] = useState("vue");
+  const [k, setK] = useState(() => { try { return new URLSearchParams(window.location.search).get("section") || "vue"; } catch { return "vue"; } });
   const [jours, setJours] = useState(30);
   const [menu, setMenu] = useState(false);
   const stats = useQuery({
@@ -115,6 +117,7 @@ function Admin() {
         </AvecStats>
         {k === "clients" && <Clients />}
         {k === "bibliotheque" && <Bibliotheque />}
+        {k === "support" && <SupportAdmin />}
         {k === "reglages" && <Reglages />}
         {k === "journal" && <Journal />}
       </main>

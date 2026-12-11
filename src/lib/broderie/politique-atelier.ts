@@ -2,7 +2,7 @@
  * Pas de repli automatique sur Astra ou Claude. Les prix réellement facturés sont journalisés par l'API. */
 export const ATELIER_MODELES = {
   leger: { model:"openai/gpt-5.4-mini", prompt:0.75, completion:4.5 },
-  principal: { model:"openai/gpt-5.6-terra", prompt:1, completion:6 },
+  principal: { model:"openai/gpt-5.6-terra", prompt:2.2, completion:13.2 }, // tarif standard 2 / 12 $ (OpenRouter, déc. 2026) ; 1 / 6 ne couvrait que Flex
   reprise: { model:"openai/gpt-6-sol", prompt:2, completion:10 },
 } as const;
 export const ATELIER_MAX_APPELS_DESIGN=19; // jusqu'à 6 emplacements, deux reconstructions + un audit chacun, plus contrôle final

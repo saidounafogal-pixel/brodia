@@ -3,12 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { NOMS_EMPLACEMENTS } from "@/lib/broderie/numeriser";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Download, Store, ScanLine, Loader2 } from "lucide-react";
+import { Download, Store, ScanLine, Loader2, Pencil } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PageTitle, Vide, nomFichier } from "@/components/ui-brodia";
 import { useSession } from "@/hooks/use-session";
 import { estMaitre, formatsModele, type FormatMaitre } from "@/lib/catalogue-maitres";
-import { lienFichier, lienMaitre, mesModelesCatalogue } from "@/lib/catalogue.functions";
+import { lienFichier, lienMaitre, mesModelesCatalogue, renommerNumerisation } from "@/lib/catalogue.functions";
 import { apercuUrl } from "@/lib/catalogue";
 
 export const Route = createFileRoute("/_authenticated/fichiers")({ component: Fichiers });
@@ -85,7 +86,7 @@ function Numerisations() {
         <div key={d.id} className="overflow-hidden rounded-[1.3rem] border border-white/[0.08] bg-[oklch(0.22_0.04_272)]">
           <div className="aspect-[4/5] bg-[oklch(0.95_0.025_85)]">{d.apercu && <img src={d.apercu} alt={d.title} className="h-full w-full object-contain p-2" loading="lazy" />}</div>
           <div className="p-3">
-            <p className="truncate font-display font-semibold">{d.title}</p>
+            <Titre id={d.id} titre={d.title} />
             <p className="text-xs text-muted-foreground">{d.width_mm ? `${(Number(d.width_mm) / 10).toFixed(1)} × ${(Number(d.height_mm) / 10).toFixed(1)} cm` : ""} · {new Date(d.created_at).toLocaleDateString("fr-FR")}</p>
             <button onClick={() => dl(d.id, "dst")} className="btn-or mt-2 w-full py-2 text-sm">{busy === d.id + "dst" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}DST</button>
             {d.exp_path && <button onClick={() => dl(d.id, "exp")} className="btn-ligne mt-1.5 w-full py-1.5 text-xs">EXP</button>}
@@ -131,3 +132,23 @@ function Retour({ designId }: { designId: string }) {
 
 const Grille = () => <div className="grid grid-cols-2 gap-3">{[0, 1, 2, 3].map((i) => <div key={i} className="skeleton-or aspect-[4/5] rounded-2xl" />)}</div>;
 export { nomFichier };
+
+/** Nom de la numérisation, modifiable d'un geste. */
+function Titre({ id, titre }: { id: string; titre: string }) {
+  const qc = useQueryClient();
+  const [edit, setEdit] = useState(false);
+  const [v, setV] = useState(titre);
+  async function ok() {
+    setEdit(false);
+    if (v.trim() === titre || v.trim().length < 2) { setV(titre); return; }
+    try { await renommerNumerisation({ data: { designId: id, titre: v.trim() } }); await qc.invalidateQueries(); }
+    catch { toast.error("Renommage impossible."); setV(titre); }
+  }
+  return edit ? (
+    <input autoFocus className="field h-8 px-2 py-1 text-sm" value={v} maxLength={80} onChange={(e) => setV(e.target.value)} onBlur={() => void ok()} onKeyDown={(e) => { if (e.key === "Enter") void ok(); if (e.key === "Escape") { setV(titre); setEdit(false); } }} />
+  ) : (
+    <button onClick={() => setEdit(true)} className="group flex w-full items-center gap-1.5 text-left" aria-label="Renommer">
+      <span className="truncate font-display font-semibold">{v}</span><Pencil className="h-3 w-3 shrink-0 text-muted-foreground opacity-60 group-hover:opacity-100" />
+    </button>
+  );
+}

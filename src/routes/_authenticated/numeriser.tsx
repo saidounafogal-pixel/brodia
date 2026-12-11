@@ -50,7 +50,9 @@ function Numeriser() {
     const photo = toCanvas(getCanvas.current(), 1600);
     setEtape({ message: "Préparation…", progression: 0.03 });
     try {
-      const r = await numeriser(photo, largeur, titre.trim() || "Broderie", setEtape, tissu, valider, moteur);
+      const nomAuto = `Broderie du ${new Date().toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+      if (!titre.trim()) setTitre(nomAuto);
+      const r = await numeriser(photo, largeur, titre.trim() || nomAuto, setEtape, tissu, valider, moteur);
       setRes(r);
       toast.success("Votre fichier est prêt !");
       window.scrollTo({ top: 0, behavior: "smooth" });
