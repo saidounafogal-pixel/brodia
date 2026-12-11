@@ -10,7 +10,7 @@ export type Stats = {
   utilisateurs: { total: number; nouveaux: number; nouveaux_prec: number; nouveaux_jour: number; actifs_jour: number; actifs_7j: number; actifs_30j: number; actifs_periode: number; avec_whatsapp: number; suspendus: number; via_google: number; sans_credit: number };
   numerisations: { lancees: number; lancees_prec: number; reussies: number; remboursees: number; abandonnees: number; total_reussies: number; points_moyens: number; utilisateurs: number };
   catalogue: { modeles: number; publies: number; vedettes: number; achats: number; achats_prec: number; achats_total: number; credits_depenses: number; acheteurs: number };
-  ia: { appels: number; echecs: number; jetons_entree: number; jetons_sortie: number; cout_usd: number; cout_xof: number; duree_moy_ms: number; broderies: number; par_modele: { modele: string; appels: number }[]; prix: { entree: number; sortie: number; taux: number } };
+  ia: { appels: number; echecs: number; jetons_entree: number; jetons_sortie: number; cout_usd: number; cout_xof: number; cout_tests_admin_xof?: number; cout_reel_part?: number; duree_moy_ms: number; broderies: number; par_modele: { modele: string; appels: number }[]; prix: { entree: number; sortie: number; taux: number } };
   credits: { en_circulation: number; emis: number; consommes: number; par_motif: { motif: string; total: number; operations: number }[] };
   series: { jour: string; revenus: number; inscrits: number; actifs: number; numerisations: number; achats: number; cout_ia_xof: number }[];
   packs: { code: string; nom: string; ventes: number; revenus: number }[];
@@ -59,7 +59,7 @@ export function VueEnsemble({ s }: { s: Stats }) {
       <Alertes s={s} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Kpi accent icon={Wallet} label="Chiffre d'affaires" valeur={fcfa(s.argent.revenus)} v={s.argent.revenus} prec={s.argent.revenus_prec} sous={<>Aujourd'hui : {fcfa(s.argent.revenus_jour)}</>} />
-        <Kpi icon={TrendingUp} label="Marge après IA" valeur={fcfa(marge)} sous={<>Coût IA : {fcfa(s.ia.cout_xof)} · {s.argent.revenus ? pct(marge, s.argent.revenus) : 0} %</>} />
+        <Kpi icon={TrendingUp} label="Marge après IA" valeur={fcfa(marge)} sous={<>Coût IA : {fcfa(s.ia.cout_xof)}{s.ia.cout_tests_admin_xof ? <> dont {fcfa(s.ia.cout_tests_admin_xof)} de tests admin</> : null} · {s.argent.revenus ? pct(marge, s.argent.revenus) : 0} %</>} />
         <Kpi icon={UserPlus} label="Nouveaux inscrits" valeur={nb(s.utilisateurs.nouveaux)} v={s.utilisateurs.nouveaux} prec={s.utilisateurs.nouveaux_prec} sous={<>Aujourd'hui : {s.utilisateurs.nouveaux_jour} · Total : {nb(s.utilisateurs.total)}</>} />
         <Kpi icon={UserCheck} label="Actifs aujourd'hui" valeur={nb(s.utilisateurs.actifs_jour)} sous={<>7 j : {s.utilisateurs.actifs_7j} · 30 j : {s.utilisateurs.actifs_30j}</>} />
         <Kpi icon={ScanLine} label="Numérisations" valeur={nb(s.numerisations.reussies)} v={s.numerisations.lancees} prec={s.numerisations.lancees_prec} sous={<>Réussite : {succes} % · {s.numerisations.remboursees} remboursée(s)</>} />
@@ -231,7 +231,7 @@ export function SectionIA({ s }: { s: Stats }) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi accent icon={Coins} label="Coût IA" valeur={fcfa(s.ia.cout_xof)} sous={`${s.ia.cout_usd.toFixed(2)} $ sur la période`} />
+        <Kpi accent icon={Coins} label="Coût IA" valeur={fcfa(s.ia.cout_xof)} sous={`${s.ia.cout_usd.toFixed(2)} $ · coût réel OpenRouter sur ${s.ia.cout_reel_part ?? 0} % des appels${s.ia.cout_tests_admin_xof ? ` · tests admin : ${fcfa(s.ia.cout_tests_admin_xof)}` : ""}`} />
         <Kpi icon={ScanLine} label="Coût par numérisation" valeur={fcfa(parBroderie)} sous={s.argent.ventes ? `Panier moyen : ${fcfa(s.argent.revenus / s.argent.ventes)}` : "Aucune vente sur la période"} />
         <Kpi icon={Cpu} label="Appels IA" valeur={nb(s.ia.appels)} sous={`${s.ia.echecs} échec(s) · ${pct(s.ia.echecs, s.ia.appels)} %`} />
         <Kpi icon={TrendingUp} label="Durée moyenne" valeur={`${(s.ia.duree_moy_ms / 1000).toFixed(1)} s`} sous={`${s.ia.broderies} broderie(s) traitée(s)`} />

@@ -64,11 +64,12 @@ export const adminNumerisations = createServerFn({ method: "GET" })
     const db = await adminClient(context.userId);
     const { data } = await db.from("designs").select("id,user_id,title,status,points,width_mm,height_mm,corrections,preview_path,created_at").order("created_at", { ascending: false }).limit(60);
     const ids = (data ?? []).map((d) => d.id);
-    const { data: calls } = ids.length ? await db.from("ai_calls").select("design_id,input_tokens,output_tokens").in("design_id", ids) : { data: [] };
-    const tok = new Map<string, { in: number; out: number }>();
-    for (const c of calls ?? []) {
-      const t = tok.get(c.design_id!) ?? { in: 0, out: 0 };
-      t.in += c.input_tokens; t.out += c.output_tokens; tok.set(c.design_id!, t);
+    const { data: calls } = ids.length ? await db.from("ai_calls").select("design_id,input_tokens,output_tokens,cost_usd").in("design_id", ids) : { data: [] };
+    const tok = new Map<string, { in: number; out: number; usd: number }>();
+    type Appel = { design_id: string | null; input_tokens: number; output_tokens: number; cost_usd: number | null };
+    for (const c of (calls ?? []) as unknown as Appel[]) {
+      const t = tok.get(c.design_id!) ?? { in: 0, out: 0, usd: 0 };
+      t.in += c.input_tokens; t.out += c.output_tokens; t.usd += Number(c.cost_usd ?? 0); tok.set(c.design_id!, t);
     }
     const previews = await Promise.all((data ?? []).map(async (d) => {
       if (!d.preview_path) return null;

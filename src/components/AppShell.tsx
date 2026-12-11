@@ -26,7 +26,7 @@ export function AppShell({ children, large = false }: { children: ReactNode; lar
             <Link to="/auth" search={{ mode: "login" }} className="btn-or px-4 py-2 text-sm">Se connecter</Link>
           ) : (
             <Link to="/compte" className="flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 py-1.5 pl-1.5 pr-3.5 text-sm font-bold text-primary">
-              <Piece className="h-6 w-6" />{profile ? profile.credits : "…"}
+              <Piece className="h-6 w-6" />{profile ? (profile.admin ? "∞" : profile.credits) : "…"}
             </Link>
           )}
         </div>

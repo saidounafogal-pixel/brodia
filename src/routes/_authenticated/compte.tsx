@@ -54,8 +54,8 @@ function Compte() {
         <p className="eyebrow">Solde</p>
         <div className="mt-2 flex items-center gap-3">
           <Piece className="h-12 w-12" />
-          <p className="font-display text-6xl font-bold leading-none">{p?.credits ?? "…"}</p>
-          <p className="self-end pb-1.5 text-sm font-semibold text-muted-foreground">crédit{(p?.credits ?? 0) > 1 ? "s" : ""}</p>
+          <p className="font-display text-6xl font-bold leading-none">{p?.admin ? "∞" : p?.credits ?? "…"}</p>
+          <p className="self-end pb-1.5 text-sm font-semibold text-muted-foreground">{p?.admin ? "illimité · administrateur" : `crédit${(p?.credits ?? 0) > 1 ? "s" : ""}`}</p>
         </div>
         <p className="mt-4 text-sm text-[oklch(0.85_0.03_85)]">1 crédit = 1 numérisation IA · modèles du catalogue dès 1 crédit</p>
       </div>

@@ -230,7 +230,7 @@ export function Numerisations() {
               <p className="truncate font-semibold">{d.title}</p>
               <p className="text-xs text-muted-foreground">{dateHeure(d.created_at)}</p>
               <p className="text-xs text-muted-foreground">{d.width_mm ? `${(d.width_mm / 10).toFixed(1)} × ${((d.height_mm ?? 0) / 10).toFixed(1)} cm · ` : ""}{d.points ? `${nb(d.points)} pts` : ""}</p>
-              {d.jetons && <p className="text-xs text-muted-foreground">IA : {(d.jetons.in / 1000).toFixed(1)} k / {(d.jetons.out / 1000).toFixed(1)} k jetons</p>}
+              {d.jetons && <p className="text-xs text-muted-foreground">IA : {(d.jetons.in / 1000).toFixed(1)} k / {(d.jetons.out / 1000).toFixed(1)} k jetons{d.jetons.usd ? ` · ${d.jetons.usd.toFixed(3)} $` : ""}</p>}
               <div className="mt-1.5 flex flex-wrap gap-1.5">
                 {d.status === "pret" ? <Pastille ton="ok">Prête</Pastille> : <Pastille ton="attente">Inachevée</Pastille>}
                 {d.status === "pret" && <button onClick={() => { setPub({ id: d.id, title: d.title }); setF({ ...f, title: d.title }); }} className="chip px-2 py-0.5 text-[11px]"><Upload className="h-3 w-3" />Publier</button>}

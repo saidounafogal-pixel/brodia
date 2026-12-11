@@ -167,10 +167,10 @@ function Fiche() {
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Acheter « {m.title} » ?</DialogTitle>
             <DialogDescription>
-              {m.price_credits} crédit{m.price_credits > 1 ? "s" : ""} seront utilisés. Il vous en reste {profile?.credits ?? "…"}.
+              {profile?.admin ? "Compte administrateur : accès gratuit, aucun crédit débité, vente non comptée." : `${m.price_credits} crédit${m.price_credits > 1 ? "s" : ""} seront utilisés. Il vous en reste ${profile?.credits ?? "…"}.`}
             </DialogDescription>
           </DialogHeader>
-          {profile && profile.credits < m.price_credits ? (
+          {profile && !profile.admin && profile.credits < m.price_credits ? (
             <div className="space-y-2">
               <p className="text-sm font-semibold">Crédits insuffisants : choisissez un pack, vous reviendrez ici après le paiement.</p>
               <ListePacks minimum={m.price_credits - profile.credits} onChoisir={(k) => { setConfirmer(false); setPack(k); }} />
