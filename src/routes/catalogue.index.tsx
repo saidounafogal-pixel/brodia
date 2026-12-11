@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { Search, Sparkles, Check, ImageOff, SlidersHorizontal, ArrowUpRight, X } from "lucide-react";
-import { VitrineCouture, CategoriesCouture, ReassuranceCatalogue, AccesCatalogue } from "@/components/catalogue-vitrine";
+import { VitrineCouture, AccesCatalogue } from "@/components/catalogue-vitrine";
 import { CatalogueTenues, UniversCatalogue } from "@/components/catalogue-tenues";
 import { AppShell } from "@/components/AppShell";
 import { CATEGORIES, Piece } from "@/components/ui-brodia";
@@ -61,8 +61,6 @@ function Catalogue() {
       {q&&<button type="button" onClick={()=>{setQ("");setLimite(ETAPE);}} aria-label="Effacer la recherche" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground"><X className="h-4 w-4"/></button>}
     </label>
     {accueil&&<VitrineCouture onExplorer={allerCollection}/>}
-    <CategoriesCouture cat={cat} onSelect={c=>{setCat(c);setLimite(ETAPE);if(c!=="tous")requestAnimationFrame(allerCollection);}}/>
-    {accueil&&<ReassuranceCatalogue/>}
     {accueil&&nouveautes.length>0&&<section className="space-y-2.5"><div className="flex items-center justify-between gap-2"><h2 className="font-display text-lg font-semibold sm:text-xl">Les nouveautés</h2><button onClick={()=>{setTri("recent");setLimite(ETAPE);requestAnimationFrame(allerCollection);}} className="text-xs font-semibold text-primary">Tout voir</button></div><div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">{nouveautes.map(m=><div key={m.id} className="w-[126px] shrink-0 sm:w-40"><Carte m={m} possede={possedes.has(m.id)}/></div>)}</div></section>}
     {accueil&&vedettes.length>0&&<section className="space-y-2.5"><h2 className="flex items-center gap-2 font-display text-lg font-semibold sm:text-xl"><Sparkles className="h-4 w-4 text-primary"/> La sélection BrodIA</h2><div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">{vedettes.map(m=><div key={m.id} className="w-[126px] shrink-0 sm:w-40"><Carte m={m} possede={possedes.has(m.id)}/></div>)}</div></section>}
     {accueil&&populaires.length>0&&<section className="space-y-2.5"><div className="flex items-center justify-between gap-2"><h2 className="font-display text-lg font-semibold sm:text-xl">Les plus appréciés</h2><button onClick={()=>{setTri("populaire");setLimite(ETAPE);requestAnimationFrame(allerCollection);}} className="text-xs font-semibold text-primary">Tout voir</button></div><div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">{populaires.map(m=><div key={m.id} className="w-[126px] shrink-0 sm:w-40"><Carte m={m} possede={possedes.has(m.id)}/></div>)}</div></section>}
