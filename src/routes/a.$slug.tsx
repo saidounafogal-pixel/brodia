@@ -4,7 +4,7 @@ import {useState} from "react";
 import {Scissors} from "lucide-react";
 import {useSession} from "@/hooks/use-session";
 import {accueilInvitation,agir} from "@/lib/atelier/functions";
-export const Route=createFileRoute("/a/$slug")({ssr:false,validateSearch:(s:Record<string,unknown>)=>({invite:typeof s.invite==="string"?s.invite:""}),component:Invitation});
+export const Route=createFileRoute("/a/$slug")({ssr:false,validateSearch:(s:Record<string,unknown>)=>({invite:typeof s["invite"]==="string"?s["invite"]:""}),component:Invitation});
 function Invitation(){
  const {slug}=Route.useParams(),{invite}=Route.useSearch(),session=useSession();
  const [busy,setBusy]=useState(false),[erreur,setErreur]=useState("");
