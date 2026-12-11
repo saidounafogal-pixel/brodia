@@ -1,9 +1,9 @@
 name: Atelier checks
 on:
   pull_request:
-    branches: [main]
+    branches: [main, carnet-atelier]
   push:
-    branches: [atelier-gpt-6-2]
+    branches: [atelier-gpt-6-2, catalogue-tenues]
 permissions:
   contents: read
 jobs:
@@ -19,6 +19,7 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit -p .
       - run: npm run build
+      - run: npx vitest run src/components/catalogue-tenues.test.tsx
       - run: npx --yes tsx scripts/import-test-check.ts
       - run: npx --yes tsx scripts/reference-check.ts
       - name: Régression des anciens moteurs

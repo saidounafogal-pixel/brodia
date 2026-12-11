@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { Search, Sparkles, Check, ImageOff, SlidersHorizontal, ArrowUpRight, X } from "lucide-react";
 import { VitrineCouture, CategoriesCouture, ReassuranceCatalogue, AccesCatalogue } from "@/components/catalogue-vitrine";
+import { CatalogueTenues, UniversCatalogue } from "@/components/catalogue-tenues";
 import { AppShell } from "@/components/AppShell";
 import { CATEGORIES, Piece } from "@/components/ui-brodia";
 import { useCatalogue, useAchats, apercuUrl, type Modele } from "@/lib/catalogue";
@@ -10,7 +11,7 @@ import { useSession } from "@/hooks/use-session";
 
 export const Route = createFileRoute("/catalogue/")({
   head: () => ({ meta: [{ title: "Bibliothèque de broderies — BrodIA" }, { name: "description", content: "Découvrez les modèles de broderie prêts à télécharger aux formats DST et EXP." }] }),
-  component: () => <AppShell large><Catalogue /></AppShell>,
+  component: () => <AppShell large><CatalogueDouble /></AppShell>,
 });
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 type Tri = "selection" | "recent" | "populaire" | "prix";
@@ -18,6 +19,10 @@ const GRILLE = "grid grid-cols-2 gap-2.5 min-[360px]:grid-cols-3 sm:grid-cols-4 
 const taille = (m: Modele) => m.width_mm && m.height_mm ? `${(Number(m.width_mm)/10).toFixed(1)} × ${(Number(m.height_mm)/10).toFixed(1)} cm` : "";
 const ETAPE = 36;
 
+function CatalogueDouble(){
+ const [univers,setUnivers]=useState<"broderies"|"tenues">("broderies");
+ return <div className="space-y-4"><UniversCatalogue value={univers} onChange={setUnivers}/>{univers==="broderies"?<Catalogue/>:<CatalogueTenues/>}</div>;
+}
 function Catalogue() {
   const session = useSession();
   const { data, isLoading, isError, refetch } = useCatalogue();
