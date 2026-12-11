@@ -38,7 +38,7 @@ assert.equal(politiqueAtelier("controle").maxTokens,1800);
 const principal=politiqueAtelier("geometrie"), reprise=politiqueAtelier("geometrie",true);
 assert.equal(principal.model,"openai/gpt-5.6-terra");
 assert.equal(reprise.model,"openai/gpt-6-sol");
-assert.equal(principal.maxTokens*principal.completion/1e6,0.072);
+assert.equal(principal.maxTokens*principal.completion/1e6,0.1584);
 assert.equal(reprise.maxTokens*reprise.completion/1e6,0.16);
 assert.equal(principal.provider.max_price.completion,13.2);
 assert.equal(reprise.provider.max_price.completion,10);
