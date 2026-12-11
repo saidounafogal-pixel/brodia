@@ -4,13 +4,14 @@ import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 import {MODELES,MESURES,valeurValide,type Cle} from "./mesures";
 const id=z.string().uuid();
 const txt=z.string().trim().min(1).max(100);
-const tel=z.string().regex(/^\+?[0-9]{7,15}$/);
+const tel=z.string().transform((v)=>v.replace(/[\s.()-]/g,"")).pipe(z.string().regex(/^\+?[0-9]{7,15}$/,"Numéro WhatsApp invalide : chiffres seulement, avec l'indicatif (ex. +22790000000)."));
+const txtMsg=(n:string)=>z.string().trim().min(1,`${n} obligatoire.`).max(100);
 const a={atelier:id};
 const schema=z.discriminatedUnion("action",[
  z.object({action:z.literal("liste")}),
  z.object({action:z.literal("creer"),nom:txt.min(2),ville:z.string().max(100),whatsapp:tel.or(z.literal(""))}),
  z.object({action:z.literal("ouvrir"),...a}),
- z.object({action:z.literal("client"),...a,nom:txt,prenom:txt,telephone:tel,sexe:z.enum(["homme","femme"])}),
+ z.object({action:z.literal("client"),...a,nom:txtMsg("Nom"),prenom:txtMsg("Prénom"),telephone:tel,sexe:z.enum(["homme","femme"])}),
  z.object({action:z.literal("mesure"),...a,client:id,requete:id,modele:z.string().refine(v=>Object.hasOwn(MODELES,v)),mesures:z.record(z.number()).refine(m=>Object.keys(m).length>0&&Object.entries(m).every(([k,v])=>Object.hasOwn(MESURES,k)&&valeurValide(k as Cle,v)))}),
  z.object({action:z.literal("commande"),...a,client:id,fiche:id,date:z.string().regex(/^\d{4}-\d{2}-\d{2}$/),description:z.string().max(500),prix:z.number().int().min(0).max(100000000).nullable(),acompte:z.number().int().min(0).max(100000000)}),
  z.object({action:z.literal("avancer"),...a,commande:id,etape:z.enum(["recue","coupe","broderie","couture","finition","prete","livree"])}),
@@ -23,7 +24,7 @@ const schema=z.discriminatedUnion("action",[
  z.object({action:z.literal("admin_statut"),...a,statut:z.enum(["actif","suspendu"])}),
 ]);
 export type Action=z.infer<typeof schema>;
-export const carnet=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((v:unknown)=>schema.parse(v)).handler(async({data,context})=>{
+export const carnet=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((v:unknown)=>{const r=schema.safeParse(v);if(!r.success)throw new Error(r.error.issues[0]?.message&&r.error.issues[0].message!=="Invalid"?r.error.issues[0].message:"Informations incomplètes ou invalides.");return r.data;}).handler(async({data,context})=>{
  const {supabaseAdmin}=await import("@/integrations/supabase/client.server");
  // Fonction nouvelle, types générés après migration. Identité tirée du JWT, jamais de l'entrée.
  if(data.action==="admin_liste"||data.action==="admin_statut"){
