@@ -17,6 +17,7 @@ alter table public.commandes_atelier add column if not exists personnalisation j
 alter table public.commandes_atelier add column if not exists decision text not null default 'acceptee' check(decision in ('attente','acceptee','refusee'));
 alter table public.commandes_atelier add column if not exists requete_catalogue uuid unique;
 alter table public.commandes_atelier add column if not exists motif_refus text;
+alter table public.commandes_atelier add column if not exists photo_finie_path text;
 alter table public.tenues enable row level security;
 alter table public.atelier_offres enable row level security;
 revoke all on public.tenues,public.atelier_offres from public,anon,authenticated;
@@ -47,13 +48,28 @@ begin
  end if;
  if p_action='eligibilite' then
  tid=(p->>'tenue')::uuid;
- select * into t from public.tenues where id=tid and publiee;
+ select t.* into t from public.tenues t join public.catalogue_items b on b.id=t.broderie_item_id where t.id=tid and t.publiee and b.published;
  if not found then raise exception 'Tenue indisponible';end if;
  return coalesce((select jsonb_agg(jsonb_build_object('id',a.id,'nom',a.nom,'whatsapp',a.whatsapp,'prix',ofr.prix_couture,'delai',ofr.delai,'mesures',exists(select 1 from public.fiches_mesures f where f.client_id=c.id and f.atelier_id=a.id and f.modele=t.type and f.prise_le>=now()-interval '6 months' and f.mesures ?& t.mesures_requises))) from public.atelier_clients c join public.ateliers a on a.id=c.atelier_id join public.atelier_offres ofr on ofr.atelier_id=a.id and ofr.tenue_id=tid and ofr.actif where c.user_id=p_user and a.statut='actif'),'[]'::jsonb);
  end if;
  aid=(p->>'atelier')::uuid;
  select * into a from public.ateliers where id=aid and statut='actif' for update;
  if not found then raise exception 'Atelier indisponible';end if;
+ if p_action='photo_autoriser' or p_action='photo_joindre' or p_action='photo_lire' then
+ select * into o from public.commandes_atelier where id=(p->>'commande')::uuid and atelier_id=aid;
+ if not found then raise exception 'Commande indisponible';end if;
+ if p_action='photo_lire' then
+ if not exists(select 1 from public.atelier_membres where atelier_id=aid and user_id=p_user) and not exists(select 1 from public.atelier_clients where id=o.client_id and user_id=p_user) then raise exception 'Accès refusé';end if;
+ return jsonb_build_object('path',o.photo_finie_path);
+ end if;
+ if not exists(select 1 from public.atelier_membres where atelier_id=aid and user_id=p_user) or o.decision<>'acceptee' or o.etape not in ('finition','prete','livree') then raise exception 'Action non autorisée';end if;
+ if p_action='photo_autoriser' then return jsonb_build_object('ok',true);end if;
+ if p->>'path' not like aid::text||'/'||o.id::text||'/%' then raise exception 'Chemin invalide';end if;
+ update public.commandes_atelier set photo_finie_path=p->>'path' where id=o.id;
+ select * into c from public.atelier_clients where id=o.client_id;
+ if c.user_id is not null and o.etape in ('prete','livree') then insert into public.notifications(user_id,title,body,link) values(c.user_id,'Photo de votre tenue','Découvrez la photo de votre tenue terminée : '||o.numero,'/atelier');end if;
+ return jsonb_build_object('ancien',o.photo_finie_path);
+ end if;
  if p_action='offres' or p_action='offre' or p_action='decider' then
  if not exists(select 1 from public.atelier_membres where atelier_id=aid and user_id=p_user and role='gerant') then raise exception 'Accès réservé au gérant';end if;
  if p_action='offres' then return coalesce((select jsonb_agg(to_jsonb(ofr)) from public.atelier_offres ofr where atelier_id=aid),'[]'::jsonb);end if;
@@ -66,6 +82,7 @@ begin
  if not found then raise exception 'Commande indisponible';end if;
  select * into c from public.atelier_clients where id=o.client_id;
  if p->>'decision'='acceptee' then
+ if not exists(select 1 from public.catalogue_items where id=o.broderie_item_id and published) and not exists(select 1 from public.purchases where item_id=o.broderie_item_id and user_id=p_user) then raise exception 'Broderie indisponible';end if;
  -- Le gérant acquiert le fichier via le parcours existant avant acceptation.
  if not exists(select 1 from public.purchases where item_id=o.broderie_item_id and user_id=p_user) then raise exception 'Acquérez la broderie dans le catalogue avant acceptation';end if;
  update public.commandes_atelier set decision='acceptee',date_promise=coalesce((p->>'date')::date,date_promise) where id=o.id;
@@ -101,3 +118,7 @@ begin
 end $$;
 drop trigger if exists tenue_garde_etape on public.commandes_atelier;
 create trigger tenue_garde_etape before update on public.commandes_atelier for each row execute function public.tenue_garde_etape();
+
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('ateliers','ateliers',false,2000000,array['image/webp']) on conflict(id) do update set public=false,file_size_limit=2000000,allowed_mime_types=array['image/webp'];
+drop policy if exists ateliers_serveur_uniquement on storage.objects;
+create policy ateliers_serveur_uniquement on storage.objects as restrictive for all to anon,authenticated using(bucket_id<>'ateliers') with check(bucket_id<>'ateliers');
