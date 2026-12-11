@@ -11,7 +11,7 @@ import {MODELES,MESURES,ETAPES,libelle,type Cle} from "@/lib/atelier/mesures";
 import type {Atelier,Carnet,Client,Commande} from "@/lib/atelier/types";
 import {useSession} from "@/hooks/use-session";
 
-export const Route=createFileRoute("/atelier")({ssr:false,validateSearch:(s:Record<string,unknown>)=>({invite:typeof s.invite==="string"?s.invite:undefined}),beforeLoad:async()=>{const {data}=await supabase.auth.getSession();if(!data.session)throw redirect({to:"/auth",search:{mode:"login"}});},component:()=> <AppShell large><AtelierPage/></AppShell>});
+export const Route=createFileRoute("/atelier")({ssr:false,validateSearch:(s:Record<string,unknown>):{invite?:string}=>({invite:typeof s["invite"]==="string"?s["invite"]:undefined}),beforeLoad:async()=>{const {data}=await supabase.auth.getSession();if(!data.session)throw redirect({to:"/auth",search:{mode:"login"}});},component:()=> <AppShell large><AtelierPage/></AppShell>});
 const dateJour=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Niamey"});
 const fdate=(s:string)=>new Date(s).toLocaleDateString("fr-FR");
 const fcfa=(n:number)=>n.toLocaleString("fr-FR")+" F";
@@ -38,7 +38,8 @@ function Espace({aid}:{aid:string}){
  const [fiche,setFiche]=useState(""),[description,setDescription]=useState(""),[date,setDate]=useState(dateJour),[prix,setPrix]=useState(""),[acompte,setAcompte]=useState("0"),[texte,setTexte]=useState(""),[fil,setFil]=useState("");
  const [couleur,setCouleur]=useState("#e8bc69"),[nomAtelier,setNomAtelier]=useState(""),[whatsapp,setWhatsapp]=useState(""),[lien,setLien]=useState("");
  async function exec(a:Action){setBusy(true);try{const x=await agir<{id?:string;code?:string}>(a);await qc.invalidateQueries({queryKey:key});return x;}catch(e){toast.error(e instanceof Error?e.message:"Opération impossible");throw e;}finally{setBusy(false);}}
- const d=q.data;if(!d||q.isError)return <p className="card-atelier p-4">{q.isError?"Atelier indisponible.":"Chargement…"}</p>;
+ const donnees=q.data;if(!donnees||q.isError)return <p className="card-atelier p-4">{q.isError?"Atelier indisponible.":"Chargement…"}</p>;
+ const d=donnees;
  const staff=d.role!=="client",gerant=d.role==="gerant",client=d.clients.find(c=>c.id===clientId),today=dateJour();
  const enCours=d.commandes.filter(o=>!["prete","livree"].includes(o.etape)),retards=enCours.filter(o=>o.date_promise<today);
  const titreClient=(id:string)=>{const c=d.clients.find(c=>c.id===id);return c?c.prenom+" "+c.nom:"Client";};
