@@ -7,7 +7,7 @@ import { Logo } from "@/components/Logo";
 import { AuthCadre, AsideMarque, Champ, ChampMotDePasse, ChampWhatsApp, BoutonGoogle, Separateur, BoutonPrincipal, whatsappComplet, useGoogleActif } from "@/components/auth-ui";
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (s: Record<string, unknown>) => ({ mode: s["mode"] === "signup" ? ("signup" as const) : ("login" as const) }),
+  validateSearch: (s: Record<string, unknown>) => ({ mode: s["mode"] === "signup" ? ("signup" as const) : ("login" as const), retour: typeof s["retour"]==="string" && /^\/a\/[a-z0-9-]+\?invite=[0-9a-f-]{36}$/i.test(s["retour"]) ? s["retour"] : undefined }),
   head: () => ({ meta: [{ title: "Connexion · BrodIA" }] }),
   component: Auth,
 });
@@ -21,7 +21,7 @@ export async function continuerAvecGoogle() {
 }
 
 function Auth() {
-  const { mode } = Route.useSearch();
+  const { mode, retour } = Route.useSearch();
   const inscription = mode === "signup";
   const nav = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -45,6 +45,7 @@ function Auth() {
       const { error } = await supabase.auth.signInWithPassword({ email: f.email.trim().toLowerCase(), password: f.password });
       if (error) throw new Error("E-mail ou mot de passe incorrect.");
       toast.success(inscription ? "Bienvenue sur BrodIA ! 3 crédits offerts." : "Content de vous revoir !");
+      if(retour){window.location.assign(retour);return;}
       await nav({ to: "/catalogue" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erreur");
@@ -64,7 +65,7 @@ function Auth() {
 
       <div className="mt-6 grid grid-cols-2 rounded-2xl bg-secondary p-1" role="tablist">
         {(["login", "signup"] as const).map((m) => (
-          <Link key={m} to="/auth" search={{ mode: m }} replace role="tab" aria-selected={mode === m}
+          <Link key={m} to="/auth" search={{ mode: m, retour }} replace role="tab" aria-selected={mode === m}
             className={`rounded-xl py-2.5 text-center text-sm font-bold transition ${mode === m ? "bg-background text-foreground shadow" : "text-muted-foreground"}`}>
             {m === "login" ? "Connexion" : "Inscription"}
           </Link>
@@ -72,7 +73,7 @@ function Auth() {
       </div>
 
       <div className="card-atelier mt-5 rounded-3xl p-5 sm:p-6">
-        {googleActif && (<>
+        {googleActif && !retour && (<>
           <BoutonGoogle onClick={google} busy={busy} />
           <Separateur />
         </>)}
@@ -81,7 +82,7 @@ function Auth() {
           {inscription && (<>
             <Champ label="Nom complet" icon={<User />} value={f.full_name} onChange={set("full_name")} required minLength={3} autoComplete="name" placeholder="Aïcha Moussa" />
             <ChampWhatsApp pays={pays} setPays={setPays} numero={numero} setNumero={setNumero} />
-            <Champ label="Nom de l'atelier (facultatif)" icon={<Store />} value={f.atelier} onChange={set("atelier")} placeholder="Atelier Couture Élégance" />
+            {!retour&&<Champ label="Nom de l'atelier (facultatif)" icon={<Store />} value={f.atelier} onChange={set("atelier")} placeholder="Atelier Couture Élégance" />}
           </>)}
           <Champ label="Adresse e-mail" icon={<Mail />} type="email" value={f.email} onChange={set("email")} required autoComplete="email" placeholder="vous@exemple.com" />
           <ChampMotDePasse label="Mot de passe" icon={<Lock />} value={f.password} onChange={set("password")} required minLength={6}
