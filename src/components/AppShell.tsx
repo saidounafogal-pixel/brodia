@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Store, ScanLine, FolderDown, UserRound } from "lucide-react";
+import { Store, ScanLine, FolderDown, UserRound, Scissors } from "lucide-react";
 import type { ReactNode } from "react";
 import { Logo } from "./Logo";
 import { Cloche, MenuProfil, PastilleCredits } from "./BarreHaut";
@@ -15,6 +15,7 @@ const TABS = [
 export function AppShell({ children, large = false }: { children: ReactNode; large?: boolean }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const session = useSession();
+  const tabs = session ? [...TABS.slice(0,3), {to:"/atelier" as const,label:"Atelier",icon:Scissors}, TABS[3]] : TABS;
   const largeur = large ? "max-w-6xl" : "max-w-xl";
   return (
     <div className="min-h-screen pb-36">
@@ -37,7 +38,7 @@ export function AppShell({ children, large = false }: { children: ReactNode; lar
       {/* Barre du bas flottante */}
       <nav className="fixed inset-x-0 bottom-[max(14px,env(safe-area-inset-bottom))] z-40 px-4">
         <div className="mx-auto flex max-w-sm items-center justify-between gap-1 rounded-full border border-white/[0.1] bg-[oklch(0.2_0.04_272/0.8)] p-1.5 shadow-[0_24px_50px_-18px_rgba(0,0,0,.95),inset_0_1px_0_rgba(255,255,255,.06)] backdrop-blur-2xl">
-          {TABS.map(({ to, label, icon: Icon }) => {
+          {tabs.map(({ to, label, icon: Icon }) => {
             const on = path === to || path.startsWith(to + "/");
             return (
               <Link key={to} to={to} aria-current={on ? "page" : undefined} className={`relative flex h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-bold tracking-wide transition active:scale-95 ${on ? "text-[oklch(0.2_0.04_272)]" : "text-muted-foreground hover:text-foreground"}`}>
