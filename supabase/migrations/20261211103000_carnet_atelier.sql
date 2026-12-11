@@ -33,7 +33,7 @@ create table if not exists public.commandes_atelier (
  reste integer generated always as (prix_total-acompte) stored, date_promise date not null,
  etape text not null default 'recue' check(etape in ('recue','coupe','broderie','couture','finition','prete','livree')),
  etapes_historique jsonb not null default '[]', broderie_item_id uuid, created_at timestamptz not null default now(),
- check(prix_total is null and acompte=0 or acompte<=prix_total),
+ check((prix_total is null and acompte=0) or (prix_total is not null and acompte<=prix_total)),
  unique(atelier_id,numero), foreign key(atelier_id,client_id,fiche_mesures_id) references public.fiches_mesures(atelier_id,client_id,id)
 );
 create table if not exists public.commande_messages (
@@ -63,7 +63,8 @@ do $$ declare t text; begin
 end $$;
 -- Aucun SECURITY DEFINER : seule la clé de service du serveur peut invoquer cette fonction.
 create or replace function public.carnet_action(p_user uuid,p_action text,p jsonb default '{}'::jsonb)
-returns jsonb language plpgsql security invoker set search_path='' as $$
+returns jsonb language plpgsql security invoker set search_path='' as $
+#variable_conflict use_column
 declare a public.ateliers%rowtype; c public.atelier_clients%rowtype; f public.fiches_mesures%rowtype; o public.commandes_atelier%rowtype;
  i public.invitations_atelier%rowtype; aid uuid; cid uuid; role_atelier text; etapes text[]:=array['recue','coupe','broderie','couture','finition','prete','livree'];
  suivant text; admin_ok boolean; result jsonb; v integer; prix integer; ac integer;
