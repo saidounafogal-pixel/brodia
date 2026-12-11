@@ -63,7 +63,7 @@ do $$ declare t text; begin
 end $$;
 -- Aucun SECURITY DEFINER : seule la clé de service du serveur peut invoquer cette fonction.
 create or replace function public.carnet_action(p_user uuid,p_action text,p jsonb default '{}'::jsonb)
-returns jsonb language plpgsql security invoker set search_path='' as $
+returns jsonb language plpgsql security invoker set search_path='' as $$
 #variable_conflict use_column
 declare a public.ateliers%rowtype; c public.atelier_clients%rowtype; f public.fiches_mesures%rowtype; o public.commandes_atelier%rowtype;
  i public.invitations_atelier%rowtype; aid uuid; cid uuid; role_atelier text; etapes text[]:=array['recue','coupe','broderie','couture','finition','prete','livree'];
