@@ -56,6 +56,15 @@ function Fiche() {
   if (isError) return <div className="card-atelier p-4">Fiche indisponible. <button className="text-primary underline" onClick={()=>void refetch()}>Réessayer</button></div>;
   if (!m) return <p className="py-16 text-center text-muted-foreground">Modèle introuvable.</p>;
 
+  // Espace client final : ni crédits, ni fichiers machine, uniquement la confection auprès de son atelier.
+  if (profile?.espace === "client") return (
+    <div className="space-y-5 pb-6 animate-float-in">
+      <Link to="/atelier" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground"><ArrowLeft className="h-4 w-4" />Mon atelier</Link>
+      <div><p className="eyebrow">{CAT[m.category] ?? "Modèle"}</p><h1 className="mt-1 font-display text-[2rem] font-bold leading-tight">{m.title}</h1>{m.description && <p className="mt-2 text-muted-foreground">{m.description}</p>}</div>
+      {m.preview_path && <div className="rounded-[1.5rem] border border-white/10 bg-[#101422] p-3"><p className="mb-2 px-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">La broderie</p><img src={apercuUrl(m)} alt={m.title} className="mx-auto max-h-[55vh] object-contain"/></div>}
+      <CoutureAssociee broderieId={m.id}/>
+    </div>
+  );
   const base = Math.round(Number(m.width_mm ?? 100)) / 10;
   const fixe=estMaitre(m.stats),formats=formatsModele(m.stats);
   const L = fixe?base:largeur ?? base;

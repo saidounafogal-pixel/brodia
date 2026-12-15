@@ -9,6 +9,9 @@ export const acheterModele = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({ itemId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // Un client final d'atelier n'achète jamais de fichier machine (contrôle serveur).
+    const esp = await (supabaseAdmin.rpc as unknown as (n: string, p: Record<string, unknown>) => Promise<{ data: unknown }>)("espace_utilisateur", { p_user: context.userId });
+    if (esp.data === "client") return { ok: false as const, code: "client", message: "Les fichiers machine sont réservés aux ateliers." };
     const { data: r, error } = await supabaseAdmin.rpc("buy_item", { _user_id: context.userId, _item_id: data.itemId });
     if (error) {
       if (/CREDITS_EPUISES/.test(error.message)) return { ok: false as const, code: "credits", message: "Crédits insuffisants pour ce modèle." };

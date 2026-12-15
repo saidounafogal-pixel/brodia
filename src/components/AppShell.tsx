@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Logo } from "./Logo";
 import { Cloche, MenuProfil, PastilleCredits } from "./BarreHaut";
 import { useSession } from "@/hooks/use-session";
+import { useProfile } from "@/lib/profile";
 
 const TABS = [
   { to: "/catalogue", label: "Catalogue", icon: Store },
@@ -15,19 +16,22 @@ const TABS = [
 export function AppShell({ children, large = false }: { children: ReactNode; large?: boolean }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const session = useSession();
-  const tabs = session ? [...TABS.slice(0,3), {to:"/atelier" as const,label:"Atelier",icon:Scissors}, TABS[3]] : TABS;
+  const { data: profil } = useProfile();
+  const client = !!session && profil?.espace === "client";
+  // Le client final d'un atelier ne voit ni numérisation, ni fichiers machine, ni crédits.
+  const tabs = client ? [{to:"/atelier" as const,label:"Mon atelier",icon:Scissors}, TABS[3]] : session ? [...TABS.slice(0,3), {to:"/atelier" as const,label:"Atelier",icon:Scissors}, TABS[3]] : TABS;
   const largeur = large ? "max-w-6xl" : "max-w-xl";
   return (
     <div className="min-h-screen pb-36">
       {/* Barre du haut flottante : logo, crédits, notifications, profil */}
       <header className="sticky top-0 z-40 px-3 pt-[max(10px,env(safe-area-inset-top))]">
         <div className={`mx-auto flex ${largeur} items-center justify-between gap-2 rounded-full border border-white/[0.09] bg-[oklch(0.2_0.04_272/0.72)] py-1.5 pl-2 pr-1.5 shadow-[0_18px_40px_-20px_rgba(0,0,0,.9)] backdrop-blur-2xl`}>
-          <Link to={session ? "/catalogue" : "/"} className="pl-1"><Logo /></Link>
+          <Link to={client ? "/atelier" : session ? "/catalogue" : "/"} className="pl-1"><Logo /></Link>
           {session === null ? (
             <Link to="/auth" search={{ mode: "login" }} className="btn-or px-4 py-2 text-sm">Se connecter</Link>
           ) : session ? (
             <div className="flex items-center gap-1.5">
-              <PastilleCredits />
+              {!client && <PastilleCredits />}
               <Cloche userId={session.user.id} />
               <MenuProfil />
             </div>

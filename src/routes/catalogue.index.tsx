@@ -1,4 +1,5 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { useProfile } from "@/lib/profile";
 import { useMemo, useRef, useState } from "react";
 import { Search, Sparkles, Check, ImageOff, SlidersHorizontal, ArrowUpRight, X } from "lucide-react";
 import { VitrineCouture, AccesCatalogue } from "@/components/catalogue-vitrine";
@@ -19,6 +20,13 @@ const taille = (m: Modele) => m.width_mm && m.height_mm ? `${(Number(m.width_mm)
 const ETAPE = 36;
 
 function Catalogue() {
+  const { data: profil } = useProfile();
+  // Le client final consulte le catalogue choisi par son atelier, sans crédits.
+  if (profil?.espace === "client") return <Navigate to="/atelier" search={{}} />;
+  return <CatalogueBrodia />;
+}
+
+function CatalogueBrodia() {
   const session = useSession();
   const { data, isLoading, isError, refetch } = useCatalogue();
   const { data: achats } = useAchats(!!session);

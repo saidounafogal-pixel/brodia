@@ -47,6 +47,7 @@ function Compte() {
     <div className="space-y-5">
       <PageTitle eyebrow="Mon atelier" title={p?.atelier || p?.full_name || "Mon compte"} />
 
+      {p?.espace === "client" ? <div className="card-atelier space-y-2 p-5"><p className="font-semibold">Espace client</p><p className="text-sm text-muted-foreground">Vos commandes, vos mesures et le catalogue de votre atelier sont dans « Mon atelier ».</p><Link to="/atelier" search={{}} className="btn-or inline-flex px-4 py-2">Mon atelier</Link></div> : <>
       <div className="relative overflow-hidden rounded-[1.8rem] border border-primary/30 p-6 shadow-2xl shadow-black/40"
         style={{ background: "linear-gradient(135deg, oklch(0.32 0.07 272), oklch(0.22 0.05 272) 55%, oklch(0.3 0.08 60))" }}>
         <div className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-primary/30 blur-3xl" />
@@ -65,6 +66,7 @@ function Compte() {
         <div className="mt-3"><ListePacks onChoisir={setPack} /></div>
       </div>
 
+      </>}
       {mouvements && mouvements.length > 0 && (
         <div className="card-atelier p-5">
           <h2 className="font-display text-lg font-semibold">Historique</h2>

@@ -9,11 +9,10 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as AtelierRouteImport } from './routes/atelier'
-import { Route as InvitationAtelierRouteImport } from './routes/a.$slug'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AtelierRouteImport } from './routes/atelier'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as BienvenueRouteImport } from './routes/bienvenue'
 import { Route as VisionneuseRouteImport } from './routes/visionneuse'
@@ -22,15 +21,15 @@ import { Route as AuthenticatedFichiersRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedNumeriserRouteImport } from './routes/_authenticated/numeriser'
 import { Route as AuthenticatedPaiementRouteImport } from './routes/_authenticated/paiement'
 import { Route as AuthenticatedSupportRouteImport } from './routes/_authenticated/support'
+import { Route as ASlugRouteImport } from './routes/a.$slug'
 import { Route as ApiBroderieRouteImport } from './routes/api/broderie'
 import { Route as ApiIaRouteImport } from './routes/api/ia'
 import { Route as ApiInscriptionRouteImport } from './routes/api/inscription'
 import { Route as CatalogueIndexRouteImport } from './routes/catalogue.index'
 import { Route as CatalogueSlugRouteImport } from './routes/catalogue.$slug'
 import { Route as ApiPublicChariowWebhookRouteImport } from './routes/api/public/chariow/webhook'
+import { Route as ApiPublicManifestSlugRouteImport } from './routes/api/public/manifest/$slug'
 
-const AtelierRoute = AtelierRouteImport.update({id:'/atelier',path:'/atelier',getParentRoute:()=>rootRouteImport} as any)
-const InvitationAtelierRoute = InvitationAtelierRouteImport.update({id:'/a/$slug',path:'/a/$slug',getParentRoute:()=>rootRouteImport} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -43,6 +42,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AtelierRoute = AtelierRouteImport.update({
+  id: '/atelier',
+  path: '/atelier',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -85,6 +89,11 @@ const AuthenticatedSupportRoute = AuthenticatedSupportRouteImport.update({
   path: '/support',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const ASlugRoute = ASlugRouteImport.update({
+  id: '/a/$slug',
+  path: '/a/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiBroderieRoute = ApiBroderieRouteImport.update({
   id: '/api/broderie',
   path: '/api/broderie',
@@ -115,12 +124,16 @@ const ApiPublicChariowWebhookRoute = ApiPublicChariowWebhookRouteImport.update({
   path: '/api/public/chariow/webhook',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicManifestSlugRoute = ApiPublicManifestSlugRouteImport.update({
+  id: '/api/public/manifest/$slug',
+  path: '/api/public/manifest/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
-  '/a/$slug': typeof InvitationAtelierRoute
-  '/atelier': typeof AtelierRoute
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/atelier': typeof AtelierRoute
   '/auth': typeof AuthRoute
   '/bienvenue': typeof BienvenueRoute
   '/visionneuse': typeof VisionneuseRoute
@@ -129,18 +142,19 @@ export interface FileRoutesByFullPath {
   '/numeriser': typeof AuthenticatedNumeriserRoute
   '/paiement': typeof AuthenticatedPaiementRoute
   '/support': typeof AuthenticatedSupportRoute
+  '/a/$slug': typeof ASlugRoute
   '/api/broderie': typeof ApiBroderieRoute
   '/api/ia': typeof ApiIaRoute
   '/api/inscription': typeof ApiInscriptionRoute
   '/catalogue/$slug': typeof CatalogueSlugRoute
   '/catalogue/': typeof CatalogueIndexRoute
   '/api/public/chariow/webhook': typeof ApiPublicChariowWebhookRoute
+  '/api/public/manifest/$slug': typeof ApiPublicManifestSlugRoute
 }
 export interface FileRoutesByTo {
-  '/a/$slug': typeof InvitationAtelierRoute
-  '/atelier': typeof AtelierRoute
   '/': typeof IndexRoute
   '/admin': typeof AdminRoute
+  '/atelier': typeof AtelierRoute
   '/auth': typeof AuthRoute
   '/bienvenue': typeof BienvenueRoute
   '/visionneuse': typeof VisionneuseRoute
@@ -149,20 +163,21 @@ export interface FileRoutesByTo {
   '/numeriser': typeof AuthenticatedNumeriserRoute
   '/paiement': typeof AuthenticatedPaiementRoute
   '/support': typeof AuthenticatedSupportRoute
+  '/a/$slug': typeof ASlugRoute
   '/api/broderie': typeof ApiBroderieRoute
   '/api/ia': typeof ApiIaRoute
   '/api/inscription': typeof ApiInscriptionRoute
   '/catalogue/$slug': typeof CatalogueSlugRoute
   '/catalogue': typeof CatalogueIndexRoute
   '/api/public/chariow/webhook': typeof ApiPublicChariowWebhookRoute
+  '/api/public/manifest/$slug': typeof ApiPublicManifestSlugRoute
 }
 export interface FileRoutesById {
-  '/a/$slug': typeof InvitationAtelierRoute
-  '/atelier': typeof AtelierRoute
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/admin': typeof AdminRoute
+  '/atelier': typeof AtelierRoute
   '/auth': typeof AuthRoute
   '/bienvenue': typeof BienvenueRoute
   '/visionneuse': typeof VisionneuseRoute
@@ -171,20 +186,21 @@ export interface FileRoutesById {
   '/_authenticated/numeriser': typeof AuthenticatedNumeriserRoute
   '/_authenticated/paiement': typeof AuthenticatedPaiementRoute
   '/_authenticated/support': typeof AuthenticatedSupportRoute
+  '/a/$slug': typeof ASlugRoute
   '/api/broderie': typeof ApiBroderieRoute
   '/api/ia': typeof ApiIaRoute
   '/api/inscription': typeof ApiInscriptionRoute
   '/catalogue/$slug': typeof CatalogueSlugRoute
   '/catalogue/': typeof CatalogueIndexRoute
   '/api/public/chariow/webhook': typeof ApiPublicChariowWebhookRoute
+  '/api/public/manifest/$slug': typeof ApiPublicManifestSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/a/$slug'
-    | '/atelier'
     | '/'
     | '/admin'
+    | '/atelier'
     | '/auth'
     | '/bienvenue'
     | '/visionneuse'
@@ -193,18 +209,19 @@ export interface FileRouteTypes {
     | '/numeriser'
     | '/paiement'
     | '/support'
+    | '/a/$slug'
     | '/api/broderie'
     | '/api/ia'
     | '/api/inscription'
     | '/catalogue/$slug'
     | '/catalogue/'
     | '/api/public/chariow/webhook'
+    | '/api/public/manifest/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/a/$slug'
-    | '/atelier'
     | '/'
     | '/admin'
+    | '/atelier'
     | '/auth'
     | '/bienvenue'
     | '/visionneuse'
@@ -213,19 +230,20 @@ export interface FileRouteTypes {
     | '/numeriser'
     | '/paiement'
     | '/support'
+    | '/a/$slug'
     | '/api/broderie'
     | '/api/ia'
     | '/api/inscription'
     | '/catalogue/$slug'
     | '/catalogue'
     | '/api/public/chariow/webhook'
+    | '/api/public/manifest/$slug'
   id:
-    | '/a/$slug'
-    | '/atelier'
     | '__root__'
     | '/'
     | '/_authenticated'
     | '/admin'
+    | '/atelier'
     | '/auth'
     | '/bienvenue'
     | '/visionneuse'
@@ -234,35 +252,36 @@ export interface FileRouteTypes {
     | '/_authenticated/numeriser'
     | '/_authenticated/paiement'
     | '/_authenticated/support'
+    | '/a/$slug'
     | '/api/broderie'
     | '/api/ia'
     | '/api/inscription'
     | '/catalogue/$slug'
     | '/catalogue/'
     | '/api/public/chariow/webhook'
+    | '/api/public/manifest/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  InvitationAtelierRoute: typeof InvitationAtelierRoute
-  AtelierRoute: typeof AtelierRoute
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AdminRoute: typeof AdminRoute
+  AtelierRoute: typeof AtelierRoute
   AuthRoute: typeof AuthRoute
   BienvenueRoute: typeof BienvenueRoute
   VisionneuseRoute: typeof VisionneuseRoute
+  ASlugRoute: typeof ASlugRoute
   ApiBroderieRoute: typeof ApiBroderieRoute
   ApiIaRoute: typeof ApiIaRoute
   ApiInscriptionRoute: typeof ApiInscriptionRoute
   CatalogueSlugRoute: typeof CatalogueSlugRoute
   CatalogueIndexRoute: typeof CatalogueIndexRoute
   ApiPublicChariowWebhookRoute: typeof ApiPublicChariowWebhookRoute
+  ApiPublicManifestSlugRoute: typeof ApiPublicManifestSlugRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/a/$slug': {id:'/a/$slug',path:'/a/$slug',fullPath:'/a/$slug',preLoaderRoute:typeof InvitationAtelierRouteImport,parentRoute:typeof rootRouteImport}
-    '/atelier': {id:'/atelier',path:'/atelier',fullPath:'/atelier',preLoaderRoute:typeof AtelierRouteImport,parentRoute:typeof rootRouteImport}
     '/': {
       id: '/'
       path: '/'
@@ -282,6 +301,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/atelier': {
+      id: '/atelier'
+      path: '/atelier'
+      fullPath: '/atelier'
+      preLoaderRoute: typeof AtelierRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -340,6 +366,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSupportRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/a/$slug': {
+      id: '/a/$slug'
+      path: '/a/$slug'
+      fullPath: '/a/$slug'
+      preLoaderRoute: typeof ASlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/broderie': {
       id: '/api/broderie'
       path: '/api/broderie'
@@ -382,6 +415,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicChariowWebhookRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/manifest/$slug': {
+      id: '/api/public/manifest/$slug'
+      path: '/api/public/manifest/$slug'
+      fullPath: '/api/public/manifest/$slug'
+      preLoaderRoute: typeof ApiPublicManifestSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -405,20 +445,21 @@ const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
-  InvitationAtelierRoute: InvitationAtelierRoute,
-  AtelierRoute: AtelierRoute,
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AdminRoute: AdminRoute,
+  AtelierRoute: AtelierRoute,
   AuthRoute: AuthRoute,
   BienvenueRoute: BienvenueRoute,
   VisionneuseRoute: VisionneuseRoute,
+  ASlugRoute: ASlugRoute,
   ApiBroderieRoute: ApiBroderieRoute,
   ApiIaRoute: ApiIaRoute,
   ApiInscriptionRoute: ApiInscriptionRoute,
   CatalogueSlugRoute: CatalogueSlugRoute,
   CatalogueIndexRoute: CatalogueIndexRoute,
   ApiPublicChariowWebhookRoute: ApiPublicChariowWebhookRoute,
+  ApiPublicManifestSlugRoute: ApiPublicManifestSlugRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
