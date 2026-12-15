@@ -163,3 +163,12 @@ Ce protocole s'applique à tous les prochains modèles que je transmettrai.
 - Respecter aussi toutes les règles de `AGENTS.md`, notamment la règle 32 : chaque modèle garde ses couleurs de fil d'origine, jamais de recoloration uniforme.
 - Avant publication, décoder le DST et comparer points, dimensions, couleurs et coupes aux chiffres annoncés. Si le fichier reçu ne correspond pas à la version validée (ex. nombre de points différent), ne rien publier et demander le bon fichier au fondateur.
 - Tests d'achat : jamais avec les crédits d'un vrai client. Le compte admin n'est pas débité (accès gratuit, vente non comptée) ; pour tester un vrai débit, utiliser une transaction annulée (bloc SQL terminé par une exception) ou un compte de test fourni par le fondateur.
+
+## 12. Vision SaaS ateliers (15 décembre 2026)
+La vision complète du fondateur est dans `docs/VISION_SAAS_ATELIERS.md` : SaaS B2B2C multi-tenant en marque blanche (super admin, ateliers, clients finaux). Elle s'applique à tout développement. Points permanents :
+- Une seule référence BRD par broderie, avec deux visuels : aperçu technique (rendu réel des points) et visuel commercial porté (table `tenues`, `photo_path`, liée par `broderie_item_id`). Si le visuel porté manque, afficher l'aperçu technique, jamais une autre tenue.
+- Le client final ne voit jamais de prix en crédits ni de bouton de fichier machine ; il commande une prestation de couture à son atelier.
+- L'atelier peut afficher un modèle sans l'avoir acheté ; il achète le fichier seulement pour une vraie commande, avec son accord explicite, sans double débit.
+- Deux circuits financiers séparés : crédits BrodIA (atelier vers BrodIA) et paiements de couture en FCFA (client vers atelier, suivi manuel, aucun encaissement pour compte de tiers).
+- Isolation stricte entre ateliers par RLS ; jamais de rattachement d'un compte à un dossier client par simple numéro de téléphone (code d'invitation obligatoire).
+- Un mockup peut être ajouté ou remplacé sur un modèle déjà publié sans réimporter DST/EXP (Admin → Modèles de couture).
