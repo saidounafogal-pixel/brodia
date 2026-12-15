@@ -4,6 +4,7 @@ import { useState } from "react";
 import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { toast } from "sonner";
 import { ArrowLeft, Download, Ruler, ShieldCheck, Clock, Layers, Check, Loader2, Maximize2, ImageOff } from "lucide-react";
+import { CoutureAssociee, useTenues } from "@/components/catalogue-tenues";
 import { AppShell } from "@/components/AppShell";
 import { Prix, Fils, Stat, nomFichier } from "@/components/ui-brodia";
 import { supabase } from "@/integrations/supabase/client";
@@ -33,6 +34,7 @@ function Fiche() {
   const { data: profile } = useProfile();
   const { data: achats } = useAchats(!!session);
   const {data:collection}=useCatalogue();
+  const {data:tenues}=useTenues();
   const { data: m, isLoading, isError, refetch } = useQuery({
     queryKey: ["modele", slug, session?.user.id],
     queryFn: async () => {
@@ -60,6 +62,7 @@ function Fiche() {
   const ratio = L / base;
   const possede = !!session && (achats ?? []).some((a) => a.item_id === m.id);
   const fils = (m.threads ?? []) as string[];
+  const photos=new Map((tenues??[]).map(t=>[t.broderie.id,t.photo]));
   const similaires=(collection??[]).filter(v=>v.id!==m.id&&v.category===m.category).slice(0,6);
 
   async function acheter() {
@@ -154,7 +157,8 @@ function Fiche() {
       </div>
 
       </div></div>
-      {similaires.length>0&&<section className="space-y-3"><h2 className="font-display text-xl font-semibold">Dans la même collection</h2><div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">{similaires.map(v=><Link key={v.id} to="/catalogue/$slug" params={{slug:v.slug}} className="overflow-hidden rounded-xl border border-white/10 bg-card"><div className="aspect-[4/5] bg-[#101422]">{v.preview_path&&<img src={apercuUrl(v)} alt={v.title} loading="lazy" className="h-full w-full object-contain p-2"/>}</div><div className="p-2"><p className="line-clamp-2 text-xs font-semibold">{v.title}</p><p className="mt-1 text-xs text-primary">{v.price_credits} cr.</p></div></Link>)}</div></section>}
+      <CoutureAssociee broderieId={m.id}/>
+      {similaires.length>0&&<section className="space-y-3"><h2 className="font-display text-xl font-semibold">Dans la même collection</h2><div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">{similaires.map(v=><Link key={v.id} to="/catalogue/$slug" params={{slug:v.slug}} className="overflow-hidden rounded-xl border border-white/10 bg-card"><div className="aspect-[4/5] bg-[#101422]">{(photos.get(v.id)||v.preview_path)&&<img src={photos.get(v.id)||apercuUrl(v)} alt={photos.has(v.id)?"Inspiration couture : "+v.title:v.title} loading="lazy" className="h-full w-full object-contain p-2"/>}</div><div className="p-2"><p className="line-clamp-2 text-xs font-semibold">{v.title}</p><p className="mt-1 text-xs text-primary">{v.price_credits} cr.</p></div></Link>)}</div></section>}
       <Dialog open={pleinEcran} onOpenChange={setPleinEcran}>
         <DialogContent className="max-w-[95vw] rounded-2xl border-white/10 bg-[#0c101d] p-3 sm:max-w-4xl">
           <DialogHeader><DialogTitle className="pr-8 text-base">{m.title}</DialogTitle><DialogDescription className="text-xs">Aperçu du motif • taille réelle indiquée sur la fiche</DialogDescription></DialogHeader>

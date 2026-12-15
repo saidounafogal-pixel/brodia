@@ -2,7 +2,7 @@ import {useState} from "react";
 import {render,screen,fireEvent,waitFor,cleanup} from "@testing-library/react";
 import {QueryClient,QueryClientProvider} from "@tanstack/react-query";
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
-import {UniversCatalogue,CatalogueTenues} from "./catalogue-tenues";
+import {UniversCatalogue,CatalogueTenues,CoutureAssociee} from "./catalogue-tenues";
 import {listeTenues,agirTenue} from "@/lib/atelier/tenues";
 vi.mock("@/hooks/use-session",()=>({useSession:()=>({user:{id:"client-test"}})}));
 vi.mock("@/lib/catalogue",()=>({useAchats:()=>({data:[]})}));
@@ -41,5 +41,20 @@ describe("Catalogue double BrodIA",()=>{
  const appels=vi.mocked(agirTenue).mock.calls.filter(([a])=>a.action==="commander");
  expect(appels).toHaveLength(1);expect(appels[0]?.[0]).toMatchObject({atelier:"atelier-test",tenue:"tenue-test",tissu:"Coton",couleur:"#eee5d3",fil:"#d5d5d5",note:"Manches longues"});
  await waitFor(()=>expect(screen.queryByRole("button",{name:"Confirmer ma demande"})).toBeNull());
+ });
+});
+
+describe("Fiche du catalogue unique",()=>{
+ it("présente uniquement la tenue correspondant au motif sélectionné",async()=>{
+ const autre={...tenue,id:"tenue-autre",titre:"Autre vêtement",broderie:{...tenue.broderie,id:"autre-motif"}};
+ vi.mocked(listeTenues).mockResolvedValue(JSON.stringify([tenue,autre]));
+ vi.mocked(agirTenue).mockResolvedValue([atelier]);
+ const qc=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
+ render(<QueryClientProvider client={qc}><CoutureAssociee broderieId="broderie-test"/></QueryClientProvider>);
+ expect(await screen.findByText("Cette broderie sur un vêtement")).toBeTruthy();
+ expect(screen.getByAltText("Boubou test")).toBeTruthy();
+ expect(screen.queryByAltText("Autre vêtement")).toBeNull();
+ expect(screen.queryByText("Toutes les tenues")).toBeNull();
+ expect(await screen.findByRole("button",{name:"Confirmer ma demande"})).toBeTruthy();
  });
 });
