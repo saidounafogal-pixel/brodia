@@ -172,3 +172,14 @@ La vision complète du fondateur est dans `docs/VISION_SAAS_ATELIERS.md` : SaaS 
 - Deux circuits financiers séparés : crédits BrodIA (atelier vers BrodIA) et paiements de couture en FCFA (client vers atelier, suivi manuel, aucun encaissement pour compte de tiers).
 - Isolation stricte entre ateliers par RLS ; jamais de rattachement d'un compte à un dossier client par simple numéro de téléphone (code d'invitation obligatoire).
 - Un mockup peut être ajouté ou remplacé sur un modèle déjà publié sans réimporter DST/EXP (Admin → Modèles de couture).
+
+## 13. Numérisation et publication (protocole du 16 décembre 2026)
+Le protocole complet est dans `docs/PROTOCOLE_NUMERISATION.md` et s'applique à chaque nouvelle image (déclencheur : « On continue avec ça »). Points permanents :
+- Références : ChatGPT prend les impaires à partir de BRD-021, Claude les paires à partir de BRD-022. Toujours vérifier dans Supabase qu'une référence est libre ; ne jamais remplacer un modèle existant sans accord, une correction garde sa référence.
+- Reconstruction géométrique (Bézier, arcs, symétries), pas de conversion pixel à pixel ; poches exclues par défaut ; encolure choisie au cas par cas (BRD-019 col circulaire complet, BRD-020 col avant semi-arrondi).
+- Satin, tatami, point de marche selon les zones ; sous-couches ; points d'arrêt avant chaque coupe ; pas de fil de liaison visible.
+- Vrais fichiers DST et EXP, décodés et comparés ; aperçu généré depuis les points décodés ; boucle d'autocorrection avant présentation.
+- Motif trop grand : fichier complet plus sections avec placement.json.
+- Pack : BRD-XXX.dst, .exp, miniature, aperçu des points, comparaison, original, source, caracteristiques.json, import_catalogue.json, instructions, puis mockup_porte.png (prompt de mockup fourni au fondateur).
+- États : numérisation en cours, contrôle technique, prête, attente du mockup, attente de validation, publication, publication vérifiée. Publication seulement après « Je valide BRD-XXX, mets-le en ligne ».
+- Ne commercialiser que des modèles dont BrodIA a les droits ; signaler les références incertaines.
