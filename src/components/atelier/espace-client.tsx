@@ -1,0 +1,121 @@
+import {useMemo,useState} from "react";
+import {useQuery,useQueryClient} from "@tanstack/react-query";
+import {toast} from "sonner";
+import {Check,ClipboardList,Loader2,MessageCircle,Ruler,Search,Shirt,ScanLine,Send} from "lucide-react";
+import {agir,type Action} from "@/lib/atelier/functions";
+import type {Carnet,Commande} from "@/lib/atelier/types";
+import {MODELES} from "@/lib/atelier/mesures";
+import {useCatalogue,type Modele} from "@/lib/catalogue";
+import {useTenues} from "@/components/catalogue-tenues";
+import {TISSUS,COULEURS,FILS} from "@/lib/atelier/tenues";
+import {commanderModele,type MonAtelier} from "@/lib/atelier/espace";
+import {useSession} from "@/hooks/use-session";
+import {PhotoFinie} from "@/components/atelier/photo-finie";
+import {SuiviCommande} from "@/components/atelier/workflow";
+import {LogoAtelier} from "@/components/atelier/marque";
+import {BadgeStatut,Bloc,ChoixClient,Discussion,Ligne,Liste,Mensurations,Retour,Segments,Titre,Vide,fcfa,fdate,wa} from "@/components/atelier/ui";
+import type {Nav} from "@/components/atelier/espace-atelier";
+
+export function EspaceClient({atelier,nav,aller}:{atelier:MonAtelier;nav:Nav&{m?:string|undefined};aller:(n:Nav&{m?:string|undefined})=>void}){
+ const session=useSession(),qc=useQueryClient(),key=["carnet",session?.user.id,atelier.id];
+ const q=useQuery({queryKey:key,queryFn:()=>agir<Carnet>({action:"ouvrir",atelier:atelier.id}),refetchInterval:20000});
+ async function exec(a:Action){try{await agir(a);await qc.invalidateQueries({queryKey:key});}catch(e){toast.error(e instanceof Error?e.message:"Opération impossible");throw e;}}
+ const d=q.data;
+ return <div className="mx-auto max-w-2xl space-y-5 pb-4">
+  {nav.tab==="commandes"?(d?<MesCommandes d={d} atelier={atelier} nav={nav} aller={aller} exec={exec} refresh={()=>void q.refetch()}/>:<Chargement/>)
+  :nav.tab==="mesures"?(d?<MesMesures d={d} atelier={atelier}/>:<Chargement/>)
+  :<Catalogue atelier={atelier} m={nav.m} aller={aller} apresCommande={()=>{void q.refetch();aller({tab:"commandes"});}}/>}
+  <p className="pt-2 text-center text-[11px] text-muted-foreground">{atelier.nom} · propulsé par BrodIA</p>
+ </div>;
+}
+function Chargement(){return <div className="space-y-3">{[0,1,2].map(i=><div key={i} className="h-24 animate-pulse rounded-3xl bg-white/[.04]"/>)}</div>;}
+
+type Carte={m:Modele;tenue?:string|undefined};
+/** Aperçu du catalogue client pour le gérant (commande désactivée). */
+export function ApercuClient({atelier,m,aller}:{atelier:MonAtelier;m?:string|undefined;aller:(n:Nav&{m?:string|undefined})=>void}){
+ return <><div className="rounded-2xl bg-primary/12 px-4 py-3 text-sm text-primary">Aperçu : voici ce que voient vos clients. Les commandes sont désactivées ici.</div><Catalogue atelier={atelier} m={m} aller={n=>aller({...n,tab:"apercu"})} apresCommande={()=>{}} apercu/></>;
+}
+function Catalogue({atelier,m,aller,apresCommande,apercu=false}:{atelier:MonAtelier;m?:string|undefined;aller:(n:Nav&{m?:string|undefined})=>void;apresCommande:()=>void;apercu?:boolean}){
+ const cat=useCatalogue(),tenues=useTenues();
+ const [recherche,setRecherche]=useState(""),[vue,setVue]=useState<"tenue"|"broderie">(atelier.mode==="broderies"?"broderie":"tenue");
+ const cartes=useMemo<Carte[]>(()=>{const photo=new Map((tenues.data??[]).map(t=>[t.broderie.id,t.photo] as const));
+  const toutes=(cat.data??[]).map(x=>({m:x,tenue:photo.get(x.id)}));
+  // Les modèles avec une tenue portée passent en premier quand l'atelier montre les tenues.
+  return atelier.mode==="broderies"?toutes:[...toutes.filter(c=>c.tenue),...toutes.filter(c=>!c.tenue)];},[cat.data,tenues.data,atelier.mode]);
+ const choix=m?cartes.find(c=>c.m.id===m):undefined;
+ if(choix)return <FicheModele carte={choix} atelier={atelier} vueInitiale={vue} retour={()=>aller({tab:"catalogue"})} apresCommande={apresCommande} apercu={apercu}/>;
+ const liste=cartes.filter(c=>(c.m.title+" "+(c.m.tags??[]).join(" ")).toLowerCase().includes(recherche.toLowerCase()));
+ const image=(c:Carte)=>vue==="tenue"&&c.tenue?c.tenue:c.m.preview_path??"";
+ return <>
+  <div className="flex items-center gap-3"><LogoAtelier nom={atelier.nom} logo={atelier.logo} couleur={atelier.couleur} taille={48}/><div><p className="text-sm text-muted-foreground">Bienvenue chez</p><h1 className="font-display text-2xl font-bold leading-tight">{atelier.nom}</h1></div></div>
+  <p className="text-[15px] text-muted-foreground">Choisissez un modèle, indiquez vos couleurs et envoyez votre commande à votre atelier.</p>
+  <label className="relative block"><Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><input className="field !rounded-full pl-11" placeholder="Rechercher un modèle" value={recherche} onChange={e=>setRecherche(e.target.value)}/></label>
+  {atelier.mode==="les_deux"&&<Segments valeur={vue} options={[{v:"tenue",l:"Tenues portées"},{v:"broderie",l:"Broderies"}]} onChange={setVue}/>}
+  {cat.isLoading?<Chargement/>:<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{liste.map(c=>{const porte=vue==="tenue"&&!!c.tenue;return <button key={c.m.id} onClick={()=>aller({tab:"catalogue",m:c.m.id})} className="group overflow-hidden rounded-3xl border border-white/[.08] bg-card/60 text-left transition active:scale-[.98]">
+   <div className={"aspect-[3/4] overflow-hidden "+(porte?"":"bg-[#101422] p-3")}><img src={image(c)} alt={c.m.title} loading="lazy" className={"h-full w-full transition duration-300 group-hover:scale-[1.03] "+(porte?"object-cover":"object-contain")}/></div>
+   <p className="line-clamp-2 px-3 py-2.5 text-[13px] font-semibold leading-snug">{c.m.title}</p></button>;})}</div>}
+ </>;
+}
+
+function FicheModele({carte,atelier,vueInitiale,retour,apresCommande,apercu}:{carte:Carte;atelier:MonAtelier;vueInitiale:"tenue"|"broderie";retour:()=>void;apresCommande:()=>void;apercu:boolean}){
+ const {m,tenue}=carte,qc=useQueryClient();
+ const [vue,setVue]=useState<"tenue"|"broderie">(tenue&&vueInitiale==="tenue"?"tenue":"broderie");
+ const [tissu,setTissu]=useState<string>(TISSUS[0]),[couleur,setCouleur]=useState<string>(COULEURS[0].hex),[fil,setFil]=useState<string>((m.threads?.[0] as string|undefined)?.toLowerCase()??FILS[0].hex),[note,setNote]=useState("");
+ const [requete]=useState(()=>crypto.randomUUID()),[busy,setBusy]=useState(false),[envoye,setEnvoye]=useState("");
+ const fils=[...new Set([...(m.threads??[]).map(x=>String(x).toLowerCase()),...FILS.map(f=>f.hex)])].slice(0,7);
+ async function commander(){setBusy(true);try{const r=JSON.parse(await commanderModele({data:{modele:m.id,requete,tissu,couleur,fil:/^#[0-9a-f]{6}$/i.test(fil)?fil:FILS[0].hex,note}})) as {numero:string};setEnvoye(r.numero);void qc.invalidateQueries({queryKey:["carnet"]});}catch(e){toast.error(e instanceof Error?e.message:"Commande impossible");}finally{setBusy(false);}}
+ if(envoye)return <div className="space-y-5 py-6 text-center"><div className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-primary text-primary-foreground"><Check className="h-10 w-10"/></div><h1 className="font-display text-2xl font-bold">Commande envoyée</h1><p className="text-muted-foreground">{atelier.nom} a reçu votre commande {envoye}. Vous serez prévenu dès qu'elle est étudiée.</p><button className="btn-or w-full py-3.5" onClick={apresCommande}>Suivre ma commande</button><button className="btn-ligne w-full py-3" onClick={retour}>Voir d'autres modèles</button></div>;
+ const img=vue==="tenue"&&tenue?tenue:m.preview_path??"";
+ return <>
+  <Retour onClick={retour} label="Modèles"/>
+  <div className={"overflow-hidden rounded-3xl border border-white/[.08] "+(vue==="tenue"&&tenue?"":"bg-[#101422] p-4")}><img src={img} alt={m.title} className={"mx-auto max-h-[62vh] w-full "+(vue==="tenue"&&tenue?"object-cover":"object-contain")}/></div>
+  {tenue&&<Segments valeur={vue} options={[{v:"tenue",l:"Tenue portée"},{v:"broderie",l:"Broderie seule"}]} onChange={setVue}/>}
+  <div><h1 className="font-display text-[26px] font-bold leading-tight">{m.title}</h1>{m.description&&<p className="mt-1 text-[15px] text-muted-foreground">{m.description}</p>}</div>
+  <Bloc titre="Votre tenue">
+   <div className="space-y-2"><p className="text-sm font-semibold">Tissu</p><div className="flex flex-wrap gap-2">{TISSUS.map(t=><button key={t} onClick={()=>setTissu(t)} aria-pressed={tissu===t} className={"rounded-full px-3.5 py-2 text-[13px] font-semibold transition "+(tissu===t?"bg-primary text-primary-foreground":"bg-white/[.05] text-muted-foreground")}>{t}</button>)}</div></div>
+   <Pastilles titre="Couleur du tissu" valeur={couleur} options={COULEURS.map(c=>({hex:c.hex,nom:c.nom}))} onChange={setCouleur}/>
+   <Pastilles titre="Couleur de la broderie" valeur={fil} options={fils.map((h,i)=>({hex:h,nom:FILS.find(f=>f.hex===h)?.nom??(i<(m.threads?.length??0)?"Couleur d'origine":h)}))} onChange={setFil}/>
+   <div className="space-y-2"><p className="text-sm font-semibold">Message pour votre couturier</p><textarea className="field" maxLength={1000} rows={3} placeholder="Ex. manches un peu plus longues, livraison avant vendredi" value={note} onChange={e=>setNote(e.target.value)}/></div>
+  </Bloc>
+  <button className="btn-or w-full py-4 text-base" disabled={busy||apercu} onClick={()=>void commander()}>{busy?<Loader2 className="h-5 w-5 animate-spin"/>:<Send className="h-5 w-5"/>} Envoyer ma commande</button>
+  <p className="text-center text-xs text-muted-foreground">Le prix et la date vous seront proposés par {atelier.nom}. Aucun paiement dans l'application.</p>
+ </>;
+}
+function Pastilles({titre,valeur,options,onChange}:{titre:string;valeur:string;options:{hex:string;nom:string}[];onChange:(h:string)=>void}){
+ const choisi=options.find(o=>o.hex===valeur);
+ return <div className="space-y-2"><p className="text-sm font-semibold">{titre} <span className="font-normal text-muted-foreground">· {choisi?.nom}</span></p><div className="flex flex-wrap gap-2.5">{options.map(o=><button key={o.hex} aria-label={o.nom} aria-pressed={valeur===o.hex} onClick={()=>onChange(o.hex)} className="grid h-10 w-10 place-items-center rounded-full ring-1 ring-white/20 transition" style={{background:o.hex,boxShadow:valeur===o.hex?"0 0 0 3px var(--background), 0 0 0 5px var(--primary)":undefined}}>{valeur===o.hex&&<Check className={"h-4 w-4 "+(parseInt(o.hex.slice(1),16)>0x999999?"text-black":"text-white")}/>}</button>)}</div></div>;
+}
+
+function MesCommandes({d,atelier,nav,aller,exec,refresh}:{d:Carnet;atelier:MonAtelier;nav:Nav;aller:(n:Nav&{m?:string|undefined})=>void;exec:(a:Action)=>Promise<void>;refresh:()=>void}){
+ const o=nav.o?d.commandes.find(x=>x.id===nav.o):undefined;
+ if(o)return <DetailClient d={d} o={o} atelier={atelier} retour={()=>aller({tab:"commandes"})} exec={exec} refresh={refresh}/>;
+ const liste=[...d.commandes].sort((a,b)=>b.created_at.localeCompare(a.created_at));
+ return <>
+  <Titre>Mes commandes</Titre>
+  {liste.length?<Liste>{liste.map(x=><Ligne key={x.id} onClick={()=>aller({tab:"commandes",o:x.id})} gauche={x.personnalisation?.photo?<img src={x.personnalisation.photo} alt="" className="h-12 w-12 shrink-0 rounded-2xl object-cover"/>:<span className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/12 text-primary"><Shirt className="h-5 w-5"/></span>} titre={x.personnalisation?.titre??(MODELES[x.modele]?.nom??x.modele)} sous={x.numero+" · "+fdate(x.created_at)} droite={<BadgeStatut statut={x.statut}/>}/>)}</Liste>
+  :<Vide icone={<ClipboardList/>} titre="Pas encore de commande" texte="Choisissez un modèle dans le catalogue pour passer votre première commande." action={<button className="btn-or px-5 py-2.5" onClick={()=>aller({tab:"catalogue"})}>Voir les modèles</button>}/>}
+  {atelier.whatsapp&&<a href={wa(atelier.whatsapp,"Bonjour "+atelier.nom+", ")} target="_blank" rel="noreferrer" className="btn-ligne w-full py-3"><MessageCircle className="h-4 w-4"/>Écrire à l'atelier sur WhatsApp</a>}
+ </>;
+}
+
+function DetailClient({d,o,atelier,retour,exec,refresh}:{d:Carnet;o:Commande;atelier:MonAtelier;retour:()=>void;exec:(a:Action)=>Promise<void>;refresh:()=>void}){
+ const proche=!["prete","livree","annulee"].includes(o.statut)&&o.date_promise<=new Date(Date.now()+86400000).toLocaleDateString("en-CA",{timeZone:"Africa/Niamey"});
+ return <>
+  <Retour onClick={retour} label="Mes commandes"/>
+  <div className="flex items-start justify-between gap-3"><div><p className="text-sm text-muted-foreground">Commande {o.numero}</p><h1 className="font-display text-2xl font-bold leading-tight">{o.personnalisation?.titre??(MODELES[o.modele]?.nom??o.modele)}</h1></div><BadgeStatut statut={o.statut}/></div>
+  <Bloc titre="Avancement"><SuiviCommande o={o} aid={atelier.id} staff={false} gerant={false} refresh={refresh}/>{o.prix_total!=null&&o.statut!=="devis"&&<p className="text-sm">Prix : <b>{fcfa(o.prix_total)}</b>{o.reste!=null&&<> · reste à payer <b>{fcfa(o.reste)}</b></>}</p>}{!["nouvelle","etude","precisions","annulee"].includes(o.statut)&&<p className="text-sm text-muted-foreground">Livraison prévue le {new Date(o.date_promise).toLocaleDateString("fr-FR")}</p>}{o.statut==="annulee"&&o.motif_refus&&<p className="text-sm text-rose-300">{o.motif_refus}</p>}</Bloc>
+  {o.photo_finie_path&&<Bloc titre="Votre tenue terminée"><PhotoFinie atelier={atelier.id} commande={o.id} hasPhoto editable={false} refresh={refresh}/></Bloc>}
+  {o.personnalisation&&<Bloc titre="Votre choix"><ChoixClient p={o.personnalisation}/></Bloc>}
+  <Bloc titre={"Discussion avec "+atelier.nom}><Discussion messages={d.messages.filter(m=>m.commande_id===o.id)} moiAtelier={false} onEnvoyer={t=>exec({action:"message",atelier:atelier.id,commande:o.id,corps:t})}/>{proche&&<button className="btn-ligne w-full py-2.5 text-sm" onClick={()=>void exec({action:"relance",atelier:atelier.id,commande:o.id,corps:"Pourriez-vous me donner des nouvelles de ma commande ?"}).then(()=>toast.success("Relance envoyée")).catch(()=>{})}>Demander des nouvelles</button>}</Bloc>
+ </>;
+}
+
+function MesMesures({d,atelier}:{d:Carnet;atelier:MonAtelier}){
+ const fiches=[...d.mesures].sort((a,b)=>b.prise_le.localeCompare(a.prise_le));
+ return <>
+  <Titre>Mes mesures</Titre>
+  {fiches[0]?<><Bloc titre="Mesures actuelles"><Mensurations fiche={fiches[0]}/></Bloc>{fiches.length>1&&<details className="text-sm"><summary className="cursor-pointer text-muted-foreground">Anciennes mesures ({fiches.length-1})</summary><div className="mt-3 space-y-3">{fiches.slice(1).map(f=><Bloc key={f.id}><Mensurations fiche={f}/></Bloc>)}</div></details>}</>
+  :<Vide icone={<Ruler/>} titre="Mesures à prendre" texte={`${atelier.nom} prendra vos mesures lors de votre prochain passage. Elles serviront ensuite pour toutes vos commandes.`}/>}
+  <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground"><ScanLine className="h-3.5 w-3.5"/>Seul votre atelier peut modifier vos mesures.</p>
+ </>;
+}

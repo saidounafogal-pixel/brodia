@@ -7,7 +7,7 @@ import { Logo } from "@/components/Logo";
 import { AuthCadre, AsideMarque, Champ, ChampMotDePasse, ChampWhatsApp, BoutonGoogle, Separateur, BoutonPrincipal, whatsappComplet, useGoogleActif } from "@/components/auth-ui";
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (s: Record<string, unknown>): {mode:"signup"|"login";retour?:string|undefined} => ({ mode: s["mode"] === "signup" ? ("signup" as const) : ("login" as const), retour: typeof s["retour"]==="string" && /^\/a\/[a-z0-9-]+\?invite=[0-9a-f-]{36}$/i.test(s["retour"]) ? s["retour"] : undefined }),
+  validateSearch: (s: Record<string, unknown>): {mode:"signup"|"login";retour?:string|undefined} => ({ mode: s["mode"] === "signup" ? ("signup" as const) : ("login" as const), retour: typeof s["retour"]==="string" && /^\/a\/[a-z0-9-]+(\?invite=[0-9a-f-]{36})?$/i.test(s["retour"]) ? s["retour"] : undefined }),
   head: () => ({ meta: [{ title: "Connexion · BrodIA" }] }),
   component: Auth,
 });
@@ -59,7 +59,7 @@ function Auth() {
       <Link to="/" className="lg:hidden"><Logo /></Link>
 
       <div className="mt-8 animate-float-in lg:mt-0">
-        <h1 className="font-display text-[2rem] font-bold leading-tight">{inscription ? "Numérisez vos broderies en un clic" : "Bon retour parmi nous"}</h1>
+        <h1 className="font-display text-[2rem] font-bold leading-tight">{retour ? (inscription ? "Créez votre compte" : "Connectez-vous") : inscription ? "Numérisez vos broderies en un clic" : "Bon retour parmi nous"}</h1>
         <p className="mt-2 text-muted-foreground">{inscription ? "Une photo de votre modèle, et votre fichier machine est prêt : DST, PES, JEF, EXP." : "Connectez-vous pour retrouver vos broderies, vos fichiers et vos crédits."}</p>
       </div>
 

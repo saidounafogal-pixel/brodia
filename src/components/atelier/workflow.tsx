@@ -29,7 +29,7 @@ export function SuiviCommande({o,aid,staff,gerant,refresh}:{o:Commande;aid:strin
   {!staff&&statut==="acompte"&&<p className="rounded-xl bg-secondary p-3 text-sm">Votre atelier attend un acompte de {fcfa(o.acompte_demande??0)} pour lancer la confection.</p>}
   {!staff&&["nouvelle","etude","precisions"].includes(statut)&&<button className="chip text-xs text-rose-300" disabled={busy} onClick={()=>void go({vers:"annulee"})}>Annuler ma demande</button>}
   {!staff&&statut==="livree"&&(o.recu_client_le?<p className="flex items-center gap-2 text-sm text-emerald-300"><Check className="h-4 w-4"/>Réception confirmée</p>:<button className="btn-or w-full py-2" disabled={busy} onClick={()=>void go({op:"reception"})}>Confirmer la réception</button>)}
-  {staff&&<>{gerant&&o.broderie_item_id&&!["annulee","livree"].includes(statut)&&<BroderieCommande itemId={o.broderie_item_id}/>}
+  {staff&&<>
    {actions.length>0&&<div className="flex flex-wrap gap-2">{actions.map(s=><button key={s} className={(s==="annulee"?"chip text-rose-300":vers===s?"btn-or":"chip")+" px-3 py-2 text-xs"} disabled={busy} onClick={()=>setVers(vers===s?"":s)}>{ACTION[s]}</button>)}<button className={"chip px-3 py-2 text-xs "+(o.prioritaire?"!border-rose-400 !text-rose-300":"")} disabled={busy} onClick={()=>void go({op:"priorite"})}><Flag className="h-3.5 w-3.5"/>{o.prioritaire?"Prioritaire":"Priorité"}</button></div>}
    {vers&&<div className="space-y-2 rounded-xl border border-white/10 p-3">
     {(vers==="devis"||vers==="confirmee"&&gerant)&&<div className="grid grid-cols-2 gap-2"><label className="text-xs">Prix total FCFA<input className="field" type="number" min={0} value={prix} onChange={e=>setPrix(e.target.value)}/></label><label className="text-xs">Acompte demandé<input className="field" type="number" min={0} value={acompte} onChange={e=>setAcompte(e.target.value)}/></label></div>}
@@ -41,19 +41,6 @@ export function SuiviCommande({o,aid,staff,gerant,refresh}:{o:Commande;aid:strin
    </div>}
    {(o.etapes_historique?.length??0)>0&&<details className="text-xs text-muted-foreground"><summary>Historique</summary>{o.etapes_historique!.map((h,i)=><p key={i} className="py-0.5">{new Date(h.date).toLocaleString("fr-FR",{dateStyle:"short",timeStyle:"short"})} · {LIB_STATUT[(h.statut??"")as Statut]??h.etape??""}{h.role?" · "+({gerant:"gérant",employe:"employé",client:"client"} as Record<string,string>)[h.role]:""}{h.note?" · "+h.note:""}</p>)}</details>}
   </>}
- </div>;
-}
-
-/** Bibliothèque de l'atelier : broderie déjà acquise ou à acquérir, achat seulement après confirmation explicite. */
-function BroderieCommande({itemId}:{itemId:string}){
- const cat=useCatalogue(),achats=useAchats(true),{data:profil}=useProfile(),qc=useQueryClient(),[ouvert,setOuvert]=useState(false),[busy,setBusy]=useState(false);
- const m=cat.data?.find(x=>x.id===itemId),acquis=achats.data?.some(a=>a.item_id===itemId);
- if(!m||achats.isLoading)return null;
- async function acheter(){setBusy(true);try{const r=await acheterModele({data:{itemId}});if(!r.ok){toast.error(r.message);return;}toast.success("Broderie ajoutée à votre bibliothèque");setOuvert(false);await Promise.all([qc.invalidateQueries({queryKey:["achats"]}),qc.invalidateQueries({queryKey:["profil"]})]);}catch(e){toast.error(e instanceof Error?e.message:"Achat impossible");}finally{setBusy(false);}}
- const manque=!!profil&&!profil.admin&&profil.credits<m.price_credits;
- return <div className="flex items-center gap-3 rounded-xl border border-white/10 p-2">{m.preview_path&&<img src={m.preview_path} alt="" className="h-12 w-12 rounded-lg bg-[#101422] object-contain"/>}<div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{m.title}</p><p className={"text-[11px] "+(acquis?"text-emerald-300":"text-amber-300")}>{acquis?"Broderie déjà acquise":"Broderie à acquérir · "+m.price_credits+" crédit"+(m.price_credits>1?"s":"")}</p></div>
-  {acquis?<Link to="/catalogue/$slug" params={{slug:m.slug}} className="chip px-2 py-1 text-xs"><Download className="h-3.5 w-3.5"/>DST/EXP</Link>:<button className="btn-or px-3 py-1.5 text-xs" onClick={()=>setOuvert(true)}><ShoppingBag className="h-3.5 w-3.5"/>Acquérir</button>}
-  <Dialog open={ouvert} onOpenChange={setOuvert}><DialogContent className="max-w-sm rounded-3xl border-white/10 bg-[oklch(0.22_0.04_272)]"><DialogHeader><DialogTitle>Acquérir « {m.title} » ?</DialogTitle><DialogDescription>{profil?.admin?"Compte administrateur : aucun crédit débité.":`${m.price_credits} crédit${m.price_credits>1?"s":""} seront débités de votre solde (${profil?.credits??"…"}). La broderie reste dans votre bibliothèque pour vos prochaines commandes.`}</DialogDescription></DialogHeader>{manque?<Link to="/compte" className="btn-or w-full py-3">Recharger mes crédits</Link>:<button className="btn-or w-full py-3" disabled={busy} onClick={()=>void acheter()}>{busy?<Loader2 className="h-4 w-4 animate-spin"/>:<Check className="h-4 w-4"/>} Confirmer l'achat</button>}</DialogContent></Dialog>
  </div>;
 }
 

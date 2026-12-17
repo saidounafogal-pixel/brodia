@@ -1,7 +1,7 @@
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { Bell, CheckCheck, FolderDown, LayoutDashboard, LifeBuoy, LogOut, UserRound, Wallet } from "lucide-react";
+import { Bell, CheckCheck, FolderDown, ScanLine, Settings, LayoutDashboard, LifeBuoy, LogOut, UserRound, Wallet } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useProfile } from "@/lib/profile";
 import { Piece } from "./ui-brodia";
@@ -98,7 +98,9 @@ export function MenuProfil() {
         <DropdownMenuSeparator className="bg-white/[0.07]" />
         <DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/compte" })}><UserRound className="h-4 w-4" />Mon compte</DropdownMenuItem>
         {p?.espace !== "client" && <><DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/compte" })}><Wallet className="h-4 w-4" />Recharger mes crédits</DropdownMenuItem>
-        <DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/fichiers" })}><FolderDown className="h-4 w-4" />Mes fichiers</DropdownMenuItem></>}
+        <DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/fichiers" })}><FolderDown className="h-4 w-4" />Mes fichiers</DropdownMenuItem>
+        <DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/numeriser" })}><ScanLine className="h-4 w-4" />Numériser une broderie</DropdownMenuItem>
+        {p?.monAtelier && p.monAtelier.role !== "client" && <DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/atelier", search: { tab: "reglages" } })}><Settings className="h-4 w-4" />Réglages de l'atelier</DropdownMenuItem>}</>}
         <DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/support", search: { t: "" } })}><LifeBuoy className="h-4 w-4" />Support client</DropdownMenuItem>
         {p?.admin && <DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5 text-primary" onSelect={() => void nav({ to: "/admin" })}><LayoutDashboard className="h-4 w-4" />Administration</DropdownMenuItem>}
         <DropdownMenuSeparator className="bg-white/[0.07]" />

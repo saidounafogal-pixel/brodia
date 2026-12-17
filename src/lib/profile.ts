@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { estAdmin } from "@/lib/admin.functions";
-import { espaceUtilisateur, type Espace } from "@/lib/atelier/workflow";
+import { monEspace, type MonEspace } from "@/lib/atelier/espace";
 
 export function useProfile() {
   return useQuery({
@@ -12,11 +12,11 @@ export function useProfile() {
       const [{ data, error }, role, espace] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", u.user.id).maybeSingle(),
         estAdmin().catch(() => ({ admin: false })),
-        espaceUtilisateur().catch((): Espace => "atelier"),
+        monEspace().then((x) => JSON.parse(x) as MonEspace).catch((): MonEspace => ({ espace: "atelier", atelier: null })),
       ]);
       if (error) throw error;
       // L'administrateur a des crédits illimités (rien n'est débité côté serveur).
-      return data ? { ...data, email: u.user.email ?? "", admin: role.admin, espace } : null;
+      return data ? { ...data, email: u.user.email ?? "", admin: role.admin, espace: espace.espace, monAtelier: espace.atelier } : null;
     },
     staleTime: 0,
   });
