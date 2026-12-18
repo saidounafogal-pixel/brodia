@@ -1,3 +1,4 @@
+import {campagneCourante} from "@/lib/atelier/campagne";
 import {createFileRoute,Link} from "@tanstack/react-router";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {useEffect,useState} from "react";
@@ -24,7 +25,7 @@ function Bienvenue(){
  useEffect(()=>{if(session&&profil?.monAtelier?.slug===slug)window.location.replace("/atelier"+(modele?"?tab=catalogue&m="+modele:""));},[session,profil,slug,modele]);
  const retour="/a/"+slug+(invite?"?invite="+invite:origine==="brodia"?"?origine=brodia"+(modele?"&modele="+modele:""):"");
  async function rejoindre(){setBusy(true);setErreur("");try{
-  if(invite)await agir({action:"rejoindre",code:invite});else await rejoindreAtelier({data:{slug,origine,...f}});
+  if(invite)await agir({action:"rejoindre",code:invite});else await rejoindreAtelier({data:{slug,origine,...f,...(campagneCourante()?{campagne:campagneCourante()}: {})}});
   await qc.invalidateQueries({queryKey:["profil"]});window.location.assign("/atelier"+(modele?"?tab=catalogue&m="+modele:""));
  }catch(e){setErreur(e instanceof Error?e.message:"Inscription impossible");}finally{setBusy(false);}}
  if(q.isLoading)return <main className="grid min-h-screen place-items-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground"/></main>;
