@@ -25,6 +25,7 @@ function AtelierPage(){
  const {data:profil,isLoading}=useProfile(),s=Route.useSearch(),navigate=useNavigate();
  const aller=(n:Nav&{m?:string|undefined})=>{void navigate({to:"/atelier",search:n});window.scrollTo({top:0});};
  if(isLoading||!profil)return <div className="mx-auto max-w-2xl space-y-4">{[0,1,2].map(i=><div key={i} className="h-28 animate-pulse rounded-3xl bg-white/[.04]"/>)}</div>;
+ if(profil.espace==="visiteur"&&!s.invite)return <a href="/bienvenue" className="btn-or block py-4 text-center">Compléter mon compte</a>;
  const a=profil.monAtelier;
  if(s.invite&&!a)return <RejoindreParCode code={s.invite}/>;
  if(profil.espace==="client"&&!a)return <Decouvrir/>;

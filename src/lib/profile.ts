@@ -1,11 +1,14 @@
+import {useSession} from "@/hooks/use-session";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { estAdmin } from "@/lib/admin.functions";
 import { monEspace, type MonEspace } from "@/lib/atelier/espace";
 
 export function useProfile() {
+  const session=useSession();
   return useQuery({
-    queryKey: ["profil"],
+    queryKey: ["profil",session?.user.id],
+    enabled:!!session,
     queryFn: async () => {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) return null;

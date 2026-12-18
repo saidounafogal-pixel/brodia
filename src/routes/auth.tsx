@@ -1,3 +1,4 @@
+import {monEspace,type MonEspace} from "@/lib/atelier/espace";
 import {ChoixCompte,RegionVille,type TypeCompte} from "@/components/atelier/inscription-choix";
 import {profilSaaS} from "@/lib/atelier/saas";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
@@ -51,7 +52,8 @@ function Auth() {
       if(inscription){try{await profilSaaS({data:{action:"configurer",type:retour?"client":type,region,ville}});}catch{if(retour){window.location.assign(retour);return;}window.location.assign("/bienvenue");return;}}
       toast.success(inscription ? "Bienvenue sur BrodIA !" : "Content de vous revoir !");
       if(retour){window.location.assign(retour);return;}
-      await nav({ to: inscription&&type==="atelier"?"/atelier":"/catalogue" });
+      const espace=await monEspace().then(x=>JSON.parse(x) as MonEspace).catch(()=>null);
+      await nav({ to: espace?.espace==="visiteur"?"/bienvenue":inscription&&type==="atelier"?"/atelier":"/catalogue" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erreur");
     } finally { setBusy(false); }

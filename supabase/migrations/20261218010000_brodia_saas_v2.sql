@@ -3,6 +3,9 @@
 create table public.brodia_regions(code text primary key, nom text not null);
 insert into public.brodia_regions values ('NE-1','Agadez'),('NE-2','Diffa'),('NE-3','Dosso'),('NE-4','Maradi'),('NE-5','Tahoua'),('NE-6','Tillabéri'),('NE-7','Zinder'),('NE-8','Niamey');
 create table public.brodia_preferences(user_id uuid primary key references auth.users(id) on delete cascade, type_compte text not null check(type_compte in ('client','atelier')), region text references public.brodia_regions, ville text not null default '', atelier_actif uuid references public.ateliers(id) on delete set null);
+-- Compatibilité comptes existants : les utilisateurs sans choix antérieur restent professionnels.
+insert into public.brodia_preferences(user_id,type_compte)
+select u.id,case when exists(select 1 from public.atelier_membres m where m.user_id=u.id) then 'atelier' when exists(select 1 from public.atelier_clients c where c.user_id=u.id) then 'client' else 'atelier' end from auth.users u;
 alter table public.ateliers add column region text references public.brodia_regions, add column annuaire_verifie boolean not null default false, add column annuaire_public boolean not null default false;
 alter table public.atelier_clients add column origine text not null default 'direct' check(origine in ('direct','brodia'));
 create table public.brodia_abonnements(atelier_id uuid primary key references public.ateliers(id) on delete cascade, essai_fin timestamptz not null default now()+interval '30 days', paye_fin timestamptz, suspendu boolean not null default false);
@@ -67,7 +70,7 @@ AS $function$
   when exists(select 1 from public.user_roles where user_id=p_user and role='admin') then 'admin'
   when exists(select 1 from public.atelier_membres where user_id=p_user) then 'atelier'
   when exists(select 1 from public.atelier_clients where user_id=p_user) then 'client'
-  else coalesce((select type_compte from public.brodia_preferences where user_id=p_user),'atelier') end
+  else coalesce((select type_compte from public.brodia_preferences where user_id=p_user),'visiteur') end
 $function$
 ;
 CREATE OR REPLACE FUNCTION public.mon_espace(p_user uuid)
@@ -161,7 +164,7 @@ begin
  (select a.id,a.nom,a.slug,a.couleur,a.statut,m.role from public.ateliers a join public.atelier_membres m on m.atelier_id=a.id where m.user_id=p_user
  union all select a.id,a.nom,a.slug,a.couleur,a.statut,'client' from public.ateliers a join public.atelier_clients c on c.atelier_id=a.id where c.user_id=p_user and not exists(select 1 from public.atelier_membres m where m.atelier_id=a.id and m.user_id=p_user)) x),'[]'::jsonb);
  elsif p_action='creer' then
- if public.espace_utilisateur(p_user)='client' then raise exception 'Compte client'; end if;
+ if public.espace_utilisateur(p_user) not in ('atelier','admin') then raise exception 'Compte professionnel requis'; end if;
  if not exists(select 1 from public.brodia_regions where code=p->>'region') or length(trim(coalesce(p->>'ville','')))<2 then raise exception 'Région et ville obligatoires'; end if;
  insert into public.ateliers(nom,slug,owner_id,ville,whatsapp,region) values(trim(p->>'nom'),lower(regexp_replace(trim(p->>'nom'),'[^a-zA-Z0-9]+','-','g'))||'-'||left(gen_random_uuid()::text,8),p_user,coalesce(p->>'ville',''),coalesce(p->>'whatsapp',''),p->>'region') returning * into a;
  insert into public.atelier_membres values(a.id,p_user,'gerant',now()); return jsonb_build_object('id',a.id);
