@@ -14,6 +14,7 @@ async function rpc(){const sb=await admin();return sb.rpc.bind(sb) as unknown as
 /** Espace et atelier de l'utilisateur (couleurs, logo, rôle), calculés côté serveur. */
 export const monEspace=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(async({context})=>{
  const r=await (await rpc())("mon_espace",{p_user:context.userId});
+ if(!r.error && (r.data as MonEspace|null)?.atelier?.role==="gerant") await (await rpc())("brodia_rappel_echeance",{p_user:context.userId});
  return JSON.stringify(r.error?{espace:"visiteur",atelier:null}:r.data);
 });
 
@@ -26,7 +27,7 @@ export const atelierPublic=createServerFn({method:"POST"}).inputValidator((v:unk
 const tel=z.string().transform(v=>v.replace(/[\s.()-]/g,"")).pipe(z.string().regex(/^\+?[0-9]{7,15}$/,"Numéro WhatsApp invalide : chiffres seulement, avec l'indicatif (ex. +22790000000)."));
 const valider=<T extends z.ZodTypeAny>(s:T)=>(v:unknown):z.infer<T>=>{const r=s.safeParse(v);if(!r.success)throw new Error(r.error.issues[0]?.message||"Informations incomplètes.");return r.data;};
 
-export const rejoindreAtelier=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(valider(z.object({slug:z.string().min(1).max(150),prenom:z.string().trim().min(1,"Prénom obligatoire.").max(100),nom:z.string().trim().min(1,"Nom obligatoire.").max(100),telephone:tel,sexe:z.enum(["homme","femme"]),origine:z.enum(["direct","brodia"]).optional()}))).handler(async({data,context})=>{
+export const rejoindreAtelier=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(valider(z.object({slug:z.string().min(1).max(150),prenom:z.string().trim().min(1,"Prénom obligatoire.").max(100),nom:z.string().trim().min(1,"Nom obligatoire.").max(100),telephone:tel,sexe:z.enum(["homme","femme"]),origine:z.enum(["direct","brodia"]).optional(),campagne:z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/).optional()}))).handler(async({data,context})=>{
  const r=await (await rpc())("atelier_rejoindre_lien",{p_user:context.userId,p:data});
  if(r.error)throw Error(/autre atelier/.test(r.error.message)?"Ce compte est déjà client d'un autre atelier.":/Compte atelier/.test(r.error.message)?"Ce compte est un compte atelier. Utilisez un autre compte pour vos commandes personnelles.":"Inscription impossible. Vérifiez vos informations.");
  return JSON.stringify(r.data);

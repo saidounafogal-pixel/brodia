@@ -14,3 +14,5 @@ z.object({action:z.literal("admin")}),z.object({action:z.literal("verification")
 export type SaaSAction=z.infer<typeof schema>;
 const saas=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator((v:unknown)=>schema.parse(v)).handler(({data,context})=>rpc("brodia_saas",{p_user:context.userId,p:data}));
 export async function agirSaaS<T>(data:SaaSAction):Promise<T>{return JSON.parse(await saas({data})) as T;}
+
+export const croissance=createServerFn({method:"GET"}).middleware([requireSupabaseAuth]).handler(({context})=>rpc("brodia_growth",{p_user:context.userId}));
