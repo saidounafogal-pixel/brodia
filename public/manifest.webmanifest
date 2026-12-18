@@ -1,10 +1,10 @@
 {
   "id": "/",
-  "name": "BrodIA — Numérisation de broderie",
+  "name": "BrodIA — Couture sur mesure",
   "short_name": "BrodIA",
-  "description": "Une photo de broderie, un fichier DST prêt pour la machine à broder.",
+  "description": "Découvrez des tenues, choisissez un atelier et suivez vos commandes.",
   "lang": "fr",
-  "start_url": "/numeriser",
+  "start_url": "/catalogue",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
