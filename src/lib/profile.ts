@@ -12,11 +12,11 @@ export function useProfile() {
       const [{ data, error }, role, espace] = await Promise.all([
         supabase.from("profiles").select("*").eq("id", u.user.id).maybeSingle(),
         estAdmin().catch(() => ({ admin: false })),
-        monEspace().then((x) => JSON.parse(x) as MonEspace).catch((): MonEspace => ({ espace: "atelier", atelier: null })),
+        monEspace().then((x) => JSON.parse(x) as MonEspace).catch((): MonEspace => ({ espace: "visiteur", atelier: null })),
       ]);
       if (error) throw error;
       // L'administrateur a des crédits illimités (rien n'est débité côté serveur).
-      return data ? { ...data, email: u.user.email ?? "", admin: role.admin, espace: espace.espace, monAtelier: espace.atelier } : null;
+      return data ? { ...data, email: u.user.email ?? "", admin: role.admin, espace: espace.espace, monAtelier: espace.atelier, region: espace.region??null, typeCompte: espace.type_compte??null } : null;
     },
     staleTime: 0,
   });

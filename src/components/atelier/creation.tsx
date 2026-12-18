@@ -1,3 +1,4 @@
+import {RegionVille} from "./inscription-choix";
 import {useRef,useState} from "react";
 import {useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
@@ -11,9 +12,9 @@ import {ChoixCouleur} from "@/components/atelier/reglages";
 export function CreationAtelier(){
  const qc=useQueryClient(),fichier=useRef<HTMLInputElement>(null);
  const [etape,setEtape]=useState(0),[busy,setBusy]=useState(false),[id,setId]=useState("");
- const [f,setF]=useState({nom:"",ville:"",whatsapp:"",couleur:"#e8bc69"}),[logo,setLogo]=useState<string|null>(null);
+ const [f,setF]=useState({nom:"",region:"",ville:"",whatsapp:"",couleur:"#e8bc69"}),[logo,setLogo]=useState<string|null>(null);
  async function creer(){setBusy(true);try{
-  const x=await agir<{id:string}>({action:"creer",nom:f.nom.trim(),ville:f.ville.trim(),whatsapp:f.whatsapp.trim()});setId(x.id);
+  const x=await agir<{id:string}>({action:"creer",nom:f.nom.trim(),region:f.region,ville:f.ville.trim(),whatsapp:f.whatsapp.trim()});setId(x.id);
   await agir({action:"reglages",atelier:x.id,nom:f.nom.trim(),couleur:f.couleur,whatsapp:f.whatsapp.trim()});setEtape(2);
  }catch(e){toast.error(e instanceof Error?e.message:"Création impossible");}finally{setBusy(false);}}
  async function envoyerLogo(file:File){setBusy(true);try{const img=await imageCarreeWebp(file);setLogo(await logoAtelier({data:{atelier:id,image:img}}));}catch(e){toast.error(e instanceof Error?e.message:"Logo impossible");}finally{setBusy(false);}}
@@ -25,8 +26,8 @@ export function CreationAtelier(){
    <div className="space-y-2 text-center"><div className="mx-auto grid h-16 w-16 place-items-center rounded-3xl bg-primary/15 text-primary"><Scissors className="h-8 w-8"/></div><h1 className="font-display text-[28px] font-bold leading-tight">Créez votre atelier</h1><p className="text-muted-foreground">Vos clients commanderont depuis une application à votre nom.</p></div>
    <div className="space-y-3"><label className="block text-sm text-muted-foreground">Nom de l'atelier<input className="field mt-1" placeholder="Ex. Couture Al Amine" value={f.nom} onChange={e=>setF({...f,nom:e.target.value})}/></label>
    <label className="block text-sm text-muted-foreground">Numéro WhatsApp<input className="field mt-1" inputMode="tel" placeholder="+22790000000" value={f.whatsapp} onChange={e=>setF({...f,whatsapp:e.target.value})}/></label>
-   <label className="block text-sm text-muted-foreground">Ville<input className="field mt-1" placeholder="Niamey" value={f.ville} onChange={e=>setF({...f,ville:e.target.value})}/></label></div>
-   <button className="btn-or w-full py-4" disabled={f.nom.trim().length<2} onClick={()=>setEtape(1)}>Continuer <ArrowRight className="h-4 w-4"/></button>
+   <RegionVille region={f.region} ville={f.ville} setRegion={region=>setF({...f,region})} setVille={ville=>setF({...f,ville})}/></div>
+   <button className="btn-or w-full py-4" disabled={f.nom.trim().length<2||!f.region||f.ville.trim().length<2||!f.whatsapp.trim()} onClick={()=>setEtape(1)}>Continuer <ArrowRight className="h-4 w-4"/></button>
   </>}
   {etape===1&&<>
    <div className="space-y-2 text-center"><h1 className="font-display text-[28px] font-bold leading-tight">Votre couleur</h1><p className="text-muted-foreground">Elle habille toute l'application de vos clients.</p></div>

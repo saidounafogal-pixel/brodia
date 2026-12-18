@@ -11,7 +11,7 @@ export const acheterModele = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     // Un client final d'atelier n'achète jamais de fichier machine (contrôle serveur).
     const esp = await (supabaseAdmin.rpc as unknown as (n: string, p: Record<string, unknown>) => Promise<{ data: unknown }>)("espace_utilisateur", { p_user: context.userId });
-    if (esp.data === "client") return { ok: false as const, code: "client", message: "Les fichiers machine sont réservés aux ateliers." };
+    if (esp.data !== "atelier" && esp.data !== "admin") return { ok: false as const, code: "client", message: "Les fichiers machine sont réservés aux ateliers." };
     const { data: r, error } = await supabaseAdmin.rpc("buy_item", { _user_id: context.userId, _item_id: data.itemId });
     if (error) {
       if (/CREDITS_EPUISES/.test(error.message)) return { ok: false as const, code: "credits", message: "Crédits insuffisants pour ce modèle." };
@@ -27,6 +27,7 @@ export const planModele = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({ itemId: z.string().uuid() }).parse(i))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const espace=await (supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (n:string,p:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>)("espace_utilisateur",{p_user:context.userId});if(espace.error||(espace.data!=="atelier"&&espace.data!=="admin"))throw Error("Fichiers machine réservés aux ateliers.");
     const [{ data: achat }, { data: admin }] = await Promise.all([
       supabaseAdmin.from("purchases").select("id").eq("user_id", context.userId).eq("item_id", data.itemId).maybeSingle(),
       supabaseAdmin.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
@@ -46,6 +47,7 @@ export const lienFichier = createServerFn({ method: "POST" })
   .inputValidator((i: unknown) => z.object({ designId: z.string().uuid(), format: z.enum(["dst", "exp", "preview", "source"]), emplacement: z.number().int().min(0).max(6).optional() }).parse(i))
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const espace=await (supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (n:string,p:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>)("espace_utilisateur",{p_user:context.userId});if(espace.error||(espace.data!=="atelier"&&espace.data!=="admin"))throw Error("Fichiers machine réservés aux ateliers.");
     const { data: d } = await supabaseAdmin.from("designs").select("user_id,title,dst_path,exp_path,preview_path,source_path,stats").eq("id", data.designId).maybeSingle();
     if (!d || d.user_id !== context.userId) throw new Error("Fichier introuvable.");
     const emp = data.emplacement ? ((d.stats as { emplacements?: Record<string, string>[] } | null)?.emplacements?.[data.emplacement] ?? null) : null;
@@ -64,6 +66,7 @@ export const lienMaitre=createServerFn({method:"POST"})
   .inputValidator((i:unknown)=>z.object({itemId:z.string().uuid(),format:z.enum(FORMATS_MAITRES)}).parse(i))
   .handler(async({data,context})=>{
     const {supabaseAdmin:db}=await import("@/integrations/supabase/client.server");
+    const espace=await (db.rpc.bind(db) as unknown as (n:string,p:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>)("espace_utilisateur",{p_user:context.userId});if(espace.error||(espace.data!=="atelier"&&espace.data!=="admin"))throw Error("Fichiers machine réservés aux ateliers.");
     const {data:achat,error}=await db.from("purchases").select("id").eq("user_id",context.userId).eq("item_id",data.itemId).maybeSingle();
     if(error||!achat)throw Error("Modèle non acheté.");
     const {data:src,error:es}=await db.from("catalogue_sources").select("plan").eq("item_id",data.itemId).maybeSingle();

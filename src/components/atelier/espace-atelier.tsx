@@ -1,3 +1,4 @@
+import {AbonnementAtelier,FinanceAtelier} from "./saas-gestion";
 import {useMemo,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
@@ -37,6 +38,8 @@ export function EspaceAtelier({aid,nav,aller}:{aid:string;nav:Nav;aller:(n:Nav)=
   :nav.tab==="clients"?<Clients {...ctx}/>
   :nav.tab==="commandes"?<Commandes {...ctx}/>
   :nav.tab==="apercu"&&monAtelier?<ApercuClient atelier={monAtelier} m={nav.m} aller={aller}/>
+  :nav.tab==="finance"&&gerant?<FinanceAtelier aid={aid}/>
+  :nav.tab==="abonnement"&&gerant?<AbonnementAtelier aid={aid}/>
   :nav.tab==="reglages"&&gerant?<ReglagesAtelier aid={aid} atelier={d.atelier} exec={exec}/>
   :<Accueil {...ctx}/>}
   {mesurer&&<PriseMesures client={mesurer} precedentes={d.mesures.filter(f=>f.client_id===mesurer.id)} onClose={()=>setMesurer(null)} onSave={async(modele,mesures,requete)=>{await exec({action:"mesure",atelier:aid,client:mesurer.id,modele,mesures,requete});setMesurer(null);toast.success("Mesures enregistrées");}}/>}
@@ -53,7 +56,7 @@ function LigneCommande({d,o,aller}:{d:Carnet;o:Commande;aller:(n:Nav)=>void}){
   titre={nomClient(d,o.client_id)} sous={<>{o.personnalisation?.titre??(MODELES[o.modele]?.nom??o.modele)} · {retard?<span className="text-rose-300">en retard</span>:fdate(o.date_promise)}</>} droite={<BadgeStatut statut={o.statut}/>}/>;
 }
 
-function Accueil({d,aller}:Ctx){
+function Accueil({d,aller,gerant}:Ctx){
  const actives=d.commandes.filter(o=>!["livree","annulee"].includes(o.statut)),today=aujourdhui();
  const aTraiter=d.commandes.filter(o=>GROUPES[0]!.statuts.includes(o.statut)),retards=actives.filter(o=>o.date_promise<today&&!["prete"].includes(o.statut));
  const urgentes=[...aTraiter,...retards.filter(o=>!aTraiter.includes(o)),...d.commandes.filter(o=>o.statut==="prete")].slice(0,6);
@@ -62,6 +65,7 @@ function Accueil({d,aller}:Ctx){
   <div><p className="text-sm text-muted-foreground">{new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})}</p><h1 className="font-display text-[28px] font-bold leading-tight">Bonjour</h1></div>
   <div className="grid grid-cols-2 gap-3">{tuiles.map(t=><button key={t.l} onClick={()=>aller({tab:t.t})} className="rounded-3xl border border-white/[.08] bg-card/60 p-4 text-left transition active:scale-[.98]"><p className="font-display text-[30px] font-bold leading-none tabular-nums">{t.n}</p><p className="mt-2 text-[13px] text-muted-foreground">{t.l}</p></button>)}</div>
   {d.commandes.some(o=>o.reste)&&<p className="rounded-2xl bg-white/[.04] px-4 py-3 text-sm">Reste à encaisser : <b>{fcfa(d.commandes.filter(o=>!["annulee"].includes(o.statut)&&o.decision==="acceptee").reduce((s,o)=>s+(o.reste??0),0))}</b></p>}
+  {gerant&&<div className="grid grid-cols-2 gap-3"><button className="btn-ligne p-4" onClick={()=>aller({tab:"finance"})}>Finances</button><button className="btn-ligne p-4" onClick={()=>aller({tab:"abonnement"})}>Abonnement & visibilité</button></div>}
   <InviterClients slug={d.atelier.slug} nom={d.atelier.nom}/>
   <div className="space-y-3"><Titre action={<button className="text-sm font-semibold text-primary" onClick={()=>aller({tab:"commandes"})}>Tout voir</button>}>À traiter</Titre>
    {urgentes.length?<Liste>{urgentes.map(o=><LigneCommande key={o.id} d={d} o={o} aller={aller}/>)}</Liste>:<Vide icone={<Sparkles/>} titre="Rien d'urgent" texte="Les nouvelles commandes de vos clients apparaîtront ici."/>}

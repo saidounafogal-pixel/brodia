@@ -93,11 +93,11 @@ export function MenuProfil() {
         <DropdownMenuLabel className="px-3 py-2">
           <p className="truncate font-display text-base font-semibold">{p?.full_name || p?.atelier || "Mon atelier"}</p>
           <p className="truncate text-xs font-normal text-muted-foreground">{p?.email}</p>
-          {p?.espace !== "client" && <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-bold text-primary"><Piece className="h-4 w-4" />{p?.admin ? "Illimité · admin" : `${p?.credits ?? "…"} crédit${(p?.credits ?? 0) > 1 ? "s" : ""}`}</p>}
+          {(p?.espace === "atelier" || p?.espace === "admin") && <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-bold text-primary"><Piece className="h-4 w-4" />{p?.admin ? "Illimité · admin" : `${p?.credits ?? "…"} crédit${(p?.credits ?? 0) > 1 ? "s" : ""}`}</p>}
         </DropdownMenuLabel>
         <DropdownMenuSeparator className="bg-white/[0.07]" />
         <DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/compte" })}><UserRound className="h-4 w-4" />Mon compte</DropdownMenuItem>
-        {p?.espace !== "client" && <><DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/compte" })}><Wallet className="h-4 w-4" />Recharger mes crédits</DropdownMenuItem>
+        {(p?.espace === "atelier" || p?.espace === "admin") && <><DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/compte" })}><Wallet className="h-4 w-4" />Recharger mes crédits</DropdownMenuItem>
         <DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/fichiers" })}><FolderDown className="h-4 w-4" />Mes fichiers</DropdownMenuItem>
         <DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/numeriser" })}><ScanLine className="h-4 w-4" />Numériser une broderie</DropdownMenuItem>
         {p?.monAtelier && p.monAtelier.role !== "client" && <DropdownMenuItem className="gap-2.5 rounded-xl px-3 py-2.5" onSelect={() => void nav({ to: "/atelier", search: { tab: "reglages" } })}><Settings className="h-4 w-4" />Réglages de l'atelier</DropdownMenuItem>}</>}

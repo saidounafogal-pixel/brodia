@@ -1,3 +1,6 @@
+import {ChoixCompte,RegionVille,type TypeCompte} from "@/components/atelier/inscription-choix";
+import {profilSaaS} from "@/lib/atelier/saas";
+import {monEspace,type MonEspace} from "@/lib/atelier/espace";
 import { createFileRoute, useNavigate, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -32,6 +35,7 @@ function Bienvenue() {
   const [busy, setBusy] = useState(false);
   const [uid, setUid] = useState("");
   const [f, setF] = useState({ full_name: "", atelier: "" });
+  const [type,setType]=useState<TypeCompte>("client"),[region,setRegion]=useState(""),[ville,setVille]=useState("");
   const [pays, setPays] = useState("NE");
   const [numero, setNumero] = useState("");
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
@@ -42,8 +46,11 @@ function Bienvenue() {
       if (!u.user) return void nav({ to: "/auth", search: { mode: "login" } });
       setUid(u.user.id);
       const { data: p } = await supabase.from("profiles").select("full_name,phone,atelier,country").eq("id", u.user.id).maybeSingle();
-      if (profilComplet(p)) return void nav({ to: "/catalogue", replace: true });
+      const e=await monEspace().then(x=>JSON.parse(x) as MonEspace).catch(()=>null);
+      if (profilComplet(p)&&(e?.type_compte||e?.atelier||e?.espace==="admin")) return void nav({ to: "/catalogue", replace: true });
       const m = u.user.user_metadata ?? {};
+      if(e?.type_compte)setType(e.type_compte);
+      if(e?.region)setRegion(e.region);
       setF({ full_name: p?.full_name ?? String(m["full_name"] ?? m["name"] ?? ""), atelier: p?.atelier ?? "" });
       if (p?.country) setPays(p.country);
       setPret(true);
@@ -52,6 +59,7 @@ function Bienvenue() {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if(!region||ville.trim().length<2)return void toast.error("Région et ville obligatoires.");
     const phone = whatsappComplet(pays, numero);
     if (!phone) return void toast.error("Numéro WhatsApp invalide.");
     setBusy(true);
@@ -63,10 +71,11 @@ function Bienvenue() {
       first_name, last_name, full_name, phone, country: pays,
       atelier: f.atelier.trim().slice(0, 80) || null, updated_at: new Date().toISOString(),
     }).eq("id", uid);
+    if(!error){try{await profilSaaS({data:{action:"configurer",type,region,ville}});}catch{setBusy(false);return void toast.error("Profil non enregistré. Réessayez.");}}
     setBusy(false);
     if (error) return void toast.error("Enregistrement impossible. Réessayez.");
-    toast.success("Bienvenue sur BrodIA ! 3 crédits offerts.");
-    await nav({ to: "/catalogue", replace: true });
+    toast.success("Bienvenue sur BrodIA !");
+    await nav({ to: type==="atelier"?"/atelier":"/catalogue", replace: true });
   }
 
   return (
@@ -81,9 +90,10 @@ function Bienvenue() {
           <p className="mt-2 text-muted-foreground">Quelques secondes, une seule fois.</p>
         </div>
         <form onSubmit={submit} className="card-atelier mt-6 space-y-4 rounded-3xl p-5 sm:p-6">
+          <ChoixCompte value={type} onChange={setType}/><RegionVille region={region} ville={ville} setRegion={setRegion} setVille={setVille}/>
           <Champ label="Nom complet" icon={<User />} value={f.full_name} onChange={set("full_name")} required minLength={3} autoComplete="name" />
           <ChampWhatsApp pays={pays} setPays={setPays} numero={numero} setNumero={setNumero} />
-          <Champ label="Nom de l'atelier (facultatif)" icon={<Store />} value={f.atelier} onChange={set("atelier")} placeholder="Atelier Couture Élégance" />
+          {type==="atelier"&&<Champ label="Nom de l'atelier (facultatif)" icon={<Store />} value={f.atelier} onChange={set("atelier")} placeholder="Atelier Couture Élégance" />}
           <BoutonPrincipal busy={busy}>{busy ? "Un instant…" : "Commencer"}</BoutonPrincipal>
         </form>
       </>)}

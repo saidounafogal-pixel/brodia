@@ -1,3 +1,4 @@
+import {Decouvrir,MesAteliers} from "@/components/atelier/decouvrir";
 import {createFileRoute,redirect,useNavigate} from "@tanstack/react-router";
 import {useState} from "react";
 import {useQueryClient} from "@tanstack/react-query";
@@ -26,7 +27,8 @@ function AtelierPage(){
  if(isLoading||!profil)return <div className="mx-auto max-w-2xl space-y-4">{[0,1,2].map(i=><div key={i} className="h-28 animate-pulse rounded-3xl bg-white/[.04]"/>)}</div>;
  const a=profil.monAtelier;
  if(s.invite&&!a)return <RejoindreParCode code={s.invite}/>;
- if(a?.role==="client")return <EspaceClient atelier={a} nav={{tab:s.tab??"catalogue",o:s.o,m:s.m}} aller={aller}/>;
+ if(profil.espace==="client"&&!a)return <Decouvrir/>;
+ if(a?.role==="client")return <><MesAteliers/><EspaceClient key={a.id} atelier={a} nav={{tab:s.tab??"catalogue",o:s.o,m:s.m}} aller={aller}/></>;
  if(a)return <EspaceAtelier aid={a.id} nav={{tab:s.tab??"accueil",c:s.c,o:s.o,m:s.m}} aller={aller}/>;
  return <CreationAtelier/>;
 }

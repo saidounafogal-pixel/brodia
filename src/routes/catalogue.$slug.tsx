@@ -1,4 +1,5 @@
-import { createFileRoute, Link, Navigate, useNavigate } from "@tanstack/react-router";
+import {Decouvrir} from "@/components/atelier/decouvrir";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
@@ -58,7 +59,8 @@ function Fiche() {
 
   // Espace client final : ni crédits, ni fichiers machine, uniquement la confection auprès de son atelier.
   // Le client final commande depuis l'espace de son atelier, sans crédits ni fichiers machine.
-  if (profile?.espace === "client") return <Navigate to="/atelier" search={{ tab: "catalogue", m: m.id }} />;
+  if (!session || profile?.espace==="client" || profile?.espace==="visiteur") return <Decouvrir initialModele={m.id}/>;
+  if(!profile)return <p>Chargement…</p>;
   const base = Math.round(Number(m.width_mm ?? 100)) / 10;
   const fixe=estMaitre(m.stats),formats=formatsModele(m.stats);
   const L = fixe?base:largeur ?? base;

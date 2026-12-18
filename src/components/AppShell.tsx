@@ -21,15 +21,16 @@ export function AppShell({ children, large = false }: { children: ReactNode; lar
   const { data: profil } = useProfile();
   const atelier = session ? profil?.monAtelier ?? null : null;
   const client = !!session && profil?.espace === "client";
+  const pro=profil?.espace==="atelier"||profil?.espace==="admin";
   const equipe = !!atelier && atelier.role !== "client";
   // L'interface prend la couleur de l'atelier, pour son équipe comme pour ses clients.
   useCouleurAtelier(atelier?.couleur);
   type Onglet = { to: string; tab?: string; label: string; icon: typeof Store };
   const tabs: Onglet[] = client
-    ? [{ to: "/atelier", tab: "catalogue", label: "Modèles", icon: Store }, { to: "/atelier", tab: "commandes", label: "Commandes", icon: ClipboardList }, { to: "/atelier", tab: "mesures", label: "Mesures", icon: Ruler }, { to: "/compte", label: "Compte", icon: UserRound }]
+    ? [{ to: "/catalogue", label: "Découvrir", icon: Store }, { to: "/atelier", tab: "catalogue", label: "Atelier", icon: Scissors }, { to: "/atelier", tab: "commandes", label: "Commandes", icon: ClipboardList }, { to: "/atelier", tab: "mesures", label: "Mesures", icon: Ruler }, { to: "/compte", label: "Compte", icon: UserRound }]
     : equipe
     ? [{ to: "/atelier", tab: "accueil", label: "Accueil", icon: Home }, { to: "/atelier", tab: "clients", label: "Clients", icon: Users }, { to: "/atelier", tab: "commandes", label: "Commandes", icon: ClipboardList }, { to: "/catalogue", label: "Catalogue", icon: Store }, { to: "/compte", label: "Compte", icon: UserRound }]
-    : session ? [...TABS.slice(0, 3), { to: "/atelier", label: "Atelier", icon: Scissors }, TABS[3]] : [...TABS];
+    : session && pro ? [...TABS.slice(0, 3), { to: "/atelier", label: "Atelier", icon: Scissors }, TABS[3]] : [{to:"/catalogue",label:"Découvrir",icon:Store},...(session?[TABS[3]]:[])];
   const actif = (t: Onglet) => t.tab ? path === "/atelier" && (onglet ?? (client ? "catalogue" : "accueil")) === t.tab : path === t.to || path.startsWith(t.to + "/");
   const largeur = large ? "max-w-6xl" : "max-w-xl";
   return (
@@ -42,7 +43,7 @@ export function AppShell({ children, large = false }: { children: ReactNode; lar
             <Link to="/auth" search={{ mode: "login" }} className="btn-or px-4 py-2 text-sm">Se connecter</Link>
           ) : session ? (
             <div className="flex items-center gap-1.5">
-              {!client && <PastilleCredits />}
+              {pro && <PastilleCredits />}
               <Cloche userId={session.user.id} />
               <MenuProfil />
             </div>

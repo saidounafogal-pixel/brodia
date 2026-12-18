@@ -1,3 +1,4 @@
+import {agirSaaS} from "@/lib/atelier/saas";
 import {useMemo,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
@@ -63,7 +64,7 @@ function FicheModele({carte,atelier,vueInitiale,retour,apresCommande,apercu}:{ca
  const [tissu,setTissu]=useState<string>(TISSUS[0]),[couleur,setCouleur]=useState<string>(COULEURS[0].hex),[fil,setFil]=useState<string>((m.threads?.[0] as string|undefined)?.toLowerCase()??FILS[0].hex),[note,setNote]=useState("");
  const [requete]=useState(()=>crypto.randomUUID()),[busy,setBusy]=useState(false),[envoye,setEnvoye]=useState("");
  const fils=[...new Set([...(m.threads??[]).map(x=>String(x).toLowerCase()),...FILS.map(f=>f.hex)])].slice(0,7);
- async function commander(){setBusy(true);try{const r=JSON.parse(await commanderModele({data:{modele:m.id,requete,tissu,couleur,fil:/^#[0-9a-f]{6}$/i.test(fil)?fil:FILS[0].hex,note}})) as {numero:string};setEnvoye(r.numero);void qc.invalidateQueries({queryKey:["carnet"]});}catch(e){toast.error(e instanceof Error?e.message:"Commande impossible");}finally{setBusy(false);}}
+ async function commander(){setBusy(true);try{const r=JSON.parse(await commanderModele({data:{modele:m.id,atelier:atelier.id,requete,tissu,couleur,fil:/^#[0-9a-f]{6}$/i.test(fil)?fil:FILS[0].hex,note}})) as {numero:string};setEnvoye(r.numero);void qc.invalidateQueries({queryKey:["carnet"]});}catch(e){toast.error(e instanceof Error?e.message:"Commande impossible");}finally{setBusy(false);}}
  if(envoye)return <div className="space-y-5 py-6 text-center"><div className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-primary text-primary-foreground"><Check className="h-10 w-10"/></div><h1 className="font-display text-2xl font-bold">Commande envoyée</h1><p className="text-muted-foreground">{atelier.nom} a reçu votre commande {envoye}. Vous serez prévenu dès qu'elle est étudiée.</p><button className="btn-or w-full py-3.5" onClick={apresCommande}>Suivre ma commande</button><button className="btn-ligne w-full py-3" onClick={retour}>Voir d'autres modèles</button></div>;
  const img=vue==="tenue"&&tenue?tenue:m.preview_path??"";
  return <>
@@ -104,6 +105,7 @@ function DetailClient({d,o,atelier,retour,exec,refresh}:{d:Carnet;o:Commande;ate
   <Retour onClick={retour} label="Mes commandes"/>
   <div className="flex items-start justify-between gap-3"><div><p className="text-sm text-muted-foreground">Commande {o.numero}</p><h1 className="font-display text-2xl font-bold leading-tight">{o.personnalisation?.titre??(MODELES[o.modele]?.nom??o.modele)}</h1></div><BadgeStatut statut={o.statut}/></div>
   <Bloc titre="Avancement"><SuiviCommande o={o} aid={atelier.id} staff={false} gerant={false} refresh={refresh}/>{o.prix_total!=null&&o.statut!=="devis"&&<p className="text-sm">Prix : <b>{fcfa(o.prix_total)}</b>{o.reste!=null&&<> · reste à payer <b>{fcfa(o.reste)}</b></>}</p>}{!["nouvelle","etude","precisions","annulee"].includes(o.statut)&&<p className="text-sm text-muted-foreground">Livraison prévue le {new Date(o.date_promise).toLocaleDateString("fr-FR")}</p>}{o.statut==="annulee"&&o.motif_refus&&<p className="text-sm text-rose-300">{o.motif_refus}</p>}</Bloc>
+  {o.statut==="livree"&&<AvisCommande commande={o.id}/>}
   {o.photo_finie_path&&<Bloc titre="Votre tenue terminée"><PhotoFinie atelier={atelier.id} commande={o.id} hasPhoto editable={false} refresh={refresh}/></Bloc>}
   {o.personnalisation&&<Bloc titre="Votre choix"><ChoixClient p={o.personnalisation}/></Bloc>}
   <Bloc titre={"Discussion avec "+atelier.nom}><Discussion messages={d.messages.filter(m=>m.commande_id===o.id)} moiAtelier={false} onEnvoyer={t=>exec({action:"message",atelier:atelier.id,commande:o.id,corps:t})}/>{proche&&<button className="btn-ligne w-full py-2.5 text-sm" onClick={()=>void exec({action:"relance",atelier:atelier.id,commande:o.id,corps:"Pourriez-vous me donner des nouvelles de ma commande ?"}).then(()=>toast.success("Relance envoyée")).catch(()=>{})}>Demander des nouvelles</button>}</Bloc>
@@ -119,3 +121,5 @@ function MesMesures({d,atelier}:{d:Carnet;atelier:MonAtelier}){
   <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground"><ScanLine className="h-3.5 w-3.5"/>Seul votre atelier peut modifier vos mesures.</p>
  </>;
 }
+
+function AvisCommande({commande}:{commande:string}){const [note,setNote]=useState(5),[commentaire,setCommentaire]=useState(""),[busy,setBusy]=useState(false),[fini,setFini]=useState(false);return <Bloc titre="Votre avis">{fini?<p>Merci pour votre retour.</p>:<form className="space-y-3" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await agirSaaS({action:"avis",commande,note,commentaire});setFini(true);}catch{toast.error("Avis non enregistré.");}finally{setBusy(false);}}}><label className="block text-sm">Note<select className="field" value={note} onChange={e=>setNote(Number(e.target.value))}>{[5,4,3,2,1].map(x=><option key={x} value={x}>{x}/5</option>)}</select></label><textarea className="field" maxLength={500} value={commentaire} onChange={e=>setCommentaire(e.target.value)} placeholder="Commentaire facultatif"/><button disabled={busy} className="btn-or w-full py-3">Envoyer mon avis</button></form>}</Bloc>}
