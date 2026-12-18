@@ -113,6 +113,7 @@ export const Route = createFileRoute("/api/ia")({
         const user = await getUserFromRequest(request);
         if (!user) return Response.json({ error: "Connecte-toi pour numériser." }, { status: 401 });
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const role=await (supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (n:string,p:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>)("espace_utilisateur",{p_user:user.userId});if(role.error||(role.data!=="atelier"&&role.data!=="admin"))return Response.json({error:"Numérisation réservée aux ateliers."},{status:403});
 
         const text = await request.text();
         if (text.length > MAX_PAYLOAD) return Response.json({ error: "Images trop lourdes." }, { status: 413 });

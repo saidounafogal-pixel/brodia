@@ -21,22 +21,23 @@ const MOTIFS: Record<string, string> = { bienvenue: "Cadeau de bienvenue", numer
 function Compte() {
   const [edition, setEdition] = useState(false);
   const { data: p } = useProfile();
+  const pro=p?.espace==="atelier"||p?.espace==="admin";
   const nav = useNavigate();
   const [pack, setPack] = useState<Pack | null>(null);
   const qc = useQueryClient();
   // Rattrape un paiement confirmé dont le webhook se serait perdu.
   useQuery({
-    queryKey: ["mes-commandes"],
+    queryKey: ["mes-commandes",p?.id],enabled:!!p&&pro,
     queryFn: async () => { const r = await verifierMesCommandes(); if (r.credites > 0) { toast.success("Paiement confirmé : crédits ajoutés."); void qc.invalidateQueries({ queryKey: ["profil"] }); void qc.invalidateQueries({ queryKey: ["mouvements"] }); } return r; },
     staleTime: 60_000,
   });
-  const { data: admin } = useQuery({ queryKey: ["admin"], queryFn: () => estAdmin() });
+  const { data: admin } = useQuery({ queryKey: ["admin",p?.id],enabled:!!p, queryFn: () => estAdmin() });
   const { data: wa } = useQuery({
     queryKey: ["whatsapp"],
     queryFn: async () => String((await supabase.from("app_settings").select("value").eq("key", "whatsapp_support").maybeSingle()).data?.value ?? ""),
   });
   const { data: mouvements } = useQuery({
-    queryKey: ["mouvements"],
+    queryKey: ["mouvements",p?.id],enabled:!!p&&pro,
     queryFn: async () => {
       const { data } = await supabase.from("credit_ledger").select("delta,reason,created_at").order("created_at", { ascending: false }).limit(12);
       return data ?? [];
@@ -45,9 +46,9 @@ function Compte() {
 
   return (
     <div className="space-y-5">
-      <PageTitle eyebrow="Mon atelier" title={p?.atelier || p?.full_name || "Mon compte"} />
+      <PageTitle eyebrow={p?.espace==="client"?"Espace client":"Mon compte"} title={p?.atelier || p?.full_name || "Mon compte"} />
 
-      {p?.espace === "client" ? <div className="card-atelier space-y-2 p-5"><p className="font-semibold">Espace client</p><p className="text-sm text-muted-foreground">Vos commandes, vos mesures et le catalogue de votre atelier sont dans « Mon atelier ».</p><Link to="/atelier" search={{}} className="btn-or inline-flex px-4 py-2">Mon atelier</Link></div> : <>
+      {!p?<p>Chargement…</p>:p.espace === "client" ? <div className="card-atelier space-y-2 p-5"><p className="font-semibold">Espace client</p><p className="text-sm text-muted-foreground">{p.monAtelier?"Vos commandes, vos mesures et le catalogue de votre atelier sont dans « Mon atelier ».":"Trouvez un atelier de couture dans votre région."}</p><Link to={p.monAtelier?"/atelier":"/catalogue"} search={{}} className="btn-or inline-flex px-4 py-2">{p.monAtelier?"Mon atelier":"Découvrir les ateliers"}</Link></div> : pro ? <>
       <div className="relative overflow-hidden rounded-[1.8rem] border border-primary/30 p-6 shadow-2xl shadow-black/40"
         style={{ background: "linear-gradient(135deg, oklch(0.32 0.07 272), oklch(0.22 0.05 272) 55%, oklch(0.3 0.08 60))" }}>
         <div className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-primary/30 blur-3xl" />
@@ -66,8 +67,8 @@ function Compte() {
         <div className="mt-3"><ListePacks onChoisir={setPack} /></div>
       </div>
 
-      </>}
-      {mouvements && mouvements.length > 0 && (
+      </>:null}
+      {pro&&mouvements && mouvements.length > 0 && (
         <div className="card-atelier p-5">
           <h2 className="font-display text-lg font-semibold">Historique</h2>
           <div className="mt-2 divide-y divide-white/[0.06]">
@@ -84,17 +85,17 @@ function Compte() {
       <div className="card-atelier space-y-1 p-5 text-sm">
         <div className="mb-1 flex items-center justify-between"><h2 className="font-display text-lg font-semibold">Mon profil</h2>
           {p && <button onClick={() => setEdition(true)} className="chip text-xs"><Pencil className="h-3.5 w-3.5" />Modifier</button>}</div>
-        <Ligne k="Nom complet" v={p?.full_name} /><Ligne k="Atelier" v={p?.atelier} /><Ligne k="WhatsApp" v={p?.phone} /><Ligne k="Pays" v={nomPays(p?.country)} /><Ligne k="E-mail" v={p?.email} />
+        <Ligne k="Nom complet" v={p?.full_name} />{pro&&<Ligne k="Atelier" v={p?.atelier} />}<Ligne k="WhatsApp" v={p?.phone} /><Ligne k="Pays" v={nomPays(p?.country)} /><Ligne k="E-mail" v={p?.email} />
       </div>
       {edition && p && <EditionProfil p={p} onClose={() => setEdition(false)} />}
 
       {admin?.admin && <Link to="/admin" className="btn-ligne w-full py-3.5"><LayoutDashboard className="h-4 w-4" />Tableau de bord administrateur</Link>}
       {wa && <a href={`https://wa.me/${wa}`} className="btn-ligne w-full py-3.5"><MessageCircle className="h-4 w-4" />Aide sur WhatsApp</a>}
-      <button onClick={async () => { await supabase.auth.signOut(); await nav({ to: "/" }); }} className="btn-ligne w-full py-3.5 text-muted-foreground">
+      <button onClick={async () => { await supabase.auth.signOut(); qc.clear(); await nav({ to: "/" }); }} className="btn-ligne w-full py-3.5 text-muted-foreground">
         <LogOut className="h-4 w-4" /> Se déconnecter
       </button>
 
-      <PaiementPack pack={pack} onClose={() => setPack(null)} email={p?.email} telephone={p?.phone} />
+      {pro&&<PaiementPack pack={pack} onClose={() => setPack(null)} email={p?.email} telephone={p?.phone} /> }
     </div>
   );
 }

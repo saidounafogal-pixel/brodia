@@ -1,3 +1,4 @@
+import {AdminSaaS} from "@/components/atelier/saas-gestion";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -31,6 +32,7 @@ const SECTIONS: { k: string; label: string; icon: LucideIcon; periode?: boolean 
   { k: "argent", label: "Revenus et paiements", icon: Wallet, periode: true },
   { k: "clients", label: "Utilisateurs", icon: Users },
   { k: "ateliers", label: "Ateliers", icon: Users },
+  { k: "saas", label: "Abonnements SaaS", icon: Wallet },
   { k: "tenues", label: "Modèles de couture", icon: BookOpen },
   { k: "pays", label: "Pays", icon: Globe2, periode: true },
   { k: "bibliotheque", label: "Bibliothèque", icon: BookOpen },
@@ -121,6 +123,7 @@ function Admin() {
         </AvecStats>
         {k === "clients" && <Clients />}
         {k === "ateliers" && <AteliersAdmin />}
+        {k === "saas" && <AdminSaaS />}
         {k === "tenues" && <TenuesAdmin />}
         {k === "bibliotheque" && <Bibliotheque />}
         {k === "support" && <SupportAdmin />}

@@ -15,6 +15,7 @@ export const initiateCheckout = createServerFn({ method: "POST" })
   })
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const role=await (supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (n:string,p:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>)("espace_utilisateur",{p_user:context.userId});if(role.error||(role.data!=="atelier"&&role.data!=="admin"))throw Error("Réservé aux ateliers.");
     const { createCheckout, chariowConfigured } = await import("./chariow.server");
     if (!chariowConfigured()) return { ok: false as const, message: "Le paiement en ligne arrive très bientôt." };
     const { data: pack } = await supabaseAdmin.from("credit_packs").select("*").eq("code", data.pack).eq("active", true).maybeSingle();

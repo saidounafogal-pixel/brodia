@@ -1,4 +1,5 @@
-import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import {Decouvrir} from "@/components/atelier/decouvrir";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useProfile } from "@/lib/profile";
 import { useMemo, useRef, useState } from "react";
 import { Search, Sparkles, Check, ImageOff, SlidersHorizontal, ArrowUpRight, X } from "lucide-react";
@@ -21,8 +22,10 @@ const ETAPE = 36;
 
 function Catalogue() {
   const { data: profil } = useProfile();
+  const session=useSession();
   // Le client final consulte le catalogue choisi par son atelier, sans crédits.
-  if (profil?.espace === "client") return <Navigate to="/atelier" search={{}} />;
+  if (!session || profil?.espace==="client" || profil?.espace==="visiteur") return <Decouvrir/>;
+  if(!profil)return <p>Chargement…</p>;
   return <CatalogueBrodia />;
 }
 

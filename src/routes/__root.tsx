@@ -35,8 +35,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: "BrodIA — Une photo de broderie, un fichier pour la machine" },
-      { name: "description", content: "Photographiez une broderie, l'IA la numérise en fichier DST prêt pour votre machine à broder." },
+      { title: "BrodIA — Couture sur mesure et gestion d'ateliers" },
+      { name: "description", content: "Découvrez des tenues et des ateliers près de chez vous. Gérez les commandes, les clients et les broderies de votre atelier." },
       { name: "theme-color", content: "#171a33" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "mobile-web-app-capable", content: "yes" },

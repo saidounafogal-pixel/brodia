@@ -9,11 +9,11 @@ import {atelierPublic,rejoindreAtelier} from "@/lib/atelier/espace";
 import {LogoAtelier,useCouleurAtelier} from "@/components/atelier/marque";
 import {Segments} from "@/components/atelier/ui";
 
-export const Route=createFileRoute("/a/$slug")({ssr:false,validateSearch:(s:Record<string,unknown>)=>({invite:typeof s["invite"]==="string"?s["invite"]:""}),component:Bienvenue});
+export const Route=createFileRoute("/a/$slug")({ssr:false,validateSearch:(s:Record<string,unknown>)=>({invite:typeof s["invite"]==="string"?s["invite"]:"",origine:s["origine"]==="brodia"?"brodia" as const:"direct" as const,modele:typeof s["modele"]==="string"&&/^[0-9a-f-]{36}$/i.test(s["modele"])?s["modele"]:""}),component:Bienvenue});
 type Public={nom:string;couleur:string;logo:string|null;ville:string|null};
 
 function Bienvenue(){
- const {slug}=Route.useParams(),{invite}=Route.useSearch(),session=useSession(),{data:profil}=useProfile(),qc=useQueryClient();
+ const {slug}=Route.useParams(),{invite,origine,modele}=Route.useSearch(),session=useSession(),{data:profil}=useProfile(),qc=useQueryClient();
  const q=useQuery({queryKey:["atelier-public",slug],queryFn:async()=>JSON.parse(await atelierPublic({data:{slug}})) as Public|null,retry:false});
  const inv=useQuery({queryKey:["carnet-invitation",slug,invite],queryFn:async()=>JSON.parse(await accueilInvitation({data:{slug,code:invite}})) as {type:string}|null,enabled:!!invite,retry:false});
  const [f,setF]=useState({prenom:"",nom:"",telephone:"",sexe:"homme" as "homme"|"femme"}),[busy,setBusy]=useState(false),[erreur,setErreur]=useState("");
@@ -21,15 +21,15 @@ function Bienvenue(){
  useCouleurAtelier(a?.couleur);
  // L'application installée depuis cette page porte le nom de l'atelier.
  useEffect(()=>{if(!a)return;const l=document.querySelector<HTMLLinkElement>('link[rel="manifest"]');if(!l)return;const avant=l.href;l.href="/api/public/manifest/"+encodeURIComponent(slug);return()=>{l.href=avant;};},[a,slug]);
- useEffect(()=>{if(session&&profil?.monAtelier?.slug===slug)window.location.replace("/atelier");},[session,profil,slug]);
- const retour="/a/"+slug+(invite?"?invite="+invite:"");
+ useEffect(()=>{if(session&&profil?.monAtelier?.slug===slug)window.location.replace("/atelier"+(modele?"?tab=catalogue&m="+modele:""));},[session,profil,slug,modele]);
+ const retour="/a/"+slug+(invite?"?invite="+invite:origine==="brodia"?"?origine=brodia"+(modele?"&modele="+modele:""):"");
  async function rejoindre(){setBusy(true);setErreur("");try{
-  if(invite)await agir({action:"rejoindre",code:invite});else await rejoindreAtelier({data:{slug,...f}});
-  await qc.invalidateQueries({queryKey:["profil"]});window.location.assign("/atelier");
+  if(invite)await agir({action:"rejoindre",code:invite});else await rejoindreAtelier({data:{slug,origine,...f}});
+  await qc.invalidateQueries({queryKey:["profil"]});window.location.assign("/atelier"+(modele?"?tab=catalogue&m="+modele:""));
  }catch(e){setErreur(e instanceof Error?e.message:"Inscription impossible");}finally{setBusy(false);}}
  if(q.isLoading)return <main className="grid min-h-screen place-items-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground"/></main>;
  if(!a)return <main className="grid min-h-screen place-items-center px-6 text-center"><div className="space-y-3"><h1 className="font-display text-2xl font-bold">Atelier introuvable</h1><p className="text-muted-foreground">Ce lien n'est plus valide. Demandez-en un nouveau à votre couturier.</p><Link to="/" className="btn-ligne inline-flex px-5 py-2.5">Accueil</Link></div></main>;
- const autreAtelier=!!profil?.monAtelier&&profil.monAtelier.slug!==slug;
+ const autreAtelier=!!profil?.monAtelier&&profil.monAtelier.slug!==slug&&profil.monAtelier.role!=="client";
  return <main className="min-h-screen px-5 pb-10 pt-[max(2.5rem,env(safe-area-inset-top))]"><div className="mx-auto max-w-sm space-y-7">
   <div className="space-y-4 text-center"><div className="flex justify-center"><LogoAtelier nom={a.nom} logo={a.logo} couleur={a.couleur} taille={96}/></div><div><p className="text-sm text-muted-foreground">Bienvenue chez</p><h1 className="font-display text-[32px] font-bold leading-tight">{a.nom}</h1>{a.ville&&<p className="text-sm text-muted-foreground">{a.ville}</p>}</div></div>
   {!invite&&<ul className="space-y-3">{[[Shirt,"Choisissez votre modèle","Des centaines de modèles brodés, portés ou en détail."],[ClipboardList,"Suivez votre commande","De la prise de mesures jusqu'à la livraison."],[MessageCircle,"Écrivez à votre couturier","Vos instructions arrivent directement à l'atelier."]].map(([I,t,s])=>{const Icone=I as typeof Shirt;return <li key={t as string} className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/15 text-primary"><Icone className="h-5 w-5"/></span><div><p className="font-semibold">{t as string}</p><p className="text-sm text-muted-foreground">{s as string}</p></div></li>;})}</ul>}
