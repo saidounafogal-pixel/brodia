@@ -51,7 +51,7 @@ export const actionTenue=createServerFn({method:"POST"}).middleware([requireSupa
  }
  const r=await rpc("tenue_action",{p_user:context.userId,p_action:data.action,p});
  if(r.error&&path)await sb.storage.from("catalogue").remove([path]);
- if(r.error){const m=r.error.message;throw Error(m.includes("mensurations")?"Veuillez passer à votre atelier pour vos mensurations.":m.includes("Acquérez")?"Acquérez la broderie dans le catalogue avant acceptation.":"Opération impossible. Vérifiez les informations et vos accès.");}
+ if(r.error){const m=r.error.message;throw Error(m.includes("nouvelles commandes")?"Votre atelier est complet pour le moment et ne prend pas de nouvelles commandes.":m.includes("mensurations")?"Veuillez passer à votre atelier pour vos mensurations.":m.includes("Acquérez")?"Acquérez la broderie dans le catalogue avant acceptation.":"Opération impossible. Vérifiez les informations et vos accès.");}
  return JSON.stringify(r.data);
 });
 export async function agirTenue<T>(data:ActionTenue):Promise<T>{return JSON.parse(await actionTenue({data})) as T;}

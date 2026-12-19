@@ -1,9 +1,11 @@
-import {AbonnementAtelier,FinanceAtelier} from "./saas-gestion";
+import {AbonnementAtelier,BandeauFerme} from "./saas-gestion";
+import {agirSaaS} from "@/lib/atelier/saas";
+import {FinanceAtelier} from "./finances";
 import {useMemo,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
 import QRCode from "qrcode";
-import {Copy,MessageCircle,Phone,Plus,QrCode,Ruler,Search,Share2,Users,ClipboardList,Store,Sparkles,Settings} from "lucide-react";
+import {Copy,MessageCircle,Phone,Plus,QrCode,Ruler,Search,Share2,Users,ClipboardList,Store,Sparkles,Settings,CalendarDays,Upload} from "lucide-react";
 import {Link} from "@tanstack/react-router";
 import {agir,type Action} from "@/lib/atelier/functions";
 import type {Carnet,Client,Commande} from "@/lib/atelier/types";
@@ -66,6 +68,7 @@ function Accueil({d,aller,gerant}:Ctx){
   <div className="grid grid-cols-2 gap-3">{tuiles.map(t=><button key={t.l} onClick={()=>aller({tab:t.t})} className="rounded-3xl border border-white/[.08] bg-card/60 p-4 text-left transition active:scale-[.98]"><p className="font-display text-[30px] font-bold leading-none tabular-nums">{t.n}</p><p className="mt-2 text-[13px] text-muted-foreground">{t.l}</p></button>)}</div>
   {d.commandes.some(o=>o.reste)&&<p className="rounded-2xl bg-white/[.04] px-4 py-3 text-sm">Reste à encaisser : <b>{fcfa(d.commandes.filter(o=>!["annulee"].includes(o.statut)&&o.decision==="acceptee").reduce((s,o)=>s+(o.reste??0),0))}</b></p>}
   {gerant&&<div className="grid grid-cols-2 gap-3"><button className="btn-ligne p-4" onClick={()=>aller({tab:"finance"})}>Finances</button><button className="btn-ligne p-4" onClick={()=>aller({tab:"abonnement"})}>Abonnement & visibilité</button></div>}
+  {gerant&&<BandeauFerme aid={d.atelier.id} ouvrir={()=>aller({tab:"abonnement"})}/>}
   <InviterClients slug={d.atelier.slug} nom={d.atelier.nom}/>
   <div className="space-y-3"><Titre action={<button className="text-sm font-semibold text-primary" onClick={()=>aller({tab:"commandes"})}>Tout voir</button>}>À traiter</Titre>
    {urgentes.length?<Liste>{urgentes.map(o=><LigneCommande key={o.id} d={d} o={o} aller={aller}/>)}</Liste>:<Vide icone={<Sparkles/>} titre="Rien d'urgent" texte="Les nouvelles commandes de vos clients apparaîtront ici."/>}
@@ -92,14 +95,15 @@ function InviterClients({slug,nom}:{slug:string;nom:string}){
  </section>;
 }
 
-function Clients({d,aid,aller,exec}:Ctx){
- const [recherche,setRecherche]=useState(""),[ajout,setAjout]=useState(false);
+function Clients({d,aid,aller,exec,gerant,refresh}:Ctx){
+ const [recherche,setRecherche]=useState(""),[ajout,setAjout]=useState(false),[importer,setImport]=useState(false);
  const [f,setF]=useState({prenom:"",nom:"",telephone:"",sexe:"homme" as Client["sexe"]}),[busy,setBusy]=useState(false);
  const liste=d.clients.filter(c=>(c.prenom+" "+c.nom+" "+c.telephone).toLowerCase().includes(recherche.toLowerCase()));
  async function creer(){setBusy(true);try{const x=await exec({action:"client",atelier:aid,...f});setAjout(false);setF({prenom:"",nom:"",telephone:"",sexe:"homme"});if(x.id)aller({tab:"clients",c:x.id});}catch{/* message déjà affiché */}finally{setBusy(false);}}
  return <>
-  <Titre action={<button onClick={()=>setAjout(v=>!v)} className="btn-or px-4 py-2 text-sm"><Plus className="h-4 w-4"/>Ajouter</button>}>Clients <span className="text-muted-foreground">({d.clients.length})</span></Titre>
+  <Titre action={<div className="flex gap-2">{gerant&&<button onClick={()=>setImport(v=>!v)} className="btn-ligne px-3 py-2 text-sm" aria-label="Importer des clients"><Upload className="h-4 w-4"/></button>}<button onClick={()=>setAjout(v=>!v)} className="btn-or px-4 py-2 text-sm"><Plus className="h-4 w-4"/>Ajouter</button></div>}>Clients <span className="text-muted-foreground">({d.clients.length})</span></Titre>
   {ajout&&<Bloc titre="Nouveau client"><div className="grid grid-cols-2 gap-2"><input className="field" placeholder="Prénom" value={f.prenom} onChange={e=>setF({...f,prenom:e.target.value})}/><input className="field" placeholder="Nom" value={f.nom} onChange={e=>setF({...f,nom:e.target.value})}/></div><input className="field" inputMode="tel" placeholder="WhatsApp, ex. +22790000000" value={f.telephone} onChange={e=>setF({...f,telephone:e.target.value})}/><Segments valeur={f.sexe} options={[{v:"homme",l:"Homme"},{v:"femme",l:"Femme"}]} onChange={v=>setF({...f,sexe:v})}/><button className="btn-or w-full py-3" disabled={busy||!f.prenom.trim()||!f.nom.trim()} onClick={()=>void creer()}>Enregistrer</button></Bloc>}
+  {importer&&<ImportClients aid={aid} fini={()=>{setImport(false);refresh();}}/>}
   {d.clients.length>0&&<label className="relative block"><Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><input className="field !rounded-full pl-11" placeholder="Rechercher un client" value={recherche} onChange={e=>setRecherche(e.target.value)}/></label>}
   {liste.length?<Liste>{liste.map(c=>{const fiches=d.mesures.filter(f=>f.client_id===c.id),cmd=d.commandes.filter(o=>o.client_id===c.id),actives=cmd.filter(o=>!["livree","annulee"].includes(o.statut)).length;
    return <Ligne key={c.id} onClick={()=>aller({tab:"clients",c:c.id})} gauche={<Avatar nom={c.prenom+" "+c.nom} taille={44}/>} titre={c.prenom+" "+c.nom}
@@ -136,10 +140,11 @@ function NouvelleCommande({d,aid,gerant,c,exec,fermer}:{d:Carnet;aid:string;gera
 }
 
 function Commandes({d,aller}:Ctx){
- const [g,setG]=useState("traiter");
+ const [g,setG]=useState("traiter"),[planning,setPlanning]=useState(false);
  const groupe=GROUPES.find(x=>x.cle===g)!,liste=useMemo(()=>d.commandes.filter(o=>groupe.statuts.includes(o.statut)).sort((a,b)=>Number(!!b.prioritaire)-Number(!!a.prioritaire)||a.date_promise.localeCompare(b.date_promise)),[d.commandes,groupe]);
+ if(planning)return <><Titre action={<button className="btn-ligne px-3 py-2 text-sm" onClick={()=>setPlanning(false)}>Liste</button>}>Planning</Titre><Planning d={d} aller={aller}/></>;
  return <>
-  <Titre>Commandes</Titre>
+  <Titre action={<button className="btn-ligne px-3 py-2 text-sm" onClick={()=>setPlanning(true)}><CalendarDays className="h-4 w-4"/>Planning</button>}>Commandes</Titre>
   <Segments valeur={g} options={GROUPES.map(x=>({v:x.cle,l:x.titre,n:d.commandes.filter(o=>x.statuts.includes(o.statut)).length}))} onChange={setG}/>
   {liste.length?<Liste>{liste.map(o=><LigneCommande key={o.id} d={d} o={o} aller={aller}/>)}</Liste>:<Vide icone={<ClipboardList/>} titre={"Aucune commande "+groupe.titre.toLowerCase()} texte={g==="traiter"?"Les demandes envoyées par vos clients depuis l'application arrivent ici.":"Rien dans cette catégorie pour le moment."}/>}
  </>;
@@ -162,4 +167,33 @@ function DetailCommande({d,aid,gerant,aller,exec,refresh,mesurer,o}:Ctx&{o:Comma
   <Bloc titre="Messages"><Discussion messages={d.messages.filter(m=>m.commande_id===o.id)} moiAtelier onEnvoyer={async t=>{await exec({action:"message",atelier:aid,commande:o.id,corps:t});}}/></Bloc>
   {o.broderie_item_id&&<Link to="/catalogue" className="flex items-center justify-center gap-2 text-sm text-muted-foreground"><Store className="h-4 w-4"/>Voir le catalogue</Link>}
  </>;
+}
+
+/** Planning de production : commandes en cours regroupées par semaine de livraison promise. */
+function Planning({d,aller}:{d:Carnet;aller:(n:Nav)=>void}){
+ const today=aujourdhui(),lundi=(s:string)=>{const x=new Date(s+"T12:00:00Z");x.setUTCDate(x.getUTCDate()-(x.getUTCDay()+6)%7);return x.toISOString().slice(0,10);};
+ const cetteSemaine=lundi(today),prochaine=(()=>{const x=new Date(cetteSemaine+"T12:00:00Z");x.setUTCDate(x.getUTCDate()+7);return x.toISOString().slice(0,10);})();
+ const actives=d.commandes.filter(o=>!["livree","annulee","nouvelle","etude","precisions","devis"].includes(o.statut)).sort((a,b)=>a.date_promise.localeCompare(b.date_promise)||Number(!!b.prioritaire)-Number(!!a.prioritaire));
+ const groupes=new Map<string,Commande[]>();
+ for(const o of actives){const k=o.date_promise<today&&o.statut!=="prete"?"retard":lundi(o.date_promise);groupes.set(k,[...(groupes.get(k)??[]),o]);}
+ const titre=(k:string)=>k==="retard"?"En retard":k===cetteSemaine?"Cette semaine":k===prochaine?"Semaine prochaine":k<cetteSemaine?"Prêtes, à livrer":"Semaine du "+new Date(k+"T12:00:00").toLocaleDateString("fr-FR",{day:"numeric",month:"long"});
+ const cles=[...groupes.keys()].sort((a,b)=>a==="retard"?-1:b==="retard"?1:a.localeCompare(b));
+ if(!actives.length)return <Vide icone={<CalendarDays/>} titre="Aucune commande en production" texte="Les commandes confirmées apparaîtront ici, classées par date de livraison promise."/>;
+ return <div className="space-y-5">{cles.map(k=>{const l=groupes.get(k)!;return <div key={k} className="space-y-2"><div className="flex items-baseline justify-between"><h2 className={"font-bold "+(k==="retard"?"text-rose-300":"")}>{titre(k)}</h2><span className="text-sm text-muted-foreground">{l.length} commande{l.length>1?"s":""}</span></div><Liste>{l.map(o=><LigneCommande key={o.id} d={d} o={o} aller={aller}/>)}</Liste></div>;})}</div>;
+}
+
+/** Import des anciens clients par copier-coller : une ligne par client. Aucun compte n'est rattaché. */
+function ImportClients({aid,fini}:{aid:string;fini:()=>void}){
+ const [texte,setTexte]=useState(""),[busy,setBusy]=useState(false);
+ const lignes=texte.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>{const p=l.split(/[;,\t]/).map(x=>x.trim());const noms=(p[0]??"").split(/\s+/);const sx=(p[2]??"").toLowerCase();
+  const sexe:"homme"|"femme"|null=sx.startsWith("f")?"femme":sx.startsWith("h")||sx.startsWith("m")?"homme":null;const telephone=(p[1]??"").replace(/[^0-9+]/g,"");
+  return {ok:noms.length>=2&&/^\+?[0-9]{7,15}$/.test(telephone)&&!!sexe,prenom:noms[0]??"",nom:noms.slice(1).join(" "),telephone,sexe:sexe??"homme",brut:l};});
+ const valides=lignes.filter(l=>l.ok),rejets=lignes.filter(l=>!l.ok);
+ async function go(){setBusy(true);try{const r=await agirSaaS<{importes:number}>({action:"import_clients",atelier:aid,clients:valides.slice(0,500).map(({prenom,nom,telephone,sexe})=>({prenom,nom,telephone,sexe}))});const ign=Math.min(valides.length,500)-r.importes;toast.success(r.importes+" client(s) importé(s)"+(ign?" · "+ign+" déjà présent(s)":""));fini();}catch(e){toast.error(e instanceof Error?e.message:"Import impossible");}finally{setBusy(false);}}
+ return <Bloc titre="Importer vos anciens clients"><p className="text-sm text-muted-foreground">Une ligne par client : <b>Prénom Nom ; téléphone ; H ou F</b>. Vous pouvez coller une colonne copiée depuis Excel ou votre carnet. Les numéros déjà présents sont ignorés.</p>
+  <textarea className="field min-h-36 font-mono text-xs" placeholder={"Aïcha Moussa ; 90 12 34 56 ; F\nIbrahim Saley ; +227 96 00 00 00 ; H"} value={texte} onChange={e=>setTexte(e.target.value)}/>
+  {lignes.length>0&&<p className="text-sm">{valides.length} ligne(s) prête(s){rejets.length?<span className="text-rose-300"> · {rejets.length} à corriger</span>:null}</p>}
+  {rejets.length>0&&<ul className="text-xs text-rose-300">{rejets.slice(0,5).map((r,i)=><li key={i}>{r.brut}</li>)}</ul>}
+  {valides.length>500&&<p className="text-xs text-muted-foreground">Seules les 500 premières lignes seront importées ; relancez pour la suite.</p>}
+  <button className="btn-or w-full py-3" disabled={busy||!valides.length} onClick={()=>void go()}>Importer {valides.length?valides.length+" client(s)":""}</button></Bloc>;
 }
