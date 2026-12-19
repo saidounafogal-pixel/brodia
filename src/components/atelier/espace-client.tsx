@@ -1,3 +1,4 @@
+import {GalerieModele,type Vue} from "@/components/galerie-modele";
 import {agirSaaS} from "@/lib/atelier/saas";
 import {CarteModele} from "@/components/carte-modele";
 import {useMemo,useState} from "react";
@@ -59,17 +60,16 @@ function Catalogue({atelier,m,aller,apresCommande,apercu=false}:{atelier:MonAtel
 
 function FicheModele({carte,atelier,vueInitiale,retour,apresCommande,apercu}:{carte:Carte;atelier:MonAtelier;vueInitiale:"tenue"|"broderie";retour:()=>void;apresCommande:()=>void;apercu:boolean}){
  const {m,tenue}=carte,qc=useQueryClient();
- const [vue,setVue]=useState<"tenue"|"broderie">(tenue&&vueInitiale==="tenue"?"tenue":"broderie");
  const [tissu,setTissu]=useState<string>(TISSUS[0]),[couleur,setCouleur]=useState<string>(COULEURS[0].hex),[fil,setFil]=useState<string>((m.threads?.[0] as string|undefined)?.toLowerCase()??FILS[0].hex),[note,setNote]=useState("");
  const [requete]=useState(()=>crypto.randomUUID()),[busy,setBusy]=useState(false),[envoye,setEnvoye]=useState("");
  const fils=[...new Set([...(m.threads??[]).map(x=>String(x).toLowerCase()),...FILS.map(f=>f.hex)])].slice(0,7);
  async function commander(){setBusy(true);try{const r=JSON.parse(await commanderModele({data:{modele:m.id,atelier:atelier.id,requete,tissu,couleur,fil:/^#[0-9a-f]{6}$/i.test(fil)?fil:FILS[0].hex,note}})) as {numero:string};setEnvoye(r.numero);void qc.invalidateQueries({queryKey:["carnet"]});}catch(e){toast.error(e instanceof Error?e.message:"Commande impossible");}finally{setBusy(false);}}
  if(envoye)return <div className="space-y-5 py-6 text-center"><div className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-primary text-primary-foreground"><Check className="h-10 w-10"/></div><h1 className="font-display text-2xl font-bold">Commande envoyée</h1><p className="text-muted-foreground">{atelier.nom} a reçu votre commande {envoye}. Vous serez prévenu dès qu'elle est étudiée.</p><button className="btn-or w-full py-3.5" onClick={apresCommande}>Suivre ma commande</button><button className="btn-ligne w-full py-3" onClick={retour}>Voir d'autres modèles</button></div>;
- const img=vue==="tenue"&&tenue?tenue:m.preview_path??"";
+ const tenueVue:Vue[]=tenue?[{src:tenue,label:"Tenue portée",couvrir:true}]:[],brodVue:Vue[]=m.preview_path?[{src:m.preview_path,label:"Broderie seule",couvrir:false}]:[];
+ const vues=vueInitiale==="tenue"?[...tenueVue,...brodVue]:[...brodVue,...tenueVue];
  return <>
   <Retour onClick={retour} label="Modèles"/>
-  <div className={"overflow-hidden rounded-3xl border border-white/[.08] "+(vue==="tenue"&&tenue?"":"bg-[#101422] p-4")}><img src={img} alt={m.title} className={"mx-auto max-h-[62vh] w-full "+(vue==="tenue"&&tenue?"object-cover":"object-contain")}/></div>
-  {tenue&&<Segments valeur={vue} options={[{v:"tenue",l:"Tenue portée"},{v:"broderie",l:"Broderie seule"}]} onChange={setVue}/>}
+  <GalerieModele vues={vues}/>
   <div><h1 className="font-display text-[26px] font-bold leading-tight">{m.title}</h1>{m.description&&<p className="mt-1 text-[15px] text-muted-foreground">{m.description}</p>}</div>
   <Bloc titre="Votre tenue">
    <div className="space-y-2"><p className="text-sm font-semibold">Tissu</p><div className="flex flex-wrap gap-2">{TISSUS.map(t=><button key={t} onClick={()=>setTissu(t)} aria-pressed={tissu===t} className={"rounded-full px-3.5 py-2 text-[13px] font-semibold transition "+(tissu===t?"bg-primary text-primary-foreground":"bg-white/[.05] text-muted-foreground")}>{t}</button>)}</div></div>
