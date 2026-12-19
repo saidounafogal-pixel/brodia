@@ -1,6 +1,6 @@
 import {memoriserCampagne} from "@/lib/atelier/campagne";
 import {createFileRoute,Link,useNavigate} from "@tanstack/react-router";
-import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
+import {createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
 import {ArrowRight,Check,ClipboardList,MapPin,MessageCircle,Ruler,Scissors,Search,Shirt,Sparkles,Store,Wallet,Flag,Play,Inbox} from "lucide-react";
 import {Logo} from "@/components/Logo";
 import {useSession} from "@/hooks/use-session";
@@ -17,6 +17,16 @@ const useIso=typeof window==="undefined"?useEffect:useLayoutEffect;
 /** Facteur de réduction : 1 sur grand écran, largeur de l'écran / 1200 sur téléphone et tablette. */
 function useEchelle(){const [k,setK]=useState<number|null>(null);useIso(()=>{const f=()=>setK(Math.min(1,document.documentElement.clientWidth/LARGEUR_MAQUETTE));f();window.addEventListener("resize",f);return ()=>window.removeEventListener("resize",f);},[]);return k;}
 
+const Echelle=createContext(1);
+/**
+ * Seuls les boutons « Commencer » compensent en partie la réduction de la page :
+ * sur téléphone ils restent grands et faciles à toucher.
+ */
+function BoutonCommencer({onClick,className,max=2.4,children}:{onClick:()=>void;className:string;max?:number;children:ReactNode}){
+ const k=useContext(Echelle),z=Math.min(max,1/k);
+ return <button onClick={onClick} style={{zoom:z}} className={"btn-or "+className}>{children}</button>;
+}
+
 function Accueil(){
  const session=useSession(),nav=useNavigate(),tenues=useTenues(),[choix,setChoix]=useState(false);
  useEffect(memoriserCampagne,[]);
@@ -26,7 +36,7 @@ function Accueil(){
  const commencer=()=>setChoix(true),k=useEchelle();
  return <div className="relative min-h-screen overflow-x-clip">
   <Brume/>
-  <div style={{zoom:k??1,visibility:k==null?"hidden":undefined}}>
+  <Echelle.Provider value={k??1}><div style={{zoom:k??1,visibility:k==null?"hidden":undefined}}>
   <Entete commencer={commencer}/>
   <main>
    <Hero photos={photos} commencer={commencer}/>
@@ -36,7 +46,7 @@ function Accueil(){
    <Final commencer={commencer}/>
   </main>
   <Pied/>
-  </div>
+  </div></Echelle.Provider>
   {choix&&<ChoixProfil onFermer={()=>setChoix(false)}/>}
  </div>;
 }
@@ -56,7 +66,7 @@ function Entete({commencer}:{commencer:()=>void}){
    <nav className="flex items-center gap-1 rounded-full border border-white/10 bg-white/[.03] p-1 text-sm font-semibold backdrop-blur">
     {[["#modeles","Modèles"],["#comment","Comment ça marche"],["#ateliers","Pour les ateliers"]].map(([h,l])=><a key={h} href={h} className="rounded-full px-4 py-2 text-muted-foreground transition hover:bg-white/5 hover:text-foreground">{l}</a>)}
    </nav>
-   <div className="flex items-center gap-2"><Link to="/auth" search={{mode:"login"}} className="block rounded-full px-4 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground">Connexion</Link><button onClick={commencer} className="btn-or rounded-full px-5 py-2.5 text-sm">Commencer</button></div>
+   <div className="flex items-center gap-2"><Link to="/auth" search={{mode:"login"}} className="block rounded-full px-4 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground">Connexion</Link><BoutonCommencer onClick={commencer} max={1.8} className="rounded-full px-6 py-3 text-base">Commencer</BoutonCommencer></div>
   </div>
  </header>;
 }
@@ -68,7 +78,7 @@ function Hero({photos,commencer}:{photos:{src:string;titre:string}[];commencer:(
    <p className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-primary"><Sparkles className="h-3.5 w-3.5"/>Couture sur mesure · Niger</p>
    <h1 className="font-display text-7xl font-bold leading-[1.02]">La couture africaine, <span className="neon-text">à portée de main.</span></h1>
    <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">Choisissez une tenue brodée, confiez-la à un atelier près de chez vous et suivez sa confection jusqu'à la livraison. Ateliers : clients, mesures, commandes et finances réunis dans une seule application.</p>
-   <div className="flex flex-wrap gap-3"><button onClick={commencer} className="btn-or rounded-2xl px-7 py-4 text-lg">Commencer <ArrowRight className="h-5 w-5"/></button><Link to="/catalogue" className="btn-ligne rounded-2xl px-7 py-4 text-lg">Voir les modèles</Link></div>
+   <div className="flex flex-wrap items-center gap-4"><BoutonCommencer onClick={commencer} className="rounded-[1.4rem] px-11 py-6 text-2xl shadow-[0_0_50px_-6px_oklch(0.7_0.19_45/0.9)]">Commencer <ArrowRight className="h-7 w-7"/></BoutonCommencer><Link to="/catalogue" className="btn-ligne rounded-2xl px-7 py-4 text-lg">Voir les modèles</Link></div>
    <ul className="flex flex-wrap gap-x-6 gap-y-2 pt-2 text-sm text-muted-foreground">{["Compte client gratuit","Mesures gardées par l'atelier","Suivi en 3 étapes"].map(t=><li key={t} className="flex items-center gap-2"><Check className="h-4 w-4 text-primary"/>{t}</li>)}</ul>
   </div>
   <div className="relative mx-auto h-[36rem] w-full max-w-md">
@@ -143,7 +153,7 @@ function Final({commencer}:{commencer:()=>void}){
    <div aria-hidden className="animate-brume pointer-events-none absolute -bottom-1/2 left-1/2 h-[30rem] w-[30rem] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,oklch(0.68_0.21_42/0.5),transparent_65%)] blur-3xl"/>
    <h2 className="relative font-display text-5xl font-bold">Prêt à <span className="neon-text">commencer</span> ?</h2>
    <p className="relative mx-auto mt-4 max-w-xl text-muted-foreground">Créez votre compte en une minute, que vous cherchiez une tenue ou que vous teniez un atelier.</p>
-   <button onClick={commencer} className="btn-or relative mt-8 rounded-2xl px-8 py-4 text-lg"><Play className="h-5 w-5"/>Commencer</button>
+   <div className="relative mt-8 flex justify-center"><BoutonCommencer onClick={commencer} className="rounded-[1.4rem] px-11 py-6 text-2xl shadow-[0_0_50px_-6px_oklch(0.7_0.19_45/0.9)]"><Play className="h-7 w-7"/>Commencer</BoutonCommencer></div>
   </div>
  </section>;
 }
