@@ -40,98 +40,95 @@ function Brume(){return <div aria-hidden className="pointer-events-none absolute
  <div className="absolute inset-0 bg-[radial-gradient(oklch(1_0_0/0.05)_1px,transparent_1px)] [background-size:28px_28px] [mask-image:linear-gradient(to_bottom,black,transparent_80%)]"/>
 </div>;}
 
+/*
+ * La landing garde la même structure sur tous les écrans (colonnes côte à côte) :
+ * les tailles suivent la largeur de l'écran (clamp + vw), et seuls le logo, les grands titres,
+ * les images et les boutons sont affichés.
+ */
+const BORD="px-[clamp(0.9rem,4vw,2.5rem)]";
+const LARGE="mx-auto max-w-6xl "+BORD;
+const T2="font-display font-bold leading-[1.05] text-[clamp(1.25rem,5.2vw,3.2rem)]";
+
 function Entete({commencer}:{commencer:()=>void}){
  const [haut,setHaut]=useState(true);
  useEffect(()=>{const f=()=>setHaut(window.scrollY<12);f();window.addEventListener("scroll",f,{passive:true});return ()=>window.removeEventListener("scroll",f);},[]);
  return <header className={"sticky top-0 z-40 transition-all duration-300 "+(haut?"":"border-b border-white/[.06] bg-[oklch(0.1_0.006_45/0.72)] backdrop-blur-xl")}>
-  <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-4">
+  <div className={LARGE+" flex items-center justify-between gap-3 py-[clamp(0.6rem,2.2vw,1rem)]"}>
    <Logo/>
-   <nav className="hidden items-center gap-1 rounded-full border border-white/10 bg-white/[.03] p-1 text-sm font-semibold backdrop-blur md:flex">
-    {[["#modeles","Modèles"],["#comment","Comment ça marche"],["#ateliers","Pour les ateliers"]].map(([h,l])=><a key={h} href={h} className="rounded-full px-4 py-2 text-muted-foreground transition hover:bg-white/5 hover:text-foreground">{l}</a>)}
-   </nav>
-   <div className="flex items-center gap-2"><Link to="/auth" search={{mode:"login"}} className="hidden rounded-full px-4 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground sm:block">Connexion</Link><button onClick={commencer} className="btn-or rounded-full px-5 py-2.5 text-sm">Commencer</button></div>
+   <div className="flex items-center gap-2"><Link to="/auth" search={{mode:"login"}} className="hidden rounded-full px-4 py-2 text-sm font-semibold text-muted-foreground hover:text-foreground md:block">Connexion</Link><button onClick={commencer} className="btn-or rounded-full px-[clamp(0.9rem,3.5vw,1.4rem)] py-[clamp(0.45rem,1.6vw,0.7rem)] text-[clamp(0.8rem,2.8vw,0.95rem)]">Commencer</button></div>
   </div>
  </header>;
 }
 
-/** Accueil : uniquement le grand titre, des polaroïds superposés et un grand bouton « Commencer », même composition sur téléphone et sur ordinateur. */
 function Hero({photos,commencer}:{photos:{src:string;titre:string}[];commencer:()=>void}){
  const [a,b,c]=[photos[0],photos[1],photos[2]];
- return <section className="relative mx-auto max-w-6xl px-5 pb-14 pt-2 sm:pt-8 lg:grid lg:min-h-[80vh] lg:grid-cols-[1fr_1.05fr] lg:items-center lg:gap-6 lg:pb-24">
-  <div className="relative z-20 animate-float-in text-center lg:text-left">
-   <h1 className="font-display text-[3.1rem] font-bold leading-[0.98] drop-shadow-[0_6px_30px_rgba(0,0,0,.9)] sm:text-7xl lg:text-[5.4rem]">La couture africaine, <span className="neon-text">à portée de main.</span></h1>
-   <button onClick={commencer} className="btn-or mt-10 hidden rounded-[1.6rem] px-12 py-6 text-2xl lg:inline-flex">Commencer <ArrowRight className="h-7 w-7"/></button>
+ return <section className={LARGE+" grid grid-cols-[1.05fr_1fr] items-center gap-[clamp(0.5rem,3vw,2rem)] pb-[clamp(1.5rem,7vw,6rem)] pt-[clamp(0.5rem,3vw,2.5rem)]"}>
+  <div className="relative z-20 animate-float-in">
+   <h1 className="font-display font-bold leading-[0.98] text-[clamp(1.75rem,8.6vw,5.4rem)] drop-shadow-[0_6px_30px_rgba(0,0,0,.9)]">La couture africaine, <span className="neon-text">à portée de main.</span></h1>
+   <button onClick={commencer} className="btn-or mt-[clamp(1rem,5vw,2.75rem)] rounded-[clamp(0.9rem,3vw,1.6rem)] px-[clamp(1.1rem,5.5vw,3rem)] py-[clamp(0.75rem,3.4vw,1.5rem)] text-[clamp(1rem,4.6vw,1.6rem)]">Commencer <ArrowRight className="h-[1.1em] w-[1.1em]"/></button>
   </div>
-  <div className="relative mx-auto -mt-10 h-[27rem] w-full max-w-[24rem] sm:-mt-6 sm:h-[33rem] sm:max-w-md lg:mt-0 lg:h-[38rem] lg:max-w-none">
-   <div aria-hidden className="absolute left-1/2 top-1/2 h-[85%] w-[85%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,oklch(0.68_0.21_42/0.6),transparent_65%)] blur-3xl"/>
-   <Polaroid p={b} className="left-[-2%] top-[10%] w-[50%] [--r:-9deg]" delai="-2s"/>
-   <Polaroid p={c} className="right-[-2%] top-[4%] w-[50%] [--r:8deg]" delai="-4s"/>
-   <Polaroid p={a} className="left-1/2 top-[22%] z-10 w-[58%] -ml-[29%] [--r:-2deg]" delai="0s" avant/>
+  <div className="relative h-[clamp(14rem,68vw,38rem)]">
+   <div aria-hidden className="absolute left-1/2 top-1/2 h-[90%] w-[90%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,oklch(0.68_0.21_42/0.6),transparent_65%)] blur-3xl"/>
+   <Polaroid p={b} className="left-[-4%] top-[8%] w-[54%] [--r:-9deg]" delai="-2s"/>
+   <Polaroid p={c} className="right-[-4%] top-[2%] w-[54%] [--r:8deg]" delai="-4s"/>
+   <Polaroid p={a} className="left-1/2 top-[20%] z-10 -ml-[31%] w-[62%] [--r:-2deg]" delai="0s" avant/>
   </div>
-  <div className="relative z-20 -mt-6 lg:hidden"><button onClick={commencer} className="btn-or w-full rounded-[1.6rem] py-6 text-2xl">Commencer <ArrowRight className="h-7 w-7"/></button></div>
  </section>;
 }
 /** Photo façon polaroïd : cadre clair, marge basse plus large, légère inclinaison qui flotte. */
 function Polaroid({p,className,delai,avant}:{p:{src:string;titre:string}|undefined;className:string;delai:string;avant?:boolean}){
- return <figure className={"absolute animate-flotte rounded-[6px] bg-[#f4efe8] p-2 pb-9 shadow-[0_40px_70px_-25px_rgba(0,0,0,.95),0_0_0_1px_rgba(0,0,0,.2)] sm:p-2.5 sm:pb-12 "+(avant?"shadow-[0_0_60px_-10px_oklch(0.7_0.19_45/0.7),0_40px_70px_-25px_rgba(0,0,0,.95)] ":"")+className} style={{animationDelay:delai}}>
+ return <figure className={"absolute animate-flotte rounded-[4px] bg-[#f4efe8] p-[4%] pb-[16%] "+(avant?"shadow-[0_0_60px_-10px_oklch(0.7_0.19_45/0.7),0_30px_60px_-25px_rgba(0,0,0,.95)] ":"shadow-[0_30px_60px_-25px_rgba(0,0,0,.95),0_0_0_1px_rgba(0,0,0,.2)] ")+className} style={{animationDelay:delai}}>
   {p?<img src={p.src} alt={p.titre} className="aspect-[3/4] w-full rounded-[2px] object-cover object-top" loading="eager"/>:<div className="aspect-[3/4] w-full rounded-[2px] bg-[linear-gradient(160deg,oklch(0.3_0.03_45),oklch(0.16_0.01_45))]"/>}
  </figure>;
 }
 
 function Defile({photos}:{photos:{src:string;titre:string}[]}){
  const l=[...photos.slice(0,10),...photos.slice(0,10)];
- return <section id="modeles" className="scroll-mt-24 py-10">
-  <div className="reveal mx-auto mb-8 flex max-w-6xl flex-wrap items-end justify-between gap-4 px-5"><Titre sur="La collection" titre={<>Des modèles brodés, <span className="neon-text">prêts à coudre</span></>}/><Link to="/catalogue" className="btn-ligne rounded-full px-5 py-2.5 text-sm">Tout le catalogue <ArrowRight className="h-4 w-4"/></Link></div>
-  <div className="relative overflow-hidden [mask-image:linear-gradient(90deg,transparent,black_8%,black_92%,transparent)]">
-   <div className="flex w-max animate-defile gap-4 hover:[animation-play-state:paused]">{l.map((p,i)=><Link key={i} to="/catalogue" className="group relative w-48 shrink-0 overflow-hidden rounded-[1.5rem] border border-white/10 sm:w-60"><img src={p.src} alt={p.titre} loading="lazy" className="aspect-[3/4] w-full object-cover object-top transition duration-700 group-hover:scale-105"/><div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent p-3 pt-10"><p className="line-clamp-1 text-sm font-semibold">{p.titre}</p></div></Link>)}</div>
+ return <section id="modeles" className="scroll-mt-24 py-[clamp(1rem,4vw,2.5rem)]">
+  <div className={"reveal "+LARGE+" mb-[clamp(0.8rem,3vw,2rem)]"}><h2 className={T2}>Des modèles brodés, <span className="neon-text">prêts à coudre</span></h2></div>
+  <div className="relative overflow-hidden [mask-image:linear-gradient(90deg,transparent,black_6%,black_94%,transparent)]">
+   <div className="flex w-max animate-defile gap-[clamp(0.5rem,1.6vw,1rem)] hover:[animation-play-state:paused]">{l.map((p,i)=><Link key={i} to="/catalogue" className="group relative w-[clamp(6.5rem,24vw,15rem)] shrink-0 overflow-hidden rounded-[clamp(0.7rem,2.5vw,1.5rem)] border border-[oklch(0.72_0.19_45/0.3)] shadow-[0_0_30px_-14px_oklch(0.7_0.19_45/0.6)]"><img src={p.src} alt={p.titre} loading="lazy" className="aspect-[3/4] w-full object-cover object-top transition duration-700 group-hover:scale-105"/></Link>)}</div>
   </div>
  </section>;
 }
 
-function Titre({sur,titre,centre}:{sur:string;titre:ReactNode;centre?:boolean}){return <div className={centre?"mx-auto max-w-2xl text-center":""}><p className="mb-3 text-xs font-bold uppercase tracking-[0.22em] text-primary">{sur}</p><h2 className="font-display text-3xl font-bold leading-tight sm:text-5xl">{titre}</h2></div>;}
-
 function Etapes(){
- const e=[{i:Search,t:"Choisissez votre tenue",p:"Parcourez les modèles brodés, portés et photographiés."},{i:Store,t:"Choisissez votre atelier",p:"Un atelier vérifié près de chez vous prend vos mesures."},{i:Flag,t:"Suivez la confection",p:"Reçue, en confection, terminée : vous êtes prévenu à chaque étape."}];
- return <section id="comment" className="mx-auto max-w-6xl scroll-mt-24 px-5 py-20">
-  <div className="reveal"><Titre centre sur="Comment ça marche" titre={<>Votre tenue en <span className="neon-text">trois étapes</span></>}/></div>
-  <div className="foyer relative mt-14 grid gap-5 md:grid-cols-3">
-   <div aria-hidden className="absolute left-[16%] right-[16%] top-10 hidden h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent md:block"/>
-   {e.map(({i:I,t,p},k)=><div key={t} className="reveal braise p-6 text-center" style={{transitionDelay:`${k*120}ms`}}>
-    <span className="relative mx-auto grid h-20 w-20 place-items-center rounded-full border border-primary/40 bg-[oklch(0.12_0.008_45)] text-primary shadow-[0_0_40px_-8px_oklch(0.7_0.19_45/0.7)]"><I className="h-8 w-8"/><span className="absolute -right-1 -top-1 grid h-7 w-7 place-items-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{k+1}</span></span>
-    <h3 className="mt-5 font-display text-xl font-bold">{t}</h3><p className="mt-2 text-sm text-muted-foreground">{p}</p>
+ const e=[{i:Search,t:"Choisissez",u:"votre tenue"},{i:Store,t:"Choisissez",u:"votre atelier"},{i:Flag,t:"Suivez",u:"la confection"}];
+ return <section id="comment" className={LARGE+" scroll-mt-24 py-[clamp(1.5rem,6vw,5rem)]"}>
+  <h2 className={"reveal text-center "+T2}>Votre tenue en <span className="neon-text">trois étapes</span></h2>
+  <div className="foyer mt-[clamp(1rem,5vw,3.5rem)] grid grid-cols-3 gap-[clamp(0.45rem,2vw,1.25rem)]">
+   {e.map(({i:I,t,u},k)=><div key={u} className="reveal braise flex flex-col items-center p-[clamp(0.6rem,3vw,1.75rem)] text-center" style={{transitionDelay:`${k*120}ms`}}>
+    <span className="icone-braise relative h-[clamp(2.4rem,11vw,5rem)] w-[clamp(2.4rem,11vw,5rem)] rounded-[clamp(0.7rem,3vw,1.25rem)]"><I className="h-1/2 w-1/2"/><span className="absolute -right-[0.4em] -top-[0.4em] grid h-[1.6em] w-[1.6em] place-items-center rounded-full bg-[oklch(0.12_0.008_45)] text-[clamp(0.6rem,2.4vw,0.9rem)] font-bold text-primary ring-1 ring-primary/60">{k+1}</span></span>
+    <h3 className="mt-[clamp(0.5rem,2.4vw,1.25rem)] font-display font-bold leading-tight text-[clamp(0.8rem,3.4vw,1.35rem)]">{t} <span className="text-primary">{u}</span></h3>
    </div>)}
   </div>
  </section>;
 }
 
 function Ateliers({commencer}:{commencer:()=>void}){
- const f=[{i:Ruler,t:"Clients et mesures",p:"Chaque client avec ses mensurations, vos propres mesures, saisie rapide."},{i:ClipboardList,t:"Commandes simples",p:"Commencer, terminer, livrer : le client est prévenu automatiquement."},{i:MessageCircle,t:"Messagerie",p:"Échangez avec vos clients dans l'application, sans perdre le fil."},{i:MapPin,t:"Carte de l'atelier",p:"Envoyez votre position et l'itinéraire en un geste."},{i:Wallet,t:"Finances",p:"Paiements, dépenses, restes à encaisser, reçus et rapports."},{i:Shirt,t:"Broderies prêtes",p:"Fichiers DST pour vos machines, à partir du catalogue BrodIA."}];
- return <section id="ateliers" className="relative scroll-mt-24 py-20">
-  <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-[40rem] w-[60rem] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse,oklch(0.6_0.2_40/0.16),transparent_65%)] blur-3xl"/>
-  <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 lg:grid-cols-[1fr_1.1fr]">
-   <div className="reveal space-y-6">
-    <Titre sur="Pour les ateliers" titre={<>Tout votre atelier dans <span className="neon-text">une seule application</span></>}/>
-    <p className="text-lg text-muted-foreground">Vos clients installent l'application à partir de votre lien et commandent chez vous. Vous gardez la main sur tout : mesures, délais, paiements et échanges.</p>
-    <button onClick={commencer} className="btn-or rounded-2xl px-7 py-4 text-lg">Créer mon atelier <ArrowRight className="h-5 w-5"/></button>
+ const f=[{i:Ruler,t:"Clients",u:"et mesures"},{i:ClipboardList,t:"Commandes",u:"simplifiées"},{i:MessageCircle,t:"Messagerie",u:"clients"},{i:MapPin,t:"Carte",u:"de l'atelier"},{i:Wallet,t:"Finances",u:"et reçus"},{i:Shirt,t:"Broderies",u:"prêtes"}];
+ return <section id="ateliers" className="relative scroll-mt-24 py-[clamp(1.5rem,6vw,5rem)]">
+  <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-[80%] w-[90%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(ellipse,oklch(0.6_0.2_40/0.16),transparent_65%)] blur-3xl"/>
+  <div className={LARGE+" relative grid grid-cols-[0.9fr_1.1fr] items-center gap-[clamp(0.75rem,4vw,3rem)]"}>
+   <div className="reveal">
+    <h2 className={T2}>Tout votre atelier dans <span className="neon-text">une seule application</span></h2>
+    <button onClick={commencer} className="btn-or mt-[clamp(0.9rem,4vw,2rem)] rounded-[clamp(0.8rem,2.6vw,1.2rem)] px-[clamp(0.8rem,4vw,1.75rem)] py-[clamp(0.6rem,2.6vw,1rem)] text-[clamp(0.8rem,3.4vw,1.15rem)]">Créer mon atelier <ArrowRight className="h-[1.1em] w-[1.1em]"/></button>
    </div>
-   <div className="foyer grid grid-cols-2 gap-3 sm:gap-4">{f.map(({i:I,t,p},k)=><div key={t} className="reveal braise p-4 text-center sm:p-5" style={{transitionDelay:`${k*70}ms`}}>
-    <span className="icone-braise mx-auto h-14 w-14"><I className="h-7 w-7"/></span>
-    <h3 className="mt-4 font-bold"><span>{t.split(" ")[0]}</span> <span className="text-primary">{t.split(" ").slice(1).join(" ")}</span></h3><p className="mt-1 text-xs text-muted-foreground sm:text-sm">{p}</p>
+   <div className="foyer grid grid-cols-2 gap-[clamp(0.4rem,1.8vw,1rem)]">{f.map(({i:I,t,u},k)=><div key={t} className="reveal braise flex flex-col items-center p-[clamp(0.5rem,2.4vw,1.25rem)] text-center" style={{transitionDelay:`${k*70}ms`}}>
+    <span className="icone-braise h-[clamp(1.9rem,8.5vw,3.5rem)] w-[clamp(1.9rem,8.5vw,3.5rem)] rounded-[clamp(0.55rem,2.2vw,1rem)]"><I className="h-1/2 w-1/2"/></span>
+    <h3 className="mt-[clamp(0.35rem,1.8vw,1rem)] font-bold leading-tight text-[clamp(0.66rem,2.9vw,1.05rem)]">{t} <span className="text-primary">{u}</span></h3>
    </div>)}</div>
   </div>
  </section>;
 }
 
 function Final({commencer}:{commencer:()=>void}){
- const ref=useRef<HTMLDivElement>(null);
- return <section className="mx-auto max-w-6xl px-5 pb-20 pt-6">
-  <div ref={ref} className="reveal relative overflow-hidden rounded-[2.25rem] border border-primary/30 bg-[linear-gradient(160deg,oklch(0.18_0.02_45),oklch(0.11_0.008_45))] px-6 py-14 text-center sm:px-12 sm:py-20">
-   <div aria-hidden className="animate-brume pointer-events-none absolute -bottom-1/2 left-1/2 h-[30rem] w-[30rem] -translate-x-1/2 rounded-full bg-[radial-gradient(circle,oklch(0.68_0.21_42/0.5),transparent_65%)] blur-3xl"/>
-   <h2 className="relative font-display text-3xl font-bold sm:text-5xl">Prêt à <span className="neon-text">commencer</span> ?</h2>
-   <p className="relative mx-auto mt-4 max-w-xl text-muted-foreground">Créez votre compte en une minute, que vous cherchiez une tenue ou que vous teniez un atelier.</p>
-   <button onClick={commencer} className="btn-or relative mt-8 rounded-2xl px-8 py-4 text-lg"><Play className="h-5 w-5"/>Commencer</button>
+ return <section className={LARGE+" pb-[clamp(1.5rem,6vw,5rem)] pt-[clamp(0.5rem,2vw,1.5rem)]"}>
+  <div className="reveal braise overflow-hidden px-[clamp(1rem,5vw,3rem)] py-[clamp(1.75rem,8vw,5rem)] text-center">
+   <h2 className={"relative "+T2}>Prêt à <span className="neon-text">commencer</span> ?</h2>
+   <button onClick={commencer} className="btn-or relative mt-[clamp(1rem,4.5vw,2rem)] rounded-[clamp(0.9rem,3vw,1.4rem)] px-[clamp(1.4rem,6vw,2.5rem)] py-[clamp(0.8rem,3.2vw,1.1rem)] text-[clamp(1rem,4.2vw,1.25rem)]"><Play className="h-[1em] w-[1em]"/>Commencer</button>
   </div>
  </section>;
 }
 
-function Pied(){return <footer className="border-t border-white/[.06]"><div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-8 text-sm text-muted-foreground sm:flex-row"><Logo/><p>Fait à Niamey pour les ateliers d'Afrique.</p><div className="flex gap-5"><Link to="/catalogue" className="hover:text-foreground">Modèles</Link><Link to="/auth" search={{mode:"login"}} className="hover:text-foreground">Connexion</Link></div></div></footer>;}
+function Pied(){return <footer className="border-t border-white/[.06]"><div className={LARGE+" flex items-center justify-between py-[clamp(1rem,4vw,2rem)]"}><Logo/><Link to="/auth" search={{mode:"login"}} className="text-[clamp(0.8rem,3vw,0.95rem)] font-semibold text-muted-foreground hover:text-foreground">Connexion</Link></div></footer>;}
