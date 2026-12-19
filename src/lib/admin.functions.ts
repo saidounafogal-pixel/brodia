@@ -479,3 +479,29 @@ export const adminImporterMaitre = createServerFn({method:"POST"})
     await journal(db,context.userId,"modele_maitre_importe",id,{formats:fichiers.map(f=>f.format)});
     return {id,slug};
   });
+
+// ---------------------------------------------------------------------------
+// Pilotage des ateliers et des commandes de couture (hors abonnements)
+// ---------------------------------------------------------------------------
+
+/** Activation, santé des ateliers, commandes de couture, régions et actions à traiter. */
+export const adminPilotage = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ jours: z.number().int().min(1).max(3650), region: z.string().regex(/^NE-\d$/).nullable(), tests: z.boolean() }).parse(i))
+  .handler(async ({ data, context }) => {
+    const db = await adminClient(context.userId);
+    const { data: r, error } = await (db.rpc as unknown as (n: string, a: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>)("admin_pilotage", { p: { jours: data.jours, region: data.region, tests: data.tests } });
+    if (error) throw new Error("Pilotage indisponible.");
+    return JSON.stringify(r);
+  });
+
+/** Marque ou démarque un atelier comme compte de test (exclu des statistiques par défaut). */
+export const adminAtelierTest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ atelier: z.string().uuid(), test: z.boolean() }).parse(i))
+  .handler(async ({ data, context }) => {
+    const db = await adminClient(context.userId);
+    const { error } = await (db.rpc as unknown as (n: string, a: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>)("admin_pilotage", { p: { action: "test", atelier: data.atelier, test: data.test } });
+    if (error) throw new Error("Modification impossible.");
+    return { ok: true };
+  });

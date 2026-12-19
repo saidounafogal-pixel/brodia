@@ -41,12 +41,12 @@ export function Evolution({ v, prec, inverse }: { v: number; prec: number; inver
   );
 }
 
-export function Kpi({ icon: I, label, valeur, sous, v, prec, accent }: { icon: LucideIcon; label: string; valeur: string; sous?: ReactNode; v?: number; prec?: number; accent?: boolean }) {
+export function Kpi({ icon: I, label, valeur, sous, v, prec, accent, inverse }: { icon: LucideIcon; label: string; valeur: string; sous?: ReactNode; v?: number; prec?: number; accent?: boolean; inverse?: boolean }) {
   return (
     <div className={`card-atelier p-4 ${accent ? "ring-1 ring-primary/40" : ""}`}>
       <div className="flex items-center justify-between">
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-primary/12 text-primary"><I className="h-[18px] w-[18px]" /></span>
-        {v !== undefined && prec !== undefined && <Evolution v={v} prec={prec} />}
+        {v !== undefined && prec !== undefined && <Evolution v={v} prec={prec} {...(inverse ? { inverse } : {})} />}
       </div>
       <p className="mt-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
       <p className="mt-0.5 font-display text-2xl font-bold leading-tight">{valeur}</p>

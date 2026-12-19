@@ -1,9 +1,9 @@
 import {AdminSaaS} from "@/components/atelier/saas-gestion";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
 import {
-  ArrowLeft, Globe2, LifeBuoy, BookOpen, Coins, Cpu, LayoutDashboard, Menu, RefreshCw, ScanLine, ScrollText, Settings, Users, Wallet, X, type LucideIcon,
+  Activity, ArrowLeft, Globe2, LifeBuoy, BookOpen, Coins, Cpu, LayoutDashboard, Menu, RefreshCw, ScanLine, ScrollText, Settings, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { LogoMark } from "@/components/Logo";
@@ -16,6 +16,7 @@ import { TenuesAdmin } from "@/components/admin/tenues";
 import { AteliersAdmin } from "@/components/admin/ateliers";
 import { SupportAdmin } from "@/components/admin/support";
 import { Carte, Chargement, Kpi, fcfa, nb, pct } from "@/components/admin/ui";
+import { ATraiter, PilotageAteliers } from "@/components/admin/pilotage";
 
 export const Route = createFileRoute("/admin")({
   ssr: false,
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/admin")({
 
 const SECTIONS: { k: string; label: string; icon: LucideIcon; periode?: boolean }[] = [
   { k: "vue", label: "Vue d'ensemble", icon: LayoutDashboard, periode: true },
+  { k: "pilotage", label: "Pilotage ateliers", icon: Activity, periode: true },
   { k: "argent", label: "Revenus et paiements", icon: Wallet, periode: true },
   { k: "clients", label: "Utilisateurs", icon: Users },
   { k: "ateliers", label: "Ateliers", icon: Users },
@@ -50,6 +52,7 @@ function Admin() {
   const [k, setK] = useState(() => { try { return new URLSearchParams(window.location.search).get("section") || "vue"; } catch { return "vue"; } });
   const [jours, setJours] = useState(30);
   const [menu, setMenu] = useState(false);
+  const qc = useQueryClient();
   const stats = useQuery({
     queryKey: ["admin-stats", jours], enabled: !!a?.admin,
     queryFn: async () => JSON.parse(await adminStats({ data: { jours } })) as Stats,
@@ -106,14 +109,14 @@ function Admin() {
                   <button key={p.j} onClick={() => setJours(p.j)} className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition sm:px-3 ${jours === p.j ? "bg-background text-foreground shadow" : "text-muted-foreground"}`}>{p.l}</button>
                 ))}
               </div>
-              <button onClick={() => stats.refetch()} className="rounded-xl border border-white/10 p-2" aria-label="Actualiser"><RefreshCw className={`h-4 w-4 ${stats.isFetching ? "animate-spin" : ""}`} /></button>
+              <button onClick={() => { void stats.refetch(); void qc.invalidateQueries({ queryKey: ["admin-pilotage"] }); }} className="rounded-xl border border-white/10 p-2" aria-label="Actualiser"><RefreshCw className={`h-4 w-4 ${stats.isFetching ? "animate-spin" : ""}`} /></button>
             </div>
           )}
         </header>
 
-        <AvecStats besoin={!!sec.periode} stats={stats.data} erreur={!!stats.error}>
+        <AvecStats besoin={!!sec.periode && k !== "pilotage"} stats={stats.data} erreur={!!stats.error}>
           {(s) => (<>
-            {k === "vue" && s && <VueEnsemble s={s} />}
+            {k === "vue" && s && <div className="space-y-4"><ATraiter jours={jours} aller={setK} /><VueEnsemble s={s} /></div>}
             {k === "argent" && s && <Argent s={s} />}
             {k === "numerisations" && s && <NumerisationsStats s={s} />}
             {k === "ia" && s && <div className="space-y-4"><SectionIA s={s} /><AppelsIA /></div>}
@@ -121,6 +124,7 @@ function Admin() {
             {k === "pays" && s && <SectionPays s={s} />}
           </>)}
         </AvecStats>
+        {k === "pilotage" && <PilotageAteliers jours={jours} aller={setK} />}
         {k === "clients" && <Clients />}
         {k === "ateliers" && <AteliersAdmin />}
         {k === "saas" && <AdminSaaS />}
