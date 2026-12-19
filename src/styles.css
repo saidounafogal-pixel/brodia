@@ -183,3 +183,14 @@
   .trace-couture { animation: none; stroke-dashoffset: 0; }
   .remplissage { animation: none; opacity: 1; }
 }
+
+/* Feuille de route : pulsation de l'étape en cours et célébration de fin. */
+@keyframes route-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--primary) 55%, transparent); } 70% { box-shadow: 0 0 0 14px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@keyframes route-fete { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+@keyframes route-onde { from { transform: scale(.8); opacity: .55; } to { transform: scale(1.9); opacity: 0; } }
+@keyframes route-flux { from { background-position: 0 0; } to { background-position: 28px 0; } }
+@utility animate-route-pulse { animation: route-pulse 1.8s ease-out infinite; }
+@utility animate-route-fete { animation: route-fete .7s cubic-bezier(.2,.8,.2,1) both; }
+@utility animate-route-onde { animation: route-onde 2.2s ease-out infinite; }
+@utility animate-route-flux { animation: route-flux 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .animate-route-pulse, .animate-route-onde, .animate-route-flux { animation: none; } }

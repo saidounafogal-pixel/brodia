@@ -1,3 +1,4 @@
+import {ReglagesMesures,ReglagesLocalisation} from "./reglages-terrain";
 import {useEffect,useRef,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
@@ -46,6 +47,8 @@ export function ReglagesAtelier({aid,atelier,exec}:{aid:string;atelier:Atelier;e
   </Bloc>
   <Bloc titre="Ce que voient vos clients dans le catalogue" action={<a href="/atelier?tab=apercu" className="text-sm font-semibold text-primary">Voir l'aperçu</a>}><Segments valeur={f.mode} options={[{v:"tenues",l:"Tenues portées"},{v:"broderies",l:"Broderies"},{v:"les_deux",l:"Les deux"}]} onChange={m=>setF({...f,mode:m})}/><p className="text-xs text-muted-foreground">{f.mode==="tenues"?"Vos clients voient les modèles portés. Si un modèle n'a pas de photo portée, la broderie s'affiche.":f.mode==="broderies"?"Vos clients voient uniquement les broderies.":"Vos clients voient les tenues portées et peuvent basculer vers les broderies."}</p></Bloc>
   <button className="btn-or w-full py-3.5" disabled={!!busy||f.nom.trim().length<2} onClick={()=>void enregistrer()}>{busy==="save"?<Loader2 className="h-4 w-4 animate-spin"/>:<Check className="h-4 w-4"/>} Enregistrer</button>
+  <ReglagesLocalisation aid={aid} atelier={atelier} exec={exec}/>
+  <ReglagesMesures aid={aid} config={atelier.mesures_config} exec={exec}/>
   <Bloc titre="Équipe"><p className="text-sm text-muted-foreground">Un employé peut suivre les commandes et prendre les mesures. Les prix et les annulations restent réservés au gérant.</p>{lienEquipe?<div className="space-y-2"><input readOnly className="field text-xs" value={lienEquipe}/><button className="btn-ligne w-full py-2.5 text-sm" onClick={()=>void navigator.clipboard.writeText(lienEquipe).then(()=>toast.success("Lien copié"))}><Copy className="h-4 w-4"/>Copier (valable 24 h, usage unique)</button></div>:<button className="btn-ligne w-full py-2.5 text-sm" disabled={busy==="equipe"} onClick={()=>void inviterEmploye()}><UserPlus className="h-4 w-4"/>Inviter un employé</button>}</Bloc>
  </>;
 }

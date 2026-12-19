@@ -1,4 +1,5 @@
 import type {ReactNode} from "react";
+import {nomMesure} from "@/lib/atelier/mesures";
 import {ArrowLeft,ChevronRight,Send} from "lucide-react";
 import {useState} from "react";
 import {LIB_STATUT,type Statut} from "@/lib/atelier/workflow";
@@ -50,9 +51,9 @@ export function Segments<T extends string>({valeur,options,onChange}:{valeur:T;o
 }
 
 /** Grille des mensurations d'une fiche. */
-export function Mensurations({fiche}:{fiche:Fiche}){
+export function Mensurations({fiche,config}:{fiche:Fiche;config?:import("@/lib/atelier/mesures").ConfigMesures|null|undefined}){
  return <div className="space-y-2"><p className="text-xs text-muted-foreground">{MODELES[fiche.modele]?.nom??fiche.modele} · version {fiche.version} · prise le {new Date(fiche.prise_le).toLocaleDateString("fr-FR")}</p>
-  <div className="grid grid-cols-2 gap-2">{Object.entries(fiche.mesures).map(([k,v])=><div key={k} className="rounded-2xl bg-white/[.04] px-3 py-2"><p className="truncate text-[11px] text-muted-foreground">{MESURES[k as Cle]?.[0]??k}</p><p className="font-semibold tabular-nums">{v} cm</p></div>)}</div></div>;
+  <div className="grid grid-cols-2 gap-2">{Object.entries(fiche.mesures).map(([k,v])=><div key={k} className="rounded-2xl bg-white/[.04] px-3 py-2"><p className="truncate text-[11px] text-muted-foreground">{nomMesure(k,config)}</p><p className="font-semibold tabular-nums">{v} cm</p></div>)}</div></div>;
 }
 
 /** Fil de discussion d'une commande. */

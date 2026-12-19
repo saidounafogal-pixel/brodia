@@ -5,11 +5,14 @@ import {useMemo,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
 import QRCode from "qrcode";
-import {Copy,MessageCircle,Phone,Plus,QrCode,Ruler,Search,Share2,Users,ClipboardList,Store,Sparkles,Settings,CalendarDays,Upload} from "lucide-react";
+import {Copy,MessageCircle,Phone,Plus,QrCode,Ruler,Search,Share2,Users,ClipboardList,Store,Sparkles,Settings,CalendarDays,Upload,Send,MapPin} from "lucide-react";
+import {FeuilleDeRoute,ActionsRoute} from "./feuille-route";
+import {Conversation} from "./conversation";
+import {PanneauMesures} from "./panneau-mesures";
 import {Link} from "@tanstack/react-router";
 import {agir,type Action} from "@/lib/atelier/functions";
 import type {Carnet,Client,Commande} from "@/lib/atelier/types";
-import {MODELES} from "@/lib/atelier/mesures";
+import {MODELES,nomMesure} from "@/lib/atelier/mesures";
 import {useSession} from "@/hooks/use-session";
 import {PriseMesures} from "@/components/atelier/prise-mesures";
 import {PhotoFinie} from "@/components/atelier/photo-finie";
@@ -27,13 +30,13 @@ const aujourdhui=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nia
 export function EspaceAtelier({aid,nav,aller}:{aid:string;nav:Nav;aller:(n:Nav)=>void}){
  const session=useSession(),qc=useQueryClient(),key=["carnet",session?.user.id,aid];
  const q=useQuery({queryKey:key,queryFn:()=>agir<Carnet>({action:"ouvrir",atelier:aid}),refetchInterval:15000});
- const [mesurer,setMesurer]=useState<Client|null>(null),monAtelier=useProfile().data?.monAtelier;
+ const [prise,setPrise]=useState<{client:Client;initial?:{modele:string;mesures:Record<string,number>;rapide?:boolean}}|null>(null),monAtelier=useProfile().data?.monAtelier;
  async function exec(a:Action){try{const x=await agir<{id?:string;code?:string}>(a);await qc.invalidateQueries({queryKey:key});return x;}catch(e){toast.error(e instanceof Error?e.message:"Opération impossible");throw e;}}
  if(q.isLoading)return <Squelette/>;
  if(q.isError||!q.data)return <Vide icone={<Settings/>} titre="Atelier indisponible" texte="Vérifiez votre connexion." action={<button className="btn-or px-5 py-2.5" onClick={()=>void q.refetch()}>Réessayer</button>}/>;
  const d=q.data,gerant=d.role==="gerant",refresh=()=>void q.refetch();
  const client=nav.c?d.clients.find(c=>c.id===nav.c):undefined,commande=nav.o?d.commandes.find(o=>o.id===nav.o):undefined;
- const ctx={d,aid,gerant,aller,exec,refresh,mesurer:setMesurer};
+ const ctx={d,aid,gerant,aller,exec,refresh,mesurer:(c:Client,initial?:{modele:string;mesures:Record<string,number>;rapide?:boolean})=>setPrise(initial?{client:c,initial}:{client:c})};
  return <div className="mx-auto max-w-2xl space-y-5 pb-4">
   {commande?<DetailCommande {...ctx} o={commande}/>
   :client?<FicheClient {...ctx} c={client}/>
@@ -44,10 +47,10 @@ export function EspaceAtelier({aid,nav,aller}:{aid:string;nav:Nav;aller:(n:Nav)=
   :nav.tab==="abonnement"&&gerant?<AbonnementAtelier aid={aid}/>
   :nav.tab==="reglages"&&gerant?<ReglagesAtelier aid={aid} atelier={d.atelier} exec={exec}/>
   :<Accueil {...ctx}/>}
-  {mesurer&&<PriseMesures client={mesurer} precedentes={d.mesures.filter(f=>f.client_id===mesurer.id)} onClose={()=>setMesurer(null)} onSave={async(modele,mesures,requete)=>{await exec({action:"mesure",atelier:aid,client:mesurer.id,modele,mesures,requete});setMesurer(null);toast.success("Mesures enregistrées");}}/>}
+  {prise&&<PriseMesures client={prise.client} config={d.atelier.mesures_config} initial={prise.initial} precedentes={d.mesures.filter(f=>f.client_id===prise.client.id)} onClose={()=>setPrise(null)} onSave={async(modele,mesures,requete)=>{await exec({action:"mesure",atelier:aid,client:prise.client.id,modele,mesures,requete});setPrise(null);toast.success("Mesures enregistrées");}}/>}
  </div>;
 }
-type Ctx={d:Carnet;aid:string;gerant:boolean;aller:(n:Nav)=>void;exec:(a:Action)=>Promise<{id?:string;code?:string}>;refresh:()=>void;mesurer:(c:Client)=>void};
+type Ctx={d:Carnet;aid:string;gerant:boolean;aller:(n:Nav)=>void;exec:(a:Action)=>Promise<{id?:string;code?:string}>;refresh:()=>void;mesurer:(c:Client,initial?:{modele:string;mesures:Record<string,number>;rapide?:boolean})=>void};
 
 function Squelette(){return <div className="mx-auto max-w-2xl space-y-4">{[0,1,2].map(i=><div key={i} className="h-28 animate-pulse rounded-3xl bg-white/[.04]"/>)}</div>;}
 const nomClient=(d:Carnet,id:string)=>{const c=d.clients.find(c=>c.id===id);return c?c.prenom+" "+c.nom:"Client";};
@@ -113,22 +116,51 @@ function Clients({d,aid,aller,exec,gerant,refresh}:Ctx){
  </>;
 }
 
-function FicheClient({d,aid,gerant,aller,exec,mesurer,c}:Ctx&{c:Client}){
- const [vue,setVue]=useState<"mesures"|"commandes">("mesures"),[nouvelle,setNouvelle]=useState(false);
- const fiches=d.mesures.filter(f=>f.client_id===c.id).sort((a,b)=>b.prise_le.localeCompare(a.prise_le)),cmd=d.commandes.filter(o=>o.client_id===c.id);
+function FicheClient({d,aid,gerant,aller,exec,refresh,mesurer,c}:Ctx&{c:Client}){
+ const [panneau,setPanneau]=useState(false),[nouvelle,setNouvelle]=useState(false),[voirPassees,setVoirPassees]=useState(false);
+ const fiches=d.mesures.filter(f=>f.client_id===c.id).sort((a,b)=>b.prise_le.localeCompare(a.prise_le)),derniere=fiches[0];
+ const cmd=d.commandes.filter(o=>o.client_id===c.id).sort((a,b)=>b.created_at.localeCompare(a.created_at));
+ const actives=cmd.filter(o=>!["livree","annulee"].includes(o.statut)),passees=cmd.filter(o=>["livree","annulee"].includes(o.statut));
+ const messages=d.messages.filter(m=>m.client_id===c.id),config=d.atelier.mesures_config,lieu=d.atelier.latitude!=null&&d.atelier.longitude!=null;
+ const utilisees=new Set(d.commandes.map(o=>o.fiche_mesures_id).filter((x):x is string=>!!x));
+ const envoyer=(corps:string,type:"message"|"localisation"="message")=>exec({action:"message_client",atelier:aid,client:c.id,type,corps});
+ async function inviterMesures(){try{await envoyer(`Bonjour ${c.prenom}, pouvez-vous passer à l'atelier pour la prise de vos mesures ?`);if(lieu)await envoyer("Voici notre localisation.","localisation");toast.success(c.user_id?"Invitation envoyée dans l'application":"Invitation enregistrée");}catch{/* exec affiche l'erreur */}}
  return <>
   <Retour onClick={()=>aller({tab:"clients"})} label="Clients"/>
-  <div className="flex items-center gap-4"><Avatar nom={c.prenom+" "+c.nom} taille={64}/><div className="min-w-0"><h1 className="truncate font-display text-2xl font-bold">{c.prenom} {c.nom}</h1><p className="text-sm text-muted-foreground">{c.telephone}{c.user_id?" · utilise l'application":""}</p></div></div>
-  <div className="grid grid-cols-3 gap-2">
-   <a href={wa(c.telephone,"Bonjour "+c.prenom+", ")} target="_blank" rel="noreferrer" className="flex flex-col items-center gap-1 rounded-2xl bg-white/[.05] py-3 text-xs font-semibold"><MessageCircle className="h-5 w-5 text-emerald-300"/>WhatsApp</a>
-   <a href={"tel:"+c.telephone} className="flex flex-col items-center gap-1 rounded-2xl bg-white/[.05] py-3 text-xs font-semibold"><Phone className="h-5 w-5 text-primary"/>Appeler</a>
-   <button onClick={()=>mesurer(c)} className="flex flex-col items-center gap-1 rounded-2xl bg-white/[.05] py-3 text-xs font-semibold"><Ruler className="h-5 w-5 text-primary"/>Mesurer</button>
-  </div>
-  <Segments valeur={vue} options={[{v:"mesures",l:"Mensurations"},{v:"commandes",l:"Commandes",n:cmd.length}]} onChange={setVue}/>
-  {vue==="mesures"?(fiches[0]?<Bloc titre="Dernières mesures" action={<button className="text-sm font-semibold text-primary" onClick={()=>mesurer(c)}>Mettre à jour</button>}><Mensurations fiche={fiches[0]}/>{fiches.length>1&&<details className="text-sm"><summary className="cursor-pointer text-muted-foreground">Anciennes versions ({fiches.length-1})</summary><div className="mt-3 space-y-4">{fiches.slice(1).map(f=><Mensurations key={f.id} fiche={f}/>)}</div></details>}</Bloc>
-   :<Vide icone={<Ruler/>} titre="Mesures à prendre" texte="Prenez les mesures de ce client pour préparer ses commandes." action={<button className="btn-or px-5 py-2.5" onClick={()=>mesurer(c)}>Prendre les mesures</button>}/>)
-  :<>{cmd.length?<Liste>{cmd.map(o=><LigneCommande key={o.id} d={d} o={o} aller={aller}/>)}</Liste>:<Vide icone={<ClipboardList/>} titre="Aucune commande" texte="Les commandes de ce client apparaîtront ici."/>}
-   {fiches[0]&&(nouvelle?<NouvelleCommande d={d} aid={aid} gerant={gerant} c={c} exec={exec} fermer={()=>setNouvelle(false)}/>:<button className="btn-ligne w-full py-3" onClick={()=>setNouvelle(true)}><Plus className="h-4 w-4"/>Créer une commande pour ce client</button>)}</>}
+  <section className="relative overflow-hidden rounded-[1.75rem] border border-white/10 bg-[radial-gradient(130%_90%_at_0%_0%,color-mix(in_oklab,var(--primary)_22%,transparent),transparent_60%)] bg-card p-5">
+   <div className="flex items-center gap-4"><Avatar nom={c.prenom+" "+c.nom} taille={64}/><div className="min-w-0"><h1 className="truncate font-display text-2xl font-bold">{c.prenom} {c.nom}</h1><p className="text-sm text-muted-foreground">{c.telephone}</p>{c.user_id?<span className="mt-1 inline-flex items-center gap-1 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300"><span className="h-1.5 w-1.5 rounded-full bg-emerald-300"/>Sur l'application</span>:<span className="mt-1 inline-block rounded-full bg-white/[.07] px-2 py-0.5 text-[11px] text-muted-foreground">Pas encore sur l'application</span>}</div></div>
+   <div className="mt-4 grid grid-cols-3 gap-2">
+    <a href={wa(c.telephone,"Bonjour "+c.prenom+", ")} target="_blank" rel="noreferrer" className="flex flex-col items-center gap-1 rounded-2xl bg-white/[.06] py-3 text-xs font-semibold"><MessageCircle className="h-5 w-5 text-emerald-300"/>WhatsApp</a>
+    <a href={"tel:"+c.telephone} className="flex flex-col items-center gap-1 rounded-2xl bg-white/[.06] py-3 text-xs font-semibold"><Phone className="h-5 w-5 text-primary"/>Appeler</a>
+    <button onClick={()=>document.getElementById("messages-client")?.scrollIntoView({behavior:"smooth"})} className="relative flex flex-col items-center gap-1 rounded-2xl bg-white/[.06] py-3 text-xs font-semibold"><Send className="h-5 w-5 text-primary"/>Messages{messages.length>0&&<span className="absolute right-2 top-2 rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground">{messages.length}</span>}</button>
+   </div>
+  </section>
+
+  {derniere?<button onClick={()=>setPanneau(true)} className="group block w-full rounded-[1.75rem] border border-white/10 bg-card p-5 text-left transition active:scale-[.99]">
+    <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-3"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/15 text-primary"><Ruler className="h-6 w-6"/></span><div><p className="font-bold">Mensurations</p><p className="text-xs text-muted-foreground">{MODELES[derniere.modele]?.nom??derniere.modele} · {fdate(derniere.prise_le)} · {Object.keys(derniere.mesures).length} mesures{fiches.length>1?" · "+fiches.length+" fiches":""}</p></div></div><span className="rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground">Voir</span></div>
+    <div className="mt-3 flex flex-wrap gap-1.5">{Object.entries(derniere.mesures).slice(0,4).map(([k,v])=><span key={k} className="rounded-full bg-white/[.05] px-2.5 py-1 text-[11px]"><span className="text-muted-foreground">{nomMesure(k,config)}</span> <b className="tabular-nums">{v}</b></span>)}{Object.keys(derniere.mesures).length>4&&<span className="rounded-full bg-white/[.05] px-2.5 py-1 text-[11px] text-muted-foreground">+{Object.keys(derniere.mesures).length-4}</span>}</div>
+   </button>
+  :<section className="rounded-[1.75rem] border border-dashed border-primary/40 bg-primary/[.05] p-5 text-center"><Ruler className="mx-auto h-8 w-8 text-primary"/><p className="mt-2 font-display text-lg font-bold">Prenez les mesures pour la couture</p><p className="text-sm text-muted-foreground">Elles serviront pour toutes les commandes de {c.prenom}.</p>
+    <div className="mt-4 grid gap-2 sm:grid-cols-2"><button className="btn-or py-3" onClick={()=>mesurer(c)}><Ruler className="h-4 w-4"/>Prendre les mesures</button><button className="btn-ligne py-3" onClick={()=>void inviterMesures()}><MapPin className="h-4 w-4"/>Inviter à l'atelier</button></div></section>}
+
+  <section className="space-y-3">
+   <div className="flex items-center justify-between"><h2 className="font-display text-xl font-bold">Commandes</h2>{derniere&&!nouvelle&&<button className="text-sm font-semibold text-primary" onClick={()=>setNouvelle(true)}><Plus className="inline h-4 w-4"/> Nouvelle</button>}</div>
+   {nouvelle&&<NouvelleCommande d={d} aid={aid} gerant={gerant} c={c} exec={exec} fermer={()=>setNouvelle(false)}/>}
+   {actives.map(o=><div key={o.id} className="space-y-4 rounded-[1.75rem] border border-white/10 bg-card p-4">
+    <button className="flex w-full items-start justify-between gap-2 text-left" onClick={()=>aller({tab:"commandes",o:o.id})}><div className="min-w-0"><p className="truncate font-bold">{o.personnalisation?.titre??(MODELES[o.modele]?.nom??o.modele)}</p><p className="text-xs text-muted-foreground">{o.numero} · pour le {fdate(o.date_promise)}</p></div><span className="shrink-0 text-xs font-semibold text-primary">Détails</span></button>
+    <FeuilleDeRoute o={o}/><ActionsRoute o={o} aid={aid} gerant={gerant} refresh={refresh}/>
+   </div>)}
+   {!cmd.length&&!nouvelle&&<p className="rounded-3xl bg-white/[.03] p-5 text-center text-sm text-muted-foreground">{derniere?"Aucune commande pour l'instant.":"Prenez d'abord les mesures pour créer une commande."}{derniere&&<button className="btn-ligne mt-3 w-full py-3" onClick={()=>setNouvelle(true)}><Plus className="h-4 w-4"/>Créer une commande</button>}</p>}
+   {passees.length>0&&(voirPassees?<Liste>{passees.map(o=><LigneCommande key={o.id} d={d} o={o} aller={aller}/>)}</Liste>:<button className="w-full text-sm text-muted-foreground" onClick={()=>setVoirPassees(true)}>Voir les {passees.length} commande(s) terminée(s)</button>)}
+  </section>
+
+  <section id="messages-client" className="scroll-mt-24 space-y-3 rounded-[1.75rem] border border-white/10 bg-card p-4">
+   <h2 className="font-display text-xl font-bold">Messages</h2>
+   {!c.user_id&&<p className="rounded-2xl bg-white/[.04] px-3 py-2 text-xs text-muted-foreground">{c.prenom} n'a pas encore l'application : il verra vos messages dès qu'il rejoindra votre atelier. En attendant, utilisez WhatsApp.</p>}
+   <Conversation messages={messages} commandes={cmd} moiAtelier nomAutre={c.prenom} onEnvoyer={t=>envoyer(t)} onLocalisation={()=>envoyer("","localisation")} localisationPossible={lieu}/>
+  </section>
+
+  {panneau&&<PanneauMesures client={c} fiches={fiches} config={config} utilisees={utilisees} onFermer={()=>setPanneau(false)} onPrendre={()=>{setPanneau(false);mesurer(c);}} onModifier={f=>{setPanneau(false);mesurer(c,{modele:f.modele,mesures:f.mesures,rapide:true});}} onSupprimer={async f=>{await exec({action:"mesure_supprimer",atelier:aid,fiche:f.id});toast.success("Fiche supprimée");}}/>}
  </>;
 }
 
@@ -160,10 +192,11 @@ function DetailCommande({d,aid,gerant,aller,exec,refresh,mesurer,o}:Ctx&{o:Comma
   {o.personnalisation&&<Bloc titre="Modèle choisi"><ChoixClient p={o.personnalisation}/>{o.personnalisation.note&&<div className="rounded-2xl bg-white/[.04] p-3 text-sm"><p className="mb-1 text-[12px] font-semibold text-muted-foreground">Instructions du client</p><p className="whitespace-pre-wrap">{o.personnalisation.note}</p></div>}</Bloc>}
   {!o.personnalisation&&o.description&&<Bloc titre="Description"><p className="text-sm">{o.description}</p></Bloc>}
   <Bloc titre="Mensurations" action={fiche&&c?<button className="text-sm font-semibold text-primary" onClick={()=>mesurer(c)}>Mettre à jour</button>:undefined}>
-   {fiche?<Mensurations fiche={fiche}/>:<div className="space-y-3"><p className="text-sm text-muted-foreground">Les mesures de ce client n'ont pas encore été prises.</p>{c&&<div className="grid grid-cols-2 gap-2"><button className="btn-or py-3 text-sm" onClick={()=>mesurer(c)}><Ruler className="h-4 w-4"/>Prendre les mesures</button><button className="btn-ligne py-3 text-sm" onClick={()=>void exec({action:"message",atelier:aid,commande:o.id,corps:"Bonjour, merci de passer à l'atelier pour la prise de vos mesures."}).then(()=>toast.success("Message envoyé au client")).catch(()=>{})}>Inviter à passer</button></div>}</div>}
+   {fiche?<Mensurations fiche={fiche} config={d.atelier.mesures_config}/>:<div className="space-y-3"><p className="text-sm text-muted-foreground">Les mesures de ce client n'ont pas encore été prises.</p>{c&&<div className="grid grid-cols-2 gap-2"><button className="btn-or py-3 text-sm" onClick={()=>mesurer(c)}><Ruler className="h-4 w-4"/>Prendre les mesures</button><button className="btn-ligne py-3 text-sm" onClick={()=>void exec({action:"message",atelier:aid,commande:o.id,corps:"Bonjour, merci de passer à l'atelier pour la prise de vos mesures."}).then(()=>toast.success("Message envoyé au client")).catch(()=>{})}>Inviter à passer</button></div>}</div>}
   </Bloc>
   {o.broderie_item_id&&o.statut!=="annulee"&&<Bloc titre="Fichier de broderie"><FichierBroderie itemId={o.broderie_item_id}/></Bloc>}
-  <Bloc titre="Suivi"><SuiviCommande o={o} aid={aid} staff gerant={gerant} refresh={refresh}/>{o.prix_total!=null&&<p className="text-sm">Prix : <b>{fcfa(o.prix_total)}</b>{o.reste!=null&&<> · reste à payer <b>{fcfa(o.reste)}</b></>}</p>}<p className="text-sm text-muted-foreground">Livraison prévue le {new Date(o.date_promise).toLocaleDateString("fr-FR")}</p>{["finitions","prete","livree"].includes(o.statut)&&<PhotoFinie atelier={aid} commande={o.id} hasPhoto={!!o.photo_finie_path} editable refresh={refresh}/>}{o.statut==="prete"&&c&&<a className="btn-ligne w-full py-3 text-sm" href={wa(c.telephone,"Bonjour "+c.prenom+", votre commande "+o.numero+" est prête. Vous pouvez venir la récupérer.")} target="_blank" rel="noreferrer"><MessageCircle className="h-4 w-4"/>Prévenir sur WhatsApp</a>}</Bloc>
+  <section className="space-y-4 rounded-[1.75rem] border border-white/10 bg-card p-4"><FeuilleDeRoute o={o}/><ActionsRoute o={o} aid={aid} gerant={gerant} refresh={refresh}/></section>
+  <Bloc titre="Suivi"><details className="rounded-2xl bg-white/[.03] px-3 py-2 text-sm"><summary className="cursor-pointer font-semibold text-muted-foreground">Options détaillées : devis, acompte, étapes</summary><div className="mt-3"><SuiviCommande o={o} aid={aid} staff gerant={gerant} refresh={refresh}/></div></details>{o.prix_total!=null&&<p className="text-sm">Prix : <b>{fcfa(o.prix_total)}</b>{o.reste!=null&&<> · reste à payer <b>{fcfa(o.reste)}</b></>}</p>}<p className="text-sm text-muted-foreground">Livraison prévue le {new Date(o.date_promise).toLocaleDateString("fr-FR")}</p>{["finitions","prete","livree"].includes(o.statut)&&<PhotoFinie atelier={aid} commande={o.id} hasPhoto={!!o.photo_finie_path} editable refresh={refresh}/>}{o.statut==="prete"&&c&&<a className="btn-ligne w-full py-3 text-sm" href={wa(c.telephone,"Bonjour "+c.prenom+", votre commande "+o.numero+" est prête. Vous pouvez venir la récupérer.")} target="_blank" rel="noreferrer"><MessageCircle className="h-4 w-4"/>Prévenir sur WhatsApp</a>}</Bloc>
   <Bloc titre="Messages"><Discussion messages={d.messages.filter(m=>m.commande_id===o.id)} moiAtelier onEnvoyer={async t=>{await exec({action:"message",atelier:aid,commande:o.id,corps:t});}}/></Bloc>
   {o.broderie_item_id&&<Link to="/catalogue" className="flex items-center justify-center gap-2 text-sm text-muted-foreground"><Store className="h-4 w-4"/>Voir le catalogue</Link>}
  </>;

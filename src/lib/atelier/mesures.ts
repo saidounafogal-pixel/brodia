@@ -37,3 +37,21 @@ export const ETAPES=["recue","coupe","broderie","couture","finition","prete","li
 export const LIBELLES=["Reçue","Coupe","Broderie","Couture","Finition","Prête","Livrée"] as const;
 export const libelle=(e:string)=>LIBELLES[ETAPES.indexOf(e as typeof ETAPES[number])]??e;
 export function valeurValide(c:Cle,v:number){return Number.isFinite(v)&&v>=MESURES[c][1]&&v<=MESURES[c][2]&&Number.isInteger(v*2);}
+
+/** Configuration des mesures propre à chaque atelier : mesures masquées et mesures ajoutées. */
+export type ConfigMesures={masquees?:string[];perso?:{cle:string;nom:string}[]};
+export type DefMesure={cle:string;nom:string;min:number;max:number;defaut:number;aide:string;perso:boolean};
+export const CLE_PERSO=/^perso_[a-z0-9_]{1,40}$/;
+export function defMesure(cle:string,config?:ConfigMesures|null):DefMesure|null{
+ if(Object.hasOwn(MESURES,cle)){const m=MESURES[cle as Cle];return {cle,nom:m[0],min:m[1],max:m[2],defaut:m[3],aide:m[4],perso:false};}
+ const p=config?.perso?.find(x=>x.cle===cle);
+ return p?{cle,nom:p.nom,min:1,max:250,defaut:50,aide:"Mesure propre à votre atelier",perso:true}:CLE_PERSO.test(cle)?{cle,nom:cle.slice(6).replace(/_/g," "),min:1,max:250,defaut:50,aide:"",perso:true}:null;
+}
+/** Mesures à prendre pour une tenue : celles du modèle, moins les masquées, plus les mesures de l'atelier. */
+export function mesuresModele(modele:string,config?:ConfigMesures|null):DefMesure[]{
+ const masquees=new Set(config?.masquees??[]);
+ const base=(MODELES[modele]?.cles??[]).filter(c=>!masquees.has(c)).map(c=>defMesure(c,config)!);
+ return [...base,...(config?.perso??[]).map(p=>defMesure(p.cle,config)!).filter(Boolean)];
+}
+export const nomMesure=(cle:string,config?:ConfigMesures|null)=>defMesure(cle,config)?.nom??cle;
+export function clePerso(nom:string){return "perso_"+nom.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,"").slice(0,40);}

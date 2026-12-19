@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Store, ScanLine, FolderDown, UserRound, Scissors, Home, Users, ClipboardList, Ruler } from "lucide-react";
+import { Store, ScanLine, FolderDown, UserRound, Scissors, Home, Users, ClipboardList, Ruler, MessageCircle } from "lucide-react";
 import { useCouleurAtelier, LogoAtelier } from "./atelier/marque";
 import type { ReactNode } from "react";
 import { Logo } from "./Logo";
@@ -27,7 +27,7 @@ export function AppShell({ children, large = false }: { children: ReactNode; lar
   useCouleurAtelier(atelier?.couleur);
   type Onglet = { to: string; tab?: string; label: string; icon: typeof Store };
   const tabs: Onglet[] = client
-    ? [{ to: "/catalogue", label: "Découvrir", icon: Store }, ...(atelier?[{ to: "/atelier", tab: "catalogue", label: "Atelier", icon: Scissors }, { to: "/atelier", tab: "commandes", label: "Commandes", icon: ClipboardList }, { to: "/atelier", tab: "mesures", label: "Mesures", icon: Ruler }]:[]), { to: "/compte", label: "Compte", icon: UserRound }]
+    ? [{ to: "/catalogue", label: "Découvrir", icon: Store }, ...(atelier?[{ to: "/atelier", tab: "catalogue", label: "Atelier", icon: Scissors }, { to: "/atelier", tab: "commandes", label: "Commandes", icon: ClipboardList }, { to: "/atelier", tab: "atelier", label: "Mon atelier", icon: MessageCircle }]:[]), { to: "/compte", label: "Compte", icon: UserRound }]
     : equipe
     ? [{ to: "/atelier", tab: "accueil", label: "Accueil", icon: Home }, { to: "/atelier", tab: "clients", label: "Clients", icon: Users }, { to: "/atelier", tab: "commandes", label: "Commandes", icon: ClipboardList }, { to: "/catalogue", label: "Catalogue", icon: Store }, { to: "/compte", label: "Compte", icon: UserRound }]
     : session && pro ? [...TABS.slice(0, 3), { to: "/atelier", label: "Atelier", icon: Scissors }, TABS[3]] : [{to:"/catalogue",label:"Découvrir",icon:Store},...(session?[TABS[3]]:[])];

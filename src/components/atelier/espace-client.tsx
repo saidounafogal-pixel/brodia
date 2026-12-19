@@ -4,7 +4,7 @@ import {CarteModele} from "@/components/carte-modele";
 import {useMemo,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
-import {Check,ClipboardList,Loader2,MessageCircle,Ruler,Search,Shirt,ScanLine,Send} from "lucide-react";
+import {Check,ClipboardList,Loader2,MessageCircle,Ruler,Search,Shirt,ScanLine,Send,Phone,Clock,MapPin,ChevronRight} from "lucide-react";
 import {agir,type Action} from "@/lib/atelier/functions";
 import type {Carnet,Commande} from "@/lib/atelier/types";
 import {MODELES} from "@/lib/atelier/mesures";
@@ -15,6 +15,9 @@ import {commanderModele,type MonAtelier} from "@/lib/atelier/espace";
 import {useSession} from "@/hooks/use-session";
 import {PhotoFinie} from "@/components/atelier/photo-finie";
 import {SuiviCommande} from "@/components/atelier/workflow";
+import {FeuilleDeRoute,phase} from "@/components/atelier/feuille-route";
+import {Conversation} from "@/components/atelier/conversation";
+import {CarteAtelier} from "@/components/atelier/carte-atelier";
 import {LogoAtelier} from "@/components/atelier/marque";
 import {BadgeStatut,Bloc,ChoixClient,Discussion,Ligne,Liste,Mensurations,Retour,Segments,Titre,Vide,fcfa,fdate,wa} from "@/components/atelier/ui";
 import type {Nav} from "@/components/atelier/espace-atelier";
@@ -27,6 +30,7 @@ export function EspaceClient({atelier,nav,aller}:{atelier:MonAtelier;nav:Nav&{m?
  return <div className="mx-auto max-w-2xl space-y-5 pb-4">
   {nav.tab==="commandes"?(d?<MesCommandes d={d} atelier={atelier} nav={nav} aller={aller} exec={exec} refresh={()=>void q.refetch()}/>:<Chargement/>)
   :nav.tab==="mesures"?(d?<MesMesures d={d} atelier={atelier}/>:<Chargement/>)
+  :nav.tab==="atelier"?(d?<MonAtelierClient d={d} atelier={atelier} exec={exec} aller={aller}/>:<Chargement/>)
   :<Catalogue atelier={atelier} m={nav.m} aller={aller} apresCommande={()=>{void q.refetch();aller({tab:"commandes"});}}/>}
   <p className="pt-2 text-center text-[11px] text-muted-foreground">{atelier.nom} · propulsé par BrodIA</p>
  </div>;
@@ -94,6 +98,7 @@ function MesCommandes({d,atelier,nav,aller,exec,refresh}:{d:Carnet;atelier:MonAt
   <Titre>Mes commandes</Titre>
   {liste.length?<Liste>{liste.map(x=><Ligne key={x.id} onClick={()=>aller({tab:"commandes",o:x.id})} gauche={x.personnalisation?.photo?<img src={x.personnalisation.photo} alt="" className="h-12 w-12 shrink-0 rounded-2xl object-cover"/>:<span className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/12 text-primary"><Shirt className="h-5 w-5"/></span>} titre={x.personnalisation?.titre??(MODELES[x.modele]?.nom??x.modele)} sous={x.numero+" · "+fdate(x.created_at)} droite={<BadgeStatut statut={x.statut}/>}/>)}</Liste>
   :<Vide icone={<ClipboardList/>} titre="Pas encore de commande" texte="Choisissez un modèle dans le catalogue pour passer votre première commande." action={<button className="btn-or px-5 py-2.5" onClick={()=>aller({tab:"catalogue"})}>Voir les modèles</button>}/>}
+  {liste.filter(x=>phase(x.statut)!=="annulee"&&x.statut!=="livree").slice(0,3).map(x=><button key={"r"+x.id} onClick={()=>aller({tab:"commandes",o:x.id})} className="block w-full space-y-3 rounded-[1.75rem] border border-white/10 bg-card p-4 text-left"><p className="text-sm font-semibold">{x.personnalisation?.titre??(MODELES[x.modele]?.nom??x.modele)} <span className="font-normal text-muted-foreground">· {x.numero}</span></p><FeuilleDeRoute o={x} compact/></button>)}
   {atelier.whatsapp&&<a href={wa(atelier.whatsapp,"Bonjour "+atelier.nom+", ")} target="_blank" rel="noreferrer" className="btn-ligne w-full py-3"><MessageCircle className="h-4 w-4"/>Écrire à l'atelier sur WhatsApp</a>}
  </>;
 }
@@ -103,7 +108,7 @@ function DetailClient({d,o,atelier,retour,exec,refresh}:{d:Carnet;o:Commande;ate
  return <>
   <Retour onClick={retour} label="Mes commandes"/>
   <div className="flex items-start justify-between gap-3"><div><p className="text-sm text-muted-foreground">Commande {o.numero}</p><h1 className="font-display text-2xl font-bold leading-tight">{o.personnalisation?.titre??(MODELES[o.modele]?.nom??o.modele)}</h1></div><BadgeStatut statut={o.statut}/></div>
-  <Bloc titre="Avancement"><SuiviCommande o={o} aid={atelier.id} staff={false} gerant={false} refresh={refresh}/>{o.prix_total!=null&&o.statut!=="devis"&&<p className="text-sm">Prix : <b>{fcfa(o.prix_total)}</b>{o.reste!=null&&<> · reste à payer <b>{fcfa(o.reste)}</b></>}</p>}{!["nouvelle","etude","precisions","annulee"].includes(o.statut)&&<p className="text-sm text-muted-foreground">Livraison prévue le {new Date(o.date_promise).toLocaleDateString("fr-FR")}</p>}{o.statut==="annulee"&&o.motif_refus&&<p className="text-sm text-rose-300">{o.motif_refus}</p>}</Bloc>
+  <Bloc titre="Avancement"><FeuilleDeRoute o={o}/>{["nouvelle","etude","precisions","devis"].includes(o.statut)&&<SuiviCommande o={o} aid={atelier.id} staff={false} gerant={false} refresh={refresh}/>}{o.prix_total!=null&&o.statut!=="devis"&&<p className="text-sm">Prix : <b>{fcfa(o.prix_total)}</b>{o.reste!=null&&<> · reste à payer <b>{fcfa(o.reste)}</b></>}</p>}{!["nouvelle","etude","precisions","annulee"].includes(o.statut)&&<p className="text-sm text-muted-foreground">Livraison prévue le {new Date(o.date_promise).toLocaleDateString("fr-FR")}</p>}{o.statut==="annulee"&&o.motif_refus&&<p className="text-sm text-rose-300">{o.motif_refus}</p>}</Bloc>
   {o.statut==="livree"&&<AvisCommande commande={o.id}/>}
   {o.photo_finie_path&&<Bloc titre="Votre tenue terminée"><PhotoFinie atelier={atelier.id} commande={o.id} hasPhoto editable={false} refresh={refresh}/></Bloc>}
   {o.personnalisation&&<Bloc titre="Votre choix"><ChoixClient p={o.personnalisation}/></Bloc>}
@@ -122,3 +127,23 @@ function MesMesures({d,atelier}:{d:Carnet;atelier:MonAtelier}){
 }
 
 function AvisCommande({commande}:{commande:string}){const [note,setNote]=useState(5),[commentaire,setCommentaire]=useState(""),[busy,setBusy]=useState(false),[fini,setFini]=useState(false);return <Bloc titre="Votre avis">{fini?<p>Merci pour votre retour.</p>:<form className="space-y-3" onSubmit={async e=>{e.preventDefault();setBusy(true);try{await agirSaaS({action:"avis",commande,note,commentaire});setFini(true);}catch{toast.error("Avis non enregistré.");}finally{setBusy(false);}}}><label className="block text-sm">Note<select className="field" value={note} onChange={e=>setNote(Number(e.target.value))}>{[5,4,3,2,1].map(x=><option key={x} value={x}>{x}/5</option>)}</select></label><textarea className="field" maxLength={500} value={commentaire} onChange={e=>setCommentaire(e.target.value)} placeholder="Commentaire facultatif"/><button disabled={busy} className="btn-or w-full py-3">Envoyer mon avis</button></form>}</Bloc>}
+
+/** Profil de l'atelier pour le client : contact, carte et itinéraire, messagerie, mesures. */
+function MonAtelierClient({d,atelier,exec,aller}:{d:Carnet;atelier:MonAtelier;exec:(a:Action)=>Promise<void>;aller:(n:Nav&{m?:string|undefined})=>void}){
+ const moi=d.clients[0],a=d.atelier,lieu=a.latitude!=null&&a.longitude!=null;
+ const derniere=[...d.mesures].sort((x,y)=>y.prise_le.localeCompare(x.prise_le))[0];
+ return <>
+  <section className="overflow-hidden rounded-[1.75rem] border border-white/10 bg-card">
+   <div className="bg-[radial-gradient(120%_100%_at_50%_0%,color-mix(in_oklab,var(--primary)_30%,transparent),transparent_70%)] px-5 pb-5 pt-6 text-center">
+    <div className="mx-auto w-fit"><LogoAtelier logo={atelier.logo} nom={atelier.nom} taille={76}/></div>
+    <h1 className="mt-3 font-display text-2xl font-bold">{atelier.nom}</h1>
+    {(a.adresse||a.ville)&&<p className="mt-1 flex items-center justify-center gap-1 text-sm text-muted-foreground"><MapPin className="h-3.5 w-3.5"/>{[a.adresse,a.ville].filter(Boolean).join(", ")}</p>}
+    {a.horaires&&<p className="mt-0.5 flex items-center justify-center gap-1 text-xs text-muted-foreground"><Clock className="h-3.5 w-3.5"/>{a.horaires}</p>}
+   </div>
+   {atelier.whatsapp&&<div className="grid grid-cols-2 gap-2 px-4 pb-4"><a href={wa(atelier.whatsapp,"Bonjour "+atelier.nom+", ")} target="_blank" rel="noreferrer" className="btn-ligne py-3 text-sm"><MessageCircle className="h-4 w-4 text-emerald-300"/>WhatsApp</a><a href={"tel:"+atelier.whatsapp} className="btn-ligne py-3 text-sm"><Phone className="h-4 w-4"/>Appeler</a></div>}
+  </section>
+  {lieu&&<section className="space-y-2"><h2 className="font-display text-xl font-bold">Venir à l'atelier</h2><CarteAtelier lat={a.latitude!} lng={a.longitude!} nom={atelier.nom} adresse={a.adresse??null} hauteur={240}/></section>}
+  <button onClick={()=>aller({tab:"mesures"})} className="flex w-full items-center justify-between gap-3 rounded-[1.75rem] border border-white/10 bg-card p-4 text-left"><span className="flex items-center gap-3"><span className="grid h-11 w-11 place-items-center rounded-2xl bg-primary/15 text-primary"><Ruler className="h-5 w-5"/></span><span><b className="block">Mes mesures</b><span className="text-xs text-muted-foreground">{derniere?Object.keys(derniere.mesures).length+" mesures · "+fdate(derniere.prise_le):"À prendre lors de votre passage"}</span></span></span><ChevronRight className="h-5 w-5 text-muted-foreground"/></button>
+  {moi&&<section className="space-y-3 rounded-[1.75rem] border border-white/10 bg-card p-4"><h2 className="font-display text-xl font-bold">Messages</h2><Conversation messages={d.messages.filter(m=>m.client_id===moi.id)} commandes={d.commandes} moiAtelier={false} nomAutre={atelier.nom} onEnvoyer={t=>exec({action:"message_client",atelier:atelier.id,client:moi.id,type:"message",corps:t})}/></section>}
+ </>;
+}
