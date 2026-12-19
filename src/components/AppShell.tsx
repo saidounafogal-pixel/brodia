@@ -37,7 +37,7 @@ export function AppShell({ children, large = false }: { children: ReactNode; lar
     <div className="min-h-screen pb-36">
       {/* Barre du haut flottante : logo, crédits, notifications, profil */}
       <header className="sticky top-0 z-40 px-3 pt-[max(10px,env(safe-area-inset-top))]">
-        <div className={`mx-auto flex ${largeur} items-center justify-between gap-2 rounded-full border border-white/[0.09] bg-[oklch(0.16_0.012_45/0.72)] py-1.5 pl-2 pr-1.5 shadow-[0_18px_40px_-20px_rgba(0,0,0,.9)] backdrop-blur-2xl`}>
+        <div className={`mx-auto flex ${largeur} items-center justify-between gap-2 rounded-full border border-[oklch(0.72_0.19_45/0.22)] bg-[oklch(0.11_0.008_45/0.78)] py-1.5 pl-2 pr-1.5 shadow-[0_0_30px_-14px_oklch(0.7_0.19_45/0.6),0_18px_40px_-20px_rgba(0,0,0,.9)] backdrop-blur-2xl`}>
           <Link to={atelier ? "/atelier" : session ? "/catalogue" : "/"} search={{} as never} className="flex min-w-0 items-center gap-2 pl-1">{atelier ? <><LogoAtelier nom={atelier.nom} logo={atelier.logo} couleur={atelier.couleur} taille={34} /><span className="truncate font-display text-[15px] font-bold">{atelier.nom}</span></> : <Logo />}</Link>
           {session === null ? (
             <Link to="/auth" search={{ mode: "login" }} className="btn-or px-4 py-2 text-sm">Se connecter</Link>
@@ -53,7 +53,7 @@ export function AppShell({ children, large = false }: { children: ReactNode; lar
       <main className={`mx-auto ${large ? "max-w-6xl px-3 pt-5 sm:px-4" : "max-w-xl px-4 pt-5"}`}>{children}</main>
       {/* Barre du bas flottante */}
       <nav className="fixed inset-x-0 bottom-[max(14px,env(safe-area-inset-bottom))] z-40 px-4">
-        <div className="mx-auto flex max-w-sm items-center justify-between gap-1 rounded-full border border-white/[0.1] bg-[oklch(0.16_0.012_45/0.8)] p-1.5 shadow-[0_24px_50px_-18px_rgba(0,0,0,.95),inset_0_1px_0_rgba(255,255,255,.06)] backdrop-blur-2xl">
+        <div className="mx-auto flex max-w-sm items-center justify-between gap-1 rounded-full border border-[oklch(0.72_0.19_45/0.22)] bg-[oklch(0.11_0.008_45/0.85)] p-1.5 shadow-[0_0_30px_-14px_oklch(0.7_0.19_45/0.6),0_24px_50px_-18px_rgba(0,0,0,.95),inset_0_1px_0_rgba(255,255,255,.06)] backdrop-blur-2xl">
           {tabs.map((t) => {
             const on = actif(t), Icon = t.icon;
             return (

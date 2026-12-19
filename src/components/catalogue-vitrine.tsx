@@ -1,24 +1,26 @@
-import { useState } from "react";
 import { ArrowUpRight, ChevronRight, Grid2X2, ScanLine, ShieldCheck, Download, FolderOpen } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { CATEGORIES } from "@/components/ui-brodia";
 
-export function VitrineCouture({onExplorer}:{onExplorer:()=>void}){
-  const [photo,setPhoto]=useState(true);
-  return <section aria-label="La collection BrodIA" className="relative isolate overflow-hidden rounded-[1.5rem] border border-[#c7a66a]/25 bg-[#131b30] shadow-[0_12px_35px_-20px_#000]">
-    <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_80%_20%,#63503a_0%,#222b42_40%,#101827_80%)]"/>
-    {photo?<picture className="absolute inset-y-0 right-0 w-[59%] sm:inset-0 sm:w-full" aria-hidden="true">
-      <source media="(max-width: 639px)" srcSet="/catalogue/hero-couture-mobile.webp"/>
-      <img src="/catalogue/hero-couture.webp" onError={()=>setPhoto(false)} alt="" fetchPriority="high" decoding="async" className="h-full w-full object-cover object-[center_25%] sm:object-right"/>
-    </picture>:<div className="absolute inset-y-0 right-0 w-[54%] opacity-80"><svg viewBox="0 0 220 220" className="h-full w-full" aria-hidden="true"><g stroke="#d7ad6c" strokeWidth="1.8" fill="none">{[32,43,54,65].map(r=><circle key={r} cx="115" cy="110" r={r}/>)}{Array.from({length:8},(_,i)=><path key={i} transform={`rotate(${i*45} 115 110)`} d="M115 110 Q79 74 115 38 Q151 74 115 110 M115 96 Q96 75 115 55 Q134 75 115 96"/>)}<path d="M115 8 V25 M115 195 V212 M13 110 H30 M200 110 H217"/></g></svg></div>}
-    <div className="absolute inset-0 bg-gradient-to-r from-[#0b1324] from-25% via-[#0b1324]/85 via-44% to-transparent sm:from-15% sm:via-40%"/>
-    <div className="relative flex min-h-[226px] max-w-[62%] flex-col items-start justify-center px-4 py-5 sm:min-h-[300px] sm:max-w-[56%] sm:px-8 lg:min-h-[345px] lg:px-12">
-      <p className="mb-2 flex items-center gap-2 text-[9px] font-semibold uppercase tracking-[.22em] text-[#ffa366] sm:text-xs"><span className="h-px w-5 bg-[#ffa366]"/> Collection Prestige</p>
-      <h1 className="font-display text-[1.85rem] font-bold leading-[1.04] tracking-tight text-[#fff8e9] sm:text-4xl lg:text-5xl">L’élégance<br/><span className="text-[#edc77e]">prend forme.</span></h1>
-      <p className="mt-2 max-w-[18rem] text-[11px] leading-relaxed text-[#e4e0d8] sm:text-sm">Des modèles de broderie prêts à sublimer vos créations.</p>
-      <button type="button" onClick={onExplorer} className="mt-4 inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[#edc77e] px-3.5 text-[11px] font-bold text-[#192031] transition hover:bg-[#ffe0a4] focus-visible:outline-2 focus-visible:outline-white sm:px-5 sm:text-sm">Découvrir <ArrowUpRight className="h-3.5 w-3.5"/></button>
+/** Bannière du catalogue : noir profond, brasier orangé, rosace néon et vraies tenues portées si disponibles. */
+export function VitrineCouture({onExplorer,photos=[]}:{onExplorer:()=>void;photos?:string[]}){
+  const [a,b]=photos;
+  return <section aria-label="La collection BrodIA" className="relative isolate overflow-hidden rounded-[1.75rem] border border-[oklch(0.72_0.19_45/0.35)] bg-[oklch(0.1_0.006_45)] shadow-[0_0_50px_-16px_oklch(0.7_0.19_45/0.6)]">
+    <div aria-hidden className="absolute inset-0 bg-[radial-gradient(70%_90%_at_85%_110%,oklch(0.62_0.21_40/0.55),transparent_60%),radial-gradient(50%_70%_at_70%_-10%,oklch(0.66_0.2_45/0.25),transparent_65%)]"/>
+    <div aria-hidden className="absolute inset-0 bg-[radial-gradient(oklch(1_0_0/0.05)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:linear-gradient(90deg,transparent,black_60%)]"/>
+    <div aria-hidden className="absolute inset-y-0 right-0 w-[52%]">
+      <svg viewBox="0 0 220 220" className="absolute right-[-8%] top-1/2 h-[125%] -translate-y-1/2 opacity-70 drop-shadow-[0_0_10px_oklch(0.7_0.19_45/0.8)]"><g stroke="oklch(0.74 0.19 48)" strokeWidth="1.4" fill="none">{[32,43,54,65].map(r=><circle key={r} cx="115" cy="110" r={r}/>)}{Array.from({length:8},(_,i)=><path key={i} transform={`rotate(${i*45} 115 110)`} d="M115 110 Q79 74 115 38 Q151 74 115 110 M115 96 Q96 75 115 55 Q134 75 115 96"/>)}<path d="M115 8 V25 M115 195 V212 M13 110 H30 M200 110 H217"/></g></svg>
+      {a&&<img src={a} alt="" className="absolute bottom-[-6%] right-[22%] hidden h-[105%] rounded-[1.4rem] border border-[oklch(0.72_0.19_45/0.45)] object-cover object-top shadow-[0_0_40px_-8px_oklch(0.7_0.19_45/0.7)] sm:block" style={{aspectRatio:"3/4"}}/>}
+      {b&&<img src={b} alt="" className="absolute bottom-[-12%] right-[2%] hidden h-[85%] rotate-6 rounded-[1.4rem] border border-white/10 object-cover object-top opacity-90 shadow-[0_20px_40px_-12px_rgba(0,0,0,.9)] lg:block" style={{aspectRatio:"3/4"}}/>}
+      {a&&<img src={a} alt="" className="absolute bottom-0 right-3 h-[88%] rounded-t-[1.2rem] border border-b-0 border-[oklch(0.72_0.19_45/0.45)] object-cover object-top shadow-[0_0_34px_-8px_oklch(0.7_0.19_45/0.7)] sm:hidden" style={{aspectRatio:"3/4"}}/>}
     </div>
-    <span className="absolute bottom-2 right-3 rounded-full bg-black/40 px-2 py-1 text-[9px] text-white/90">Visuel d’inspiration</span>
+    <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-[oklch(0.09_0.006_45)] from-30% via-[oklch(0.09_0.006_45/0.7)] via-50% to-transparent"/>
+    <div className="relative flex min-h-[230px] max-w-[64%] flex-col items-start justify-center px-5 py-6 sm:min-h-[300px] sm:max-w-[56%] sm:px-8 lg:min-h-[340px] lg:px-12">
+      <p className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/35 bg-primary/10 px-3 py-1 text-[9px] font-bold uppercase tracking-[.22em] text-primary sm:text-[11px]">Collection prestige</p>
+      <h1 className="font-display text-[1.9rem] font-bold leading-[1.02] tracking-tight sm:text-4xl lg:text-[3.2rem]">L’élégance<br/><span className="neon-text">prend forme.</span></h1>
+      <p className="mt-3 max-w-[19rem] text-xs leading-relaxed text-muted-foreground sm:text-sm">Des modèles brodés, prêts à sublimer vos créations.</p>
+      <button type="button" onClick={onExplorer} className="btn-or mt-5 rounded-full px-4 py-2.5 text-xs sm:px-6 sm:py-3 sm:text-sm">Découvrir <ArrowUpRight className="h-4 w-4"/></button>
+    </div>
   </section>;
 }
 
@@ -33,7 +35,7 @@ export function CategoriesCouture({cat,onSelect}:{cat:string;onSelect:(cat:strin
     <div className="flex items-center justify-between"><h2 className="font-display text-lg font-semibold sm:text-xl">Explorer par collection</h2><button onClick={()=>onSelect("tous")} className="flex items-center gap-1 text-xs font-semibold text-primary">Tout voir <ChevronRight className="h-3.5 w-3.5"/></button></div>
     <div className="flex gap-3 overflow-x-auto pb-2 no-scrollbar sm:grid sm:grid-cols-7 sm:gap-4">
       {CATEGORIES.map(c=><button key={c.code} aria-pressed={cat===c.code} onClick={()=>onSelect(c.code)} className="group flex min-w-[59px] shrink-0 flex-col items-center gap-1.5 text-center sm:min-w-0">
-        <span className={`grid h-14 w-14 place-items-center rounded-[1.1rem] border transition sm:h-[72px] sm:w-[72px] ${cat===c.code?"border-[#edc77e] bg-[#edc77e] text-[#192031]":"border-white/10 bg-[#202638] text-[#d6bd92] group-hover:border-primary/60"}`}><Pictogramme code={c.code}/></span>
+        <span className={`grid h-14 w-14 place-items-center rounded-[1.1rem] border transition sm:h-[72px] sm:w-[72px] ${cat===c.code?"icone-braise border-transparent":"border-[oklch(0.72_0.19_45/0.22)] bg-[oklch(0.14_0.01_45)] text-primary shadow-[0_0_22px_-12px_oklch(0.7_0.19_45/0.7)] group-hover:border-primary/60"}`}><Pictogramme code={c.code}/></span>
         <span className={`text-[10px] font-medium sm:text-xs ${cat===c.code?"text-primary":"text-muted-foreground"}`}>{c.label}</span>
       </button>)}
     </div>

@@ -18,10 +18,10 @@ export function PageTitle({ eyebrow, title, sub, right }: { eyebrow?: string; ti
 export function Piece({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden>
-      <circle cx="12" cy="12" r="10" fill="url(#po)" stroke="#8a5a14" strokeWidth="1" />
-      <circle cx="12" cy="12" r="6.6" fill="none" stroke="#8a5a14" strokeWidth="1" strokeDasharray="1.6 1.4" />
-      <path d="M8.5 15.5 L15.5 8.5" stroke="#5c3a0a" strokeWidth="1.6" strokeLinecap="round" />
-      <defs><linearGradient id="po" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f7dd94" /><stop offset="1" stopColor="#c98f2c" /></linearGradient></defs>
+      <circle cx="12" cy="12" r="10" fill="url(#po)" stroke="#8a3a0a" strokeWidth="1" />
+      <circle cx="12" cy="12" r="6.6" fill="none" stroke="#8a3a0a" strokeWidth="1" strokeDasharray="1.6 1.4" />
+      <path d="M8.5 15.5 L15.5 8.5" stroke="#5c2406" strokeWidth="1.6" strokeLinecap="round" />
+      <defs><linearGradient id="po" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffc38a" /><stop offset="1" stopColor="#e2560f" /></linearGradient></defs>
     </svg>
   );
 }

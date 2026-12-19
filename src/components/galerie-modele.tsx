@@ -15,7 +15,7 @@ function Bande({vues,index,setIndex,plein,onOuvrir}:{vues:Vue[];index:number;set
   <div ref={ref} onScroll={defiler} className={"flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain no-scrollbar "+(plein?"h-full":"")} style={{scrollbarWidth:"none"}}>
    {vues.map((v,i)=><div key={v.src+i} className={"relative w-full shrink-0 snap-center "+(plein?"grid h-full place-items-center":"")}>
     {plein?<img src={v.src} alt={v.label} className="max-h-full max-w-full object-contain" draggable={false}/>
-    :<button type="button" onClick={onOuvrir} aria-label={"Agrandir : "+v.label} className={"block w-full overflow-hidden "+(v.couvrir?"":"bg-[radial-gradient(120%_80%_at_50%_30%,rgba(232,188,105,.14),transparent_65%)] bg-[#0d0b0a] p-5")}>
+    :<button type="button" onClick={onOuvrir} aria-label={"Agrandir : "+v.label} className={"block w-full overflow-hidden "+(v.couvrir?"":"bg-[radial-gradient(110%_75%_at_50%_115%,oklch(0.62_0.21_40/0.5),transparent_62%)] bg-[#0d0b0a] p-5")}>
       <img src={v.src} alt={v.label} draggable={false} loading={i?"lazy":"eager"} className={"mx-auto aspect-[3/4] w-full "+(v.couvrir?"object-cover object-top":"object-contain")}/>
      </button>}
    </div>)}

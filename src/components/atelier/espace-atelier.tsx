@@ -6,7 +6,7 @@ import {useMemo,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
 import QRCode from "qrcode";
-import {Copy,MessageCircle,Phone,Plus,QrCode,Ruler,Search,Share2,Users,ClipboardList,Store,Sparkles,Settings,CalendarDays,Upload,Send,MapPin} from "lucide-react";
+import {Copy,MessageCircle,Phone,Plus,QrCode,Ruler,Search,Share2,Users,ClipboardList,Store,Sparkles,Settings,CalendarDays,Upload,Send,MapPin,Inbox,Scissors,PackageCheck} from "lucide-react";
 import {FeuilleDeRoute,ActionsRoute} from "./feuille-route";
 import {Conversation} from "./conversation";
 import {PanneauMesures} from "./panneau-mesures";
@@ -66,10 +66,10 @@ function Accueil({d,aller,gerant}:Ctx){
  const actives=d.commandes.filter(o=>!["livree","annulee"].includes(o.statut)),today=aujourdhui();
  const aTraiter=d.commandes.filter(o=>GROUPES[0]!.statuts.includes(o.statut)),retards=actives.filter(o=>o.date_promise<today&&!["prete"].includes(o.statut));
  const urgentes=[...aTraiter,...retards.filter(o=>!aTraiter.includes(o)),...d.commandes.filter(o=>o.statut==="prete")].slice(0,6);
- const tuiles=[{l:"Nouvelles demandes",n:aTraiter.length,t:"commandes"},{l:"En cours",n:actives.length-aTraiter.length,t:"commandes"},{l:"Prêtes à livrer",n:d.commandes.filter(o=>o.statut==="prete").length,t:"commandes"},{l:"Clients",n:d.clients.length,t:"clients"}];
+ const tuiles=[{l:"Nouvelles demandes",n:aTraiter.length,t:"commandes",I:Inbox},{l:"En confection",n:actives.length-aTraiter.length,t:"commandes",I:Scissors},{l:"Prêtes à livrer",n:d.commandes.filter(o=>o.statut==="prete").length,t:"commandes",I:PackageCheck},{l:"Clients",n:d.clients.length,t:"clients",I:Users}];
  return <>
   <div><p className="text-sm text-muted-foreground">{new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})}</p><h1 className="font-display text-[28px] font-bold leading-tight">Bonjour</h1></div>
-  <div className="grid grid-cols-2 gap-3">{tuiles.map(t=><button key={t.l} onClick={()=>aller({tab:t.t})} className="rounded-3xl border border-white/[.08] bg-card/60 p-4 text-left transition active:scale-[.98]"><p className="font-display text-[30px] font-bold leading-none tabular-nums">{t.n}</p><p className="mt-2 text-[13px] text-muted-foreground">{t.l}</p></button>)}</div>
+  <div className="foyer grid grid-cols-2 gap-3.5">{tuiles.map(t=><button key={t.l} onClick={()=>aller({tab:t.t})} className="braise flex flex-col items-center p-4 pb-5 text-center active:scale-[.98]"><span className="icone-braise h-14 w-14"><t.I className="h-7 w-7"/></span><p className="mt-3 font-display text-[30px] font-bold leading-none tabular-nums">{t.n}</p><p className="mt-1.5 text-[13px] font-semibold"><span className="text-foreground">{t.l.split(" ")[0]}</span> <span className="text-primary">{t.l.split(" ").slice(1).join(" ")}</span></p></button>)}</div>
   {d.commandes.some(o=>o.reste)&&<p className="rounded-2xl bg-white/[.04] px-4 py-3 text-sm">Reste à encaisser : <b>{fcfa(d.commandes.filter(o=>!["annulee"].includes(o.statut)&&o.decision==="acceptee").reduce((s,o)=>s+(o.reste??0),0))}</b></p>}
   {gerant&&<div className="grid grid-cols-2 gap-3"><button className="btn-ligne p-4" onClick={()=>aller({tab:"finance"})}>Finances</button><button className="btn-ligne p-4" onClick={()=>aller({tab:"abonnement"})}>Abonnement & visibilité</button></div>}
   {gerant&&<BandeauFerme aid={d.atelier.id} ouvrir={()=>aller({tab:"abonnement"})}/>}

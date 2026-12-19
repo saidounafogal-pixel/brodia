@@ -10,8 +10,8 @@ import {ImageOff} from "lucide-react";
 export function CarteModele({titre,tenue,broderie,haut,bas,className=""}:{titre:string;tenue?:string|null|undefined;broderie?:string|null|undefined;haut?:ReactNode;bas?:ReactNode;className?:string}){
  const [erreur,setErreur]=useState(false);
  const porte=!!tenue&&!erreur,src=porte?tenue:broderie;
- return <div className={"relative aspect-[3/4] w-full overflow-hidden rounded-[1.4rem] border border-white/[.09] bg-[#0c0a09] shadow-[0_10px_30px_-12px_rgba(0,0,0,.7)] "+className}>
-  {!porte&&<div aria-hidden className="absolute inset-0 bg-[radial-gradient(120%_80%_at_50%_30%,rgba(232,188,105,.16),transparent_65%)]"/>}
+ return <div className={"relative aspect-[3/4] w-full overflow-hidden rounded-[1.4rem] border border-[oklch(0.72_0.19_45/0.3)] bg-[#0c0a09] shadow-[0_0_30px_-12px_oklch(0.7_0.19_45/0.55),0_18px_36px_-18px_rgba(0,0,0,.9)] transition duration-300 group-hover:border-[oklch(0.75_0.19_50/0.7)] group-hover:shadow-[0_0_46px_-8px_oklch(0.7_0.19_45/0.8),0_18px_36px_-18px_rgba(0,0,0,.9)] "+className}>
+  {!porte&&<div aria-hidden className="absolute inset-0 bg-[radial-gradient(110%_75%_at_50%_115%,oklch(0.62_0.21_40/0.55),transparent_62%),radial-gradient(80%_60%_at_50%_30%,oklch(0.7_0.19_45/0.12),transparent_70%)]"/>}
   {src?(porte?<img src={src} alt={titre} loading="lazy" decoding="async" onError={()=>setErreur(true)} className="absolute inset-0 h-full w-full object-cover object-top transition-transform duration-500 motion-safe:group-hover:scale-[1.05]"/>
    :<div className={"absolute inset-x-3 top-3 flex items-center justify-center "+(bas?"bottom-[6.4rem]":"bottom-[4.8rem]")}><img src={src} alt={titre} loading="lazy" decoding="async" className="max-h-full max-w-full rounded-xl object-contain shadow-[0_8px_24px_-8px_rgba(0,0,0,.8)] transition-transform duration-500 motion-safe:group-hover:scale-[1.04]"/></div>)
    :<div className="absolute inset-0 grid place-items-center text-muted-foreground"><ImageOff className="h-7 w-7"/></div>}

@@ -101,9 +101,9 @@ function Etapes(){
  const e=[{i:Search,t:"Choisissez votre tenue",p:"Parcourez les modèles brodés, portés et photographiés."},{i:Store,t:"Choisissez votre atelier",p:"Un atelier vérifié près de chez vous prend vos mesures."},{i:Flag,t:"Suivez la confection",p:"Reçue, en confection, terminée : vous êtes prévenu à chaque étape."}];
  return <section id="comment" className="mx-auto max-w-6xl scroll-mt-24 px-5 py-20">
   <div className="reveal"><Titre centre sur="Comment ça marche" titre={<>Votre tenue en <span className="neon-text">trois étapes</span></>}/></div>
-  <div className="relative mt-14 grid gap-5 md:grid-cols-3">
+  <div className="foyer relative mt-14 grid gap-5 md:grid-cols-3">
    <div aria-hidden className="absolute left-[16%] right-[16%] top-10 hidden h-px bg-gradient-to-r from-transparent via-primary/60 to-transparent md:block"/>
-   {e.map(({i:I,t,p},k)=><div key={t} className="reveal relative rounded-[1.75rem] border border-white/[.08] bg-[oklch(0.15_0.01_45/0.7)] p-6 text-center backdrop-blur" style={{transitionDelay:`${k*120}ms`}}>
+   {e.map(({i:I,t,p},k)=><div key={t} className="reveal braise p-6 text-center" style={{transitionDelay:`${k*120}ms`}}>
     <span className="relative mx-auto grid h-20 w-20 place-items-center rounded-full border border-primary/40 bg-[oklch(0.12_0.008_45)] text-primary shadow-[0_0_40px_-8px_oklch(0.7_0.19_45/0.7)]"><I className="h-8 w-8"/><span className="absolute -right-1 -top-1 grid h-7 w-7 place-items-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{k+1}</span></span>
     <h3 className="mt-5 font-display text-xl font-bold">{t}</h3><p className="mt-2 text-sm text-muted-foreground">{p}</p>
    </div>)}
@@ -121,9 +121,9 @@ function Ateliers({commencer}:{commencer:()=>void}){
     <p className="text-lg text-muted-foreground">Vos clients installent l'application à partir de votre lien et commandent chez vous. Vous gardez la main sur tout : mesures, délais, paiements et échanges.</p>
     <button onClick={commencer} className="btn-or rounded-2xl px-7 py-4 text-lg">Créer mon atelier <ArrowRight className="h-5 w-5"/></button>
    </div>
-   <div className="grid gap-3 sm:grid-cols-2">{f.map(({i:I,t,p},k)=><div key={t} className="reveal group rounded-[1.5rem] border border-white/[.08] bg-[oklch(0.15_0.01_45/0.75)] p-5 backdrop-blur transition duration-500 hover:border-primary/50 hover:shadow-[0_0_50px_-18px_oklch(0.7_0.19_45/0.7)]" style={{transitionDelay:`${k*70}ms`}}>
-    <span className="grid h-11 w-11 place-items-center rounded-xl bg-primary/12 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground"><I className="h-5 w-5"/></span>
-    <h3 className="mt-4 font-bold">{t}</h3><p className="mt-1 text-sm text-muted-foreground">{p}</p>
+   <div className="foyer grid grid-cols-2 gap-3 sm:gap-4">{f.map(({i:I,t,p},k)=><div key={t} className="reveal braise p-4 text-center sm:p-5" style={{transitionDelay:`${k*70}ms`}}>
+    <span className="icone-braise mx-auto h-14 w-14"><I className="h-7 w-7"/></span>
+    <h3 className="mt-4 font-bold"><span>{t.split(" ")[0]}</span> <span className="text-primary">{t.split(" ").slice(1).join(" ")}</span></h3><p className="mt-1 text-xs text-muted-foreground sm:text-sm">{p}</p>
    </div>)}</div>
   </div>
  </section>;

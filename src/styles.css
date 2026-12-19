@@ -154,9 +154,29 @@ select.field {
 }
 @utility card-atelier {
   border-radius: 1.5rem;
-  background: linear-gradient(165deg, oklch(0.19 0.012 45 / 0.92), oklch(0.15 0.01 45 / 0.92));
-  border: 1px solid oklch(1 0 0 / 0.08);
-  box-shadow: 0 18px 40px -22px oklch(0 0 0 / 0.9), inset 0 1px 0 oklch(1 0 0 / 0.05);
+  background: radial-gradient(130% 70% at 50% 125%, oklch(0.6 0.2 40 / 0.14), transparent 60%), linear-gradient(165deg, oklch(0.17 0.011 45 / 0.94), oklch(0.12 0.008 45 / 0.94));
+  border: 1px solid oklch(0.72 0.19 45 / 0.16);
+  box-shadow: 0 18px 40px -22px oklch(0 0 0 / 0.95), 0 0 30px -18px oklch(0.7 0.19 45 / 0.45), inset 0 1px 0 oklch(1 0 0 / 0.05);
+}
+/* Carte « braise » : noir profond, bord orangé, brasier qui monte du bas. */
+@utility braise {
+  position: relative; border-radius: 1.6rem;
+  background: radial-gradient(120% 85% at 50% 120%, oklch(0.62 0.21 40 / 0.42), transparent 62%), linear-gradient(165deg, oklch(0.16 0.01 45), oklch(0.09 0.006 45));
+  border: 1px solid oklch(0.72 0.19 45 / 0.42);
+  box-shadow: 0 0 36px -10px oklch(0.7 0.19 45 / 0.6), 0 26px 50px -28px oklch(0 0 0 / 0.95), inset 0 1px 0 oklch(1 0 0 / 0.06);
+  transition: box-shadow .3s ease, border-color .3s ease, transform .3s ease;
+  &:hover { border-color: oklch(0.75 0.19 50 / 0.75); box-shadow: 0 0 54px -8px oklch(0.7 0.19 45 / 0.8), 0 26px 50px -28px oklch(0 0 0 / 0.95), inset 0 1px 0 oklch(1 0 0 / 0.08); }
+}
+/* Brasier derrière un groupe de cartes */
+@utility foyer {
+  position: relative; isolation: isolate;
+  &::before { content: ""; position: absolute; inset: 10% 5%; z-index: -1; border-radius: 999px; background: radial-gradient(closest-side, oklch(0.66 0.21 42 / 0.55), transparent); filter: blur(38px); pointer-events: none; }
+}
+/* Pastille d'icône orange en relief */
+@utility icone-braise {
+  display: grid; place-items: center; border-radius: 1rem; color: oklch(0.14 0.01 45);
+  background: linear-gradient(160deg, oklch(0.82 0.16 60), oklch(0.62 0.21 38));
+  box-shadow: 0 0 26px -6px oklch(0.7 0.19 45 / 0.85), inset 0 1px 0 oklch(1 0 0 / 0.45), inset 0 -3px 0 oklch(0 0 0 / 0.18);
 }
 @utility card-creme {
   border-radius: 1.5rem;
