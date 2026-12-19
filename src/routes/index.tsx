@@ -1,7 +1,7 @@
 import {memoriserCampagne} from "@/lib/atelier/campagne";
 import {createFileRoute,Link,useNavigate} from "@tanstack/react-router";
 import {useEffect,useRef,useState,type ReactNode} from "react";
-import {ArrowRight,Check,ClipboardList,MapPin,MessageCircle,Ruler,Scissors,Search,Shirt,Sparkles,Store,Wallet,Flag,Play,Inbox} from "lucide-react";
+import {ArrowRight,ClipboardList,MapPin,MessageCircle,Ruler,Search,Shirt,Store,Wallet,Flag,Play} from "lucide-react";
 import {Logo} from "@/components/Logo";
 import {useSession} from "@/hooks/use-session";
 import {useTenues} from "@/components/catalogue-tenues";
@@ -54,35 +54,28 @@ function Entete({commencer}:{commencer:()=>void}){
  </header>;
 }
 
+/** Accueil : uniquement le grand titre, des polaroïds superposés et un grand bouton « Commencer », même composition sur téléphone et sur ordinateur. */
 function Hero({photos,commencer}:{photos:{src:string;titre:string}[];commencer:()=>void}){
  const [a,b,c]=[photos[0],photos[1],photos[2]];
- return <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-16 pt-8 sm:pt-14 lg:grid-cols-[1.05fr_1fr] lg:pb-28">
-  <div className="relative z-10 space-y-7 animate-float-in">
-   <p className="inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-primary"><Sparkles className="h-3.5 w-3.5"/>Couture sur mesure · Niger</p>
-   <h1 className="font-display text-[2.7rem] font-bold leading-[1.02] sm:text-7xl">La couture africaine, <span className="neon-text">à portée de main.</span></h1>
-   <p className="max-w-xl text-lg leading-relaxed text-muted-foreground">Choisissez une tenue brodée, confiez-la à un atelier près de chez vous et suivez sa confection jusqu'à la livraison. Ateliers : clients, mesures, commandes et finances réunis dans une seule application.</p>
-   <div className="flex flex-wrap gap-3"><button onClick={commencer} className="btn-or rounded-2xl px-7 py-4 text-lg">Commencer <ArrowRight className="h-5 w-5"/></button><Link to="/catalogue" className="btn-ligne rounded-2xl px-7 py-4 text-lg">Voir les modèles</Link></div>
-   <ul className="flex flex-wrap gap-x-6 gap-y-2 pt-2 text-sm text-muted-foreground">{["Compte client gratuit","Mesures gardées par l'atelier","Suivi en 3 étapes"].map(t=><li key={t} className="flex items-center gap-2"><Check className="h-4 w-4 text-primary"/>{t}</li>)}</ul>
+ return <section className="relative mx-auto max-w-6xl px-5 pb-14 pt-2 sm:pt-8 lg:grid lg:min-h-[80vh] lg:grid-cols-[1fr_1.05fr] lg:items-center lg:gap-6 lg:pb-24">
+  <div className="relative z-20 animate-float-in text-center lg:text-left">
+   <h1 className="font-display text-[3.1rem] font-bold leading-[0.98] drop-shadow-[0_6px_30px_rgba(0,0,0,.9)] sm:text-7xl lg:text-[5.4rem]">La couture africaine, <span className="neon-text">à portée de main.</span></h1>
+   <button onClick={commencer} className="btn-or mt-10 hidden rounded-[1.6rem] px-12 py-6 text-2xl lg:inline-flex">Commencer <ArrowRight className="h-7 w-7"/></button>
   </div>
-  <div className="relative mx-auto h-[30rem] w-full max-w-md sm:h-[36rem]">
-   <div aria-hidden className="absolute left-1/2 top-1/2 h-[80%] w-[80%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,oklch(0.68_0.21_42/0.55),transparent_65%)] blur-3xl"/>
-   <Photo p={b} className="left-0 top-10 w-[52%] [--r:-7deg]" delai="-2s"/>
-   <Photo p={c} className="right-0 top-0 w-[52%] [--r:6deg]" delai="-4s"/>
-   <Photo p={a} className="left-1/2 top-20 z-10 w-[60%] -translate-x-1/2 neon-ring" delai="0s"/>
-   <div className="absolute bottom-6 left-0 z-20 w-56 animate-flotte rounded-2xl border border-white/10 bg-[oklch(0.12_0.008_45/0.82)] p-3 backdrop-blur-xl [animation-delay:-3s] sm:-left-6">
-    <p className="text-[11px] font-semibold text-muted-foreground">Commande ATE-0012</p>
-    <div className="mt-2 flex items-center justify-between">{[Inbox,Scissors,Flag].map((I,i)=><span key={i} className="flex items-center"><span className={"grid h-7 w-7 place-items-center rounded-full "+(i<2?"bg-primary text-primary-foreground":"border-2 border-primary text-primary animate-route-pulse")}>{i<2?<Check className="h-3.5 w-3.5" strokeWidth={3}/>:<I className="h-3.5 w-3.5"/>}</span>{i<2&&<span className="mx-1 h-0.5 w-6 rounded bg-primary"/>}</span>)}</div>
-    <p className="mt-2 text-xs font-bold">Presque terminée</p>
-   </div>
-   <div className="absolute right-0 top-[58%] z-20 flex animate-flotte items-center gap-2 rounded-2xl border border-white/10 bg-[oklch(0.12_0.008_45/0.82)] px-3 py-2 backdrop-blur-xl [animation-delay:-5s] sm:-right-6"><span className="grid h-8 w-8 place-items-center rounded-xl bg-primary/15 text-primary"><Ruler className="h-4 w-4"/></span><span><b className="block text-sm leading-tight">Mesures enregistrées</b><span className="text-[11px] text-muted-foreground">Boubou · 12 mesures</span></span></div>
+  <div className="relative mx-auto -mt-10 h-[27rem] w-full max-w-[24rem] sm:-mt-6 sm:h-[33rem] sm:max-w-md lg:mt-0 lg:h-[38rem] lg:max-w-none">
+   <div aria-hidden className="absolute left-1/2 top-1/2 h-[85%] w-[85%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,oklch(0.68_0.21_42/0.6),transparent_65%)] blur-3xl"/>
+   <Polaroid p={b} className="left-[-2%] top-[10%] w-[50%] [--r:-9deg]" delai="-2s"/>
+   <Polaroid p={c} className="right-[-2%] top-[4%] w-[50%] [--r:8deg]" delai="-4s"/>
+   <Polaroid p={a} className="left-1/2 top-[22%] z-10 w-[58%] -ml-[29%] [--r:-2deg]" delai="0s" avant/>
   </div>
+  <div className="relative z-20 -mt-6 lg:hidden"><button onClick={commencer} className="btn-or w-full rounded-[1.6rem] py-6 text-2xl">Commencer <ArrowRight className="h-7 w-7"/></button></div>
  </section>;
 }
-function Photo({p,className,delai}:{p:{src:string;titre:string}|undefined;className:string;delai:string}){
- return <div className={"absolute animate-flotte overflow-hidden rounded-[1.75rem] border border-white/10 shadow-[0_40px_80px_-30px_rgba(0,0,0,.95)] "+className} style={{animationDelay:delai}}>
-  {p?<img src={p.src} alt={p.titre} className="aspect-[3/4] w-full object-cover object-top" loading="eager"/>:<div className="aspect-[3/4] w-full bg-[linear-gradient(160deg,oklch(0.22_0.02_45),oklch(0.14_0.01_45))]"/>}
-  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent"/>
- </div>;
+/** Photo façon polaroïd : cadre clair, marge basse plus large, légère inclinaison qui flotte. */
+function Polaroid({p,className,delai,avant}:{p:{src:string;titre:string}|undefined;className:string;delai:string;avant?:boolean}){
+ return <figure className={"absolute animate-flotte rounded-[6px] bg-[#f4efe8] p-2 pb-9 shadow-[0_40px_70px_-25px_rgba(0,0,0,.95),0_0_0_1px_rgba(0,0,0,.2)] sm:p-2.5 sm:pb-12 "+(avant?"shadow-[0_0_60px_-10px_oklch(0.7_0.19_45/0.7),0_40px_70px_-25px_rgba(0,0,0,.95)] ":"")+className} style={{animationDelay:delai}}>
+  {p?<img src={p.src} alt={p.titre} className="aspect-[3/4] w-full rounded-[2px] object-cover object-top" loading="eager"/>:<div className="aspect-[3/4] w-full rounded-[2px] bg-[linear-gradient(160deg,oklch(0.3_0.03_45),oklch(0.16_0.01_45))]"/>}
+ </figure>;
 }
 
 function Defile({photos}:{photos:{src:string;titre:string}[]}){
