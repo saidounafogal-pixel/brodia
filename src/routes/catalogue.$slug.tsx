@@ -3,6 +3,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
+import { tissuPar } from "@/lib/broderie/tissus";
 import { toast } from "sonner";
 import { ArrowLeft, Download, Ruler, ShieldCheck, Clock, Layers, Check, Loader2, Maximize2, ImageOff } from "lucide-react";
 import { CoutureAssociee, useTenues } from "@/components/catalogue-tenues";
@@ -143,7 +144,7 @@ function Fiche() {
           onChange={(e) => setLargeur(Number(e.target.value))} className="mt-4 w-full accent-[var(--gold)]" />
         <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Le fichier est recalculé à la taille choisie (densité des points conservée), pas simplement agrandi.</p>
       </div>
-      <div className="card-atelier p-5"><ChoixTissu valeur={tissu} onChange={setTissu} /></div></>}
+      <details className="card-atelier group px-4 py-3"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm [&::-webkit-details-marker]:hidden"><span className="text-muted-foreground">Tissu : <b className="text-foreground">{tissuPar(tissu).nom}</b></span><span className="font-semibold text-primary group-open:hidden">Changer</span><span className="hidden font-semibold text-primary group-open:inline">Fermer</span></summary><div className="mt-3"><ChoixTissu valeur={tissu} onChange={setTissu} /></div></details></>}
       <div className="card-atelier p-4"><p className="font-semibold">Formats disponibles</p><div className="mt-2 grid grid-cols-2 gap-2">{formats.map(f=><div key={f} className="rounded-xl border border-white/10 p-2"><p className="font-bold text-primary">.{f.toUpperCase()}</p><p className="text-xs text-muted-foreground">{MARQUES[f]}</p></div>)}</div><p className="mt-2 text-xs text-muted-foreground">Compatibilité selon le modèle et le cadre de votre machine.</p></div>
 
       {fils.length > 0 && <Fils fils={fils} />}
