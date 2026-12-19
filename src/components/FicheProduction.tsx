@@ -26,7 +26,7 @@ export function FicheProduction({ pattern, diag, tissu, titre }: { pattern: Patt
     const g = cv.getContext("2d")!;
     g.fillStyle = "#fbf8f2"; g.fillRect(0, 0, W, H);
     g.fillStyle = "#1c2140"; g.fillRect(0, 0, W, 150);
-    g.fillStyle = "#e8b14c"; g.font = "bold 30px sans-serif"; g.fillText("BrodIA · Fiche de production", pad, 62);
+    g.fillStyle = "#ff7a2e"; g.font = "bold 30px sans-serif"; g.fillText("BrodIA · Fiche de production", pad, 62);
     g.fillStyle = "#ffffff"; g.font = "bold 44px sans-serif"; g.fillText(nom.slice(0, 34), pad, 118);
     let y = 190;
     g.drawImage(apercu, (W - wA) / 2, y, wA, hA); y += hA + 50;

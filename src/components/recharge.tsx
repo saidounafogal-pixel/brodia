@@ -65,7 +65,7 @@ export function PaiementPack({ pack, onClose, telephone, email, retour }: { pack
 
   return (
     <Dialog open={!!pack} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-sm rounded-3xl border-white/10 bg-[oklch(0.22_0.04_272)]">
+      <DialogContent className="max-w-sm rounded-3xl border-white/10 bg-[oklch(0.18_0.012_45)]">
         {pack && (<>
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Pack {pack.name}</DialogTitle>

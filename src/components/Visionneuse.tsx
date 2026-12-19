@@ -128,7 +128,7 @@ export function Visionneuse({ pattern, onCouleur, hauteur = "h-[62vh]", tissu, t
     // aiguille
     if (prog < 1 && n > 0) {
       const s = segs[n - 1]!;
-      g.fillStyle = "#e8b14c"; g.beginPath(); g.arc(s[2], s[3], 6 / sc, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#ff7a2e"; g.beginPath(); g.arc(s[2], s[3], 6 / sc, 0, Math.PI * 2); g.fill();
     }
     g.restore();
   }, [segs, bornes, fond, grille, voirSauts, rot, prog, vue, pattern.threads, solo]);

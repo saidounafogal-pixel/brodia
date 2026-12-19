@@ -49,7 +49,7 @@ function Achats() {
     <div className="flex items-center justify-between"><p className="font-semibold">{data.length} modèle(s) acquis</p><Link to="/catalogue" className="text-xs text-primary">Explorer le catalogue</Link></div>
     <input className="field" placeholder="Rechercher dans mes achats…" value={q} onChange={e=>{setQ(e.target.value);setLimite(30);}}/>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{liste.slice(0,limite).map(({item,created_at})=><div key={item.id} className="overflow-hidden rounded-xl border border-white/10 bg-card">
-      <Link to="/catalogue/$slug" params={{slug:item.slug}}><img src={apercuUrl(item)} alt={item.title} loading="lazy" className="aspect-square w-full object-contain bg-[#101422] p-1"/><div className="p-2"><p className="line-clamp-2 text-sm font-bold">{item.title}</p><p className="text-[10px] text-muted-foreground">Acheté le {new Date(created_at).toLocaleDateString("fr-FR")}</p></div></Link>
+      <Link to="/catalogue/$slug" params={{slug:item.slug}}><img src={apercuUrl(item)} alt={item.title} loading="lazy" className="aspect-square w-full object-contain bg-[#0d0b0a] p-1"/><div className="p-2"><p className="line-clamp-2 text-sm font-bold">{item.title}</p><p className="text-[10px] text-muted-foreground">Acheté le {new Date(created_at).toLocaleDateString("fr-FR")}</p></div></Link>
       <div className="p-2 pt-0">{estMaitre(item.stats)?<div className="flex flex-wrap gap-1">{formatsModele(item.stats).map(f=><button key={f} disabled={!!busy} onClick={()=>void dl(item.id,f)} className="chip text-[10px]">{busy===item.id+f?"…":f.toUpperCase()}</button>)}</div>:<Link to="/catalogue/$slug" params={{slug:item.slug}} className="btn-or w-full py-2 text-xs"><Download className="h-3 w-3"/>Télécharger</Link>}</div>
     </div>)}</div>
     {!liste.length&&<p className="text-sm text-muted-foreground">Aucun achat correspondant.</p>}
@@ -83,7 +83,7 @@ function Numerisations() {
   return (
     <div className="grid grid-cols-2 gap-3">
       {data.map((d) => (
-        <div key={d.id} className="overflow-hidden rounded-[1.3rem] border border-white/[0.08] bg-[oklch(0.22_0.04_272)]">
+        <div key={d.id} className="overflow-hidden rounded-[1.3rem] border border-white/[0.08] bg-[oklch(0.18_0.012_45)]">
           <div className="aspect-[4/5] bg-[oklch(0.95_0.025_85)]">{d.apercu && <img src={d.apercu} alt={d.title} className="h-full w-full object-contain p-2" loading="lazy" />}</div>
           <div className="p-3">
             <Titre id={d.id} titre={d.title} />

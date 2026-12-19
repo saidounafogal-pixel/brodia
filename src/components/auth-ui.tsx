@@ -1,19 +1,18 @@
 import { useEffect, useState, type ReactNode, type InputHTMLAttributes } from "react";
-import { ChevronDown, Eye, EyeOff } from "lucide-react";
-import { PAYS_AFRIQUE, PAYS_PAR_ISO, drapeau, numeroInternational } from "@/lib/pays";
+import { Eye, EyeOff } from "lucide-react";
+import { TelNiger, telNiger } from "@/components/tel-niger";
 import { LogoComplet } from "@/components/Logo";
 
 
-/** Fond commun des écrans de connexion : tambour à broder doré, piqûres animées. */
+/** Fond commun des écrans de connexion : brume néon orangée sur noir. */
 export function AuthCadre({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
   return (
     <div className="relative min-h-screen overflow-hidden">
-      <div aria-hidden className="pointer-events-none absolute -right-40 -top-40 h-[30rem] w-[30rem] rounded-full border-[14px] border-[oklch(0.79_0.135_78/0.10)]" />
-      <div aria-hidden className="pointer-events-none absolute -right-28 -top-28 h-[24rem] w-[24rem] rounded-full border-2 border-dashed border-[oklch(0.79_0.135_78/0.22)]" />
-      <div aria-hidden className="pointer-events-none absolute -bottom-48 -left-40 h-[26rem] w-[26rem] rounded-full bg-[radial-gradient(circle,oklch(0.79_0.135_78/0.12),transparent_70%)]" />
-      <div className="relative mx-auto grid min-h-screen max-w-6xl lg:grid-cols-2 lg:gap-16 lg:px-10">
+      <div aria-hidden className="animate-brume pointer-events-none absolute -right-40 -top-40 h-[34rem] w-[34rem] rounded-full bg-[radial-gradient(circle,oklch(0.66_0.21_42/0.42),transparent_65%)] blur-3xl" />
+      <div aria-hidden className="animate-brume pointer-events-none absolute -bottom-48 -left-40 h-[30rem] w-[30rem] rounded-full bg-[radial-gradient(circle,oklch(0.55_0.2_35/0.22),transparent_68%)] blur-3xl [animation-delay:-7s]" />
+      <div className="relative mx-auto grid min-h-screen max-w-6xl grid-cols-1 lg:grid-cols-2 lg:gap-16 lg:px-10">
         <aside className="hidden flex-col justify-center lg:flex">{aside}</aside>
-        <main className="flex flex-col px-5 pb-10 pt-7 sm:mx-auto sm:w-full sm:max-w-md lg:justify-center lg:px-0">{children}</main>
+        <main className="flex min-w-0 flex-col px-5 pb-10 pt-7 sm:mx-auto sm:w-full sm:max-w-md lg:justify-center lg:px-0">{children}</main>
       </div>
     </div>
   );
@@ -22,19 +21,18 @@ export function AuthCadre({ children, aside }: { children: ReactNode; aside?: Re
 export function AsideMarque() {
   return (
     <div className="animate-float-in">
-      <LogoComplet className="w-64" />
-      <h2 className="mt-10 font-display text-5xl font-bold leading-[1.05]">
-        De la photo<br />à la <span className="gold-text">machine</span>,<br />en une minute.
+      <LogoComplet className="w-56" />
+      <h2 className="mt-10 font-display text-5xl font-bold leading-[1.04]">
+        La couture africaine,<br /><span className="neon-text">à portée de main.</span>
       </h2>
-      <div className="stitch-line stitch-run mt-8 w-48 rounded-full" />
-      <ul className="mt-8 space-y-4 text-lg text-muted-foreground">
+      <ul className="mt-10 space-y-4 text-lg text-muted-foreground">
         {[
-          "Numérisation fidèle de vos photos, au point près",
-          "Fichiers DST, PES, JEF, EXP pour toutes les machines",
-          "Catalogue de modèles prêts à broder",
-          "Paiement Mobile Money, 3 crédits offerts",
+          "Des modèles brodés à faire coudre près de chez vous",
+          "Mesures, commandes et messages réunis",
+          "Suivi de la confection en trois étapes",
+          "Une application professionnelle pour chaque atelier",
         ].map((t) => (
-          <li key={t} className="flex items-start gap-3"><span className="mt-2.5 h-1.5 w-4 shrink-0 rounded-full bg-primary" />{t}</li>
+          <li key={t} className="flex items-start gap-3"><span className="mt-2.5 h-1.5 w-4 shrink-0 rounded-full bg-primary shadow-[0_0_12px_var(--neon-glow)]" />{t}</li>
         ))}
       </ul>
     </div>
@@ -62,53 +60,14 @@ export function ChampMotDePasse(p: Omit<InputHTMLAttributes<HTMLInputElement>, "
   );
 }
 
-/** Numéro WhatsApp : les 54 pays d'Afrique, drapeau et indicatif, recherche par nom. */
-export function ChampWhatsApp({ pays, setPays, numero, setNumero }: { pays: string; setPays: (v: string) => void; numero: string; setNumero: (v: string) => void }) {
-  const [ouvert, setOuvert] = useState(false);
-  const [q, setQ] = useState("");
-  const p = PAYS_PAR_ISO[pays] ?? PAYS_AFRIQUE[0]!;
-  const sansAccent = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const liste = PAYS_AFRIQUE.filter((x) => !q || sansAccent(x.nom).includes(sansAccent(q)) || x.indicatif.startsWith(q.replace(/\D/g, "") || "-"));
-  return (
-    <div className="block">
-      <span className="mb-1.5 block text-sm font-semibold text-foreground/85">Numéro WhatsApp</span>
-      <span className="relative flex gap-2">
-        <button type="button" onClick={() => setOuvert(!ouvert)} aria-label={`Pays : ${p.nom}`} aria-expanded={ouvert}
-          className="field flex w-[7.8rem] shrink-0 items-center gap-2 pr-2">
-          <img src={drapeau(p.iso)} alt="" className="h-4 w-6 shrink-0 rounded-[3px] object-cover ring-1 ring-white/15" />
-          <span className="font-semibold">+{p.indicatif}</span>
-          <ChevronDown className="ml-auto h-4 w-4 text-muted-foreground" />
-        </button>
-        <input className="field" inputMode="tel" autoComplete="tel-national" placeholder="90 12 34 56" value={numero} onChange={(e) => setNumero(e.target.value)} required />
-        {ouvert && (
-          <div className="absolute left-0 top-full z-40 mt-2 w-full max-w-sm overflow-hidden rounded-2xl border border-white/10 bg-card shadow-2xl">
-            <div className="border-b border-white/8 p-2">
-              <input autoFocus className="field py-2.5" placeholder="Rechercher un pays ou un indicatif" value={q} onChange={(e) => setQ(e.target.value)} />
-            </div>
-            <ul className="max-h-72 overflow-y-auto py-1">
-              {liste.map((x) => (
-                <li key={x.iso}>
-                  <button type="button" onClick={() => { setPays(x.iso); setOuvert(false); setQ(""); }}
-                    className={`flex w-full items-center gap-3 px-3 py-2.5 text-left text-sm hover:bg-white/5 ${x.iso === pays ? "bg-primary/10 text-primary" : ""}`}>
-                    <img src={drapeau(x.iso)} alt="" loading="lazy" className="h-4 w-6 shrink-0 rounded-[3px] object-cover ring-1 ring-white/15" />
-                    <span className="flex-1">{x.nom}</span>
-                    <span className="text-muted-foreground">+{x.indicatif}</span>
-                  </button>
-                </li>
-              ))}
-              {!liste.length && <li className="px-3 py-4 text-center text-sm text-muted-foreground">Aucun pays trouvé</li>}
-            </ul>
-          </div>
-        )}
-      </span>
-      <span className="mt-1.5 block text-xs text-muted-foreground">Pour vous envoyer vos fichiers et vous aider en cas de besoin.</span>
-    </div>
-  );
+/** Numéro WhatsApp : Niger uniquement pour l'instant (+227 fixe). */
+export function ChampWhatsApp({ numero, setNumero }: { pays?: string; setPays?: (v: string) => void; numero: string; setNumero: (v: string) => void }) {
+  return <TelNiger label="Numéro WhatsApp" valeur={numero} onChange={setNumero} required aide="Pour suivre vos commandes et vous aider en cas de besoin." />;
 }
 
 /** Numéro complet au format international, ou null s'il n'est pas plausible. */
-export function whatsappComplet(pays: string, numero: string) {
-  return numeroInternational(pays, numero);
+export function whatsappComplet(_pays: string, numero: string) {
+  return telNiger(numero);
 }
 
 export function BoutonGoogle({ onClick, busy, label = "Continuer avec Google" }: { onClick: () => void; busy?: boolean; label?: string }) {

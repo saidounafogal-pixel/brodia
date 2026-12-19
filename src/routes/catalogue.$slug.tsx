@@ -111,7 +111,7 @@ function Fiche() {
       <div className="space-y-2 lg:sticky lg:top-24">
        {photos.get(m.id)&&<div className="grid grid-cols-2 gap-1 rounded-full border border-white/10 bg-white/[.04] p-1 text-sm font-semibold">{(["tenue","broderie"] as const).map(v=><button key={v} onClick={()=>setVisuel(v)} aria-pressed={visuel===v} className={"rounded-full py-2 transition "+(visuel===v?"bg-primary text-primary-foreground":"text-muted-foreground")}>{v==="tenue"?"Tenue portée":"Broderie seule"}</button>)}</div>}
        {photos.get(m.id)&&visuel==="tenue"?<div className="overflow-hidden rounded-[1.5rem] border border-white/10 shadow-xl shadow-black/20"><img src={photos.get(m.id)} alt={"Tenue portée : "+m.title} className="max-h-[72vh] w-full object-cover object-top"/></div>:
-      <div className="overflow-hidden rounded-[1.5rem] border border-white/10 bg-[#101422] p-3 shadow-xl shadow-black/20">
+      <div className="overflow-hidden rounded-[1.5rem] border border-white/10 bg-[#0d0b0a] p-3 shadow-xl shadow-black/20">
         <div className="mb-2 flex justify-between px-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground"><span>Aperçu du motif</span><span className="text-primary">{Math.round(zoom*100)} %</span></div>
         <div className="relative rounded-xl bg-[#0c101d]">
           {m.preview_path&&!imageErreur?<><div className="max-h-[65vh] overflow-auto rounded-xl"><img src={apercuUrl(m)} onError={()=>setImageErreur(true)} alt={m.title} style={{width:zoom*100+"%",maxWidth:"none",maxHeight:zoom===1?"60vh":undefined}} className="mx-auto h-auto object-contain"/></div>
@@ -149,7 +149,7 @@ function Fiche() {
 
       {fils.length > 0 && <Fils fils={fils} />}
 
-      <div className="sticky bottom-[6.2rem] z-20 -mx-3 bg-gradient-to-t lg:static lg:mx-0 lg:bg-none lg:px-0 from-[oklch(0.17_0.035_272)] via-[oklch(0.17_0.035_272/0.96)] to-transparent px-4 pb-3 pt-6">
+      <div className="sticky bottom-[6.2rem] z-20 -mx-3 bg-gradient-to-t lg:static lg:mx-0 lg:bg-none lg:px-0 from-[oklch(0.13_0.012_45)] via-[oklch(0.13_0.012_45/0.96)] to-transparent px-4 pb-3 pt-6">
         {!session ? (
           <Link to="/auth" search={{ mode: "signup" }} className="btn-or w-full py-4 text-lg">Créer un compte pour acheter</Link>
         ) : possede ? (
@@ -169,7 +169,7 @@ function Fiche() {
 
       </div></div>
       <CoutureAssociee broderieId={m.id}/>
-      {similaires.length>0&&<section className="space-y-3"><h2 className="font-display text-xl font-semibold">Dans la même collection</h2><div className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 no-scrollbar sm:mx-0 sm:grid sm:grid-cols-4 sm:px-0 lg:grid-cols-6">{similaires.map(v=><Link key={v.id} to="/catalogue/$slug" params={{slug:v.slug}} className="group block w-[42%] shrink-0 snap-start sm:w-auto"><CarteModele titre={v.title} tenue={photos.get(v.id)} broderie={apercuUrl(v)} bas={<span className="text-xs font-bold text-[#f0cf8d]">{v.price_credits} crédit{v.price_credits>1?"s":""}</span>}/></Link>)}</div></section>}
+      {similaires.length>0&&<section className="space-y-3"><h2 className="font-display text-xl font-semibold">Dans la même collection</h2><div className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 no-scrollbar sm:mx-0 sm:grid sm:grid-cols-4 sm:px-0 lg:grid-cols-6">{similaires.map(v=><Link key={v.id} to="/catalogue/$slug" params={{slug:v.slug}} className="group block w-[42%] shrink-0 snap-start sm:w-auto"><CarteModele titre={v.title} tenue={photos.get(v.id)} broderie={apercuUrl(v)} bas={<span className="text-xs font-bold text-[#ffb37a]">{v.price_credits} crédit{v.price_credits>1?"s":""}</span>}/></Link>)}</div></section>}
       <Dialog open={pleinEcran} onOpenChange={setPleinEcran}>
         <DialogContent className="max-w-[95vw] rounded-2xl border-white/10 bg-[#0c101d] p-3 sm:max-w-4xl">
           <DialogHeader><DialogTitle className="pr-8 text-base">{m.title}</DialogTitle><DialogDescription className="text-xs">Aperçu du motif • taille réelle indiquée sur la fiche</DialogDescription></DialogHeader>
@@ -178,7 +178,7 @@ function Fiche() {
       </Dialog>
       <PaiementPack pack={pack} onClose={() => setPack(null)} email={profile?.email} telephone={profile?.phone} retour={m.slug} />
       <Dialog open={confirmer} onOpenChange={setConfirmer}>
-        <DialogContent className="max-w-sm rounded-3xl border-white/10 bg-[oklch(0.22_0.04_272)]">
+        <DialogContent className="max-w-sm rounded-3xl border-white/10 bg-[oklch(0.18_0.012_45)]">
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Acheter « {m.title} » ?</DialogTitle>
             <DialogDescription>

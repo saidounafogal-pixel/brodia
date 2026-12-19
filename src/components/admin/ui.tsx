@@ -13,7 +13,7 @@ export const ilYa = (d: string | null | undefined) => {
 };
 
 /** Couleurs des graphiques, accordées au thème indigo et or. */
-export const COULEURS = ["#e8b14c", "#8b7cf6", "#38bdf8", "#f472b6", "#34d399", "#fb923c", "#a3a3a3"];
+export const COULEURS = ["#ff7a2e", "#8b7cf6", "#38bdf8", "#f472b6", "#34d399", "#fb923c", "#a3a3a3"];
 
 export function Carte({ titre, action, children, className = "" }: { titre?: ReactNode; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -63,7 +63,7 @@ export function Barre({ label, valeur, max, droite }: { label: ReactNode; valeur
   return (
     <div className="py-1.5">
       <div className="flex justify-between gap-2 text-sm"><span className="truncate">{label}</span><span className="shrink-0 font-semibold">{droite ?? nb(valeur)}</span></div>
-      <div className="mt-1 h-1.5 rounded-full bg-white/5"><div className="h-full rounded-full bg-gradient-to-r from-primary to-[oklch(0.88_0.11_85)]" style={{ width: `${max ? Math.max(2, (valeur / max) * 100) : 0}%` }} /></div>
+      <div className="mt-1 h-1.5 rounded-full bg-white/5"><div className="h-full rounded-full bg-gradient-to-r from-primary to-[oklch(0.82_0.15_58)]" style={{ width: `${max ? Math.max(2, (valeur / max) * 100) : 0}%` }} /></div>
     </div>
   );
 }
@@ -108,7 +108,7 @@ export function Filtres<T extends string>({ valeur, options, onChange }: { valeu
 }
 
 export const tooltipStyle = {
-  contentStyle: { background: "oklch(0.22 0.04 272)", border: "1px solid oklch(1 0 0 / 0.1)", borderRadius: 12, fontSize: 12, color: "#f5efe3" },
+  contentStyle: { background: "oklch(0.18 0.012 45)", border: "1px solid oklch(1 0 0 / 0.1)", borderRadius: 12, fontSize: 12, color: "#f5efe3" },
   labelStyle: { color: "#c9c3d9" },
   cursor: { fill: "oklch(1 0 0 / 0.04)" },
 };

@@ -96,6 +96,6 @@ function Carte({m,possede,tenue}: {m: Modele; possede: boolean; tenue?: string|u
   return <Link to="/catalogue/$slug" params={{slug:m.slug}} className="group block min-w-0 rounded-[1.4rem] transition motion-safe:hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
     <CarteModele titre={m.title} tenue={tenue} broderie={apercuUrl(m)} className="group-hover:border-primary/50"
       haut={<>{nouveau&&!possede&&<Pastille ton="sombre">Nouveau</Pastille>}{m.featured&&!possede&&<Pastille>Sélection</Pastille>}</>}
-      bas={possede?<Pastille ton="vert"><Check className="h-3 w-3"/>Acquis</Pastille>:<span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-xs font-bold text-[#f0cf8d] ring-1 ring-[#e8c587]/40 backdrop-blur-sm">{m.price_credits>0&&<Piece className="h-3.5 w-3.5"/>}{m.price_credits===0?"Gratuit":m.price_credits+" crédit"+(m.price_credits>1?"s":"")}</span>}/>
+      bas={possede?<Pastille ton="vert"><Check className="h-3 w-3"/>Acquis</Pastille>:<span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-xs font-bold text-[#ffb37a] ring-1 ring-[#ffa366]/40 backdrop-blur-sm">{m.price_credits>0&&<Piece className="h-3.5 w-3.5"/>}{m.price_credits===0?"Gratuit":m.price_credits+" crédit"+(m.price_credits>1?"s":"")}</span>}/>
   </Link>;
 }

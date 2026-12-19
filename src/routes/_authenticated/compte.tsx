@@ -50,7 +50,7 @@ function Compte() {
 
       {!p?<p>Chargement…</p>:p.espace === "client" ? <div className="card-atelier space-y-2 p-5"><p className="font-semibold">Espace client</p><p className="text-sm text-muted-foreground">{p.monAtelier?"Vos commandes, vos mesures et le catalogue de votre atelier sont dans « Mon atelier ».":"Trouvez un atelier de couture dans votre région."}</p><Link to={p.monAtelier?"/atelier":"/catalogue"} search={{}} className="btn-or inline-flex px-4 py-2">{p.monAtelier?"Mon atelier":"Découvrir les ateliers"}</Link></div> : pro ? <>
       <div className="relative overflow-hidden rounded-[1.8rem] border border-primary/30 p-6 shadow-2xl shadow-black/40"
-        style={{ background: "linear-gradient(135deg, oklch(0.32 0.07 272), oklch(0.22 0.05 272) 55%, oklch(0.3 0.08 60))" }}>
+        style={{ background: "linear-gradient(135deg, oklch(0.28 0.012 45), oklch(0.18 0.012 45) 55%, oklch(0.3 0.08 60))" }}>
         <div className="pointer-events-none absolute -right-12 -top-12 h-48 w-48 rounded-full bg-primary/30 blur-3xl" />
         <svg className="pointer-events-none absolute -bottom-6 -right-6 h-40 w-40 opacity-20" viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#f2cf7a" strokeWidth="2" strokeDasharray="4 3" /><circle cx="50" cy="50" r="30" fill="none" stroke="#f2cf7a" strokeWidth="2" strokeDasharray="4 3" /></svg>
         <p className="eyebrow">Solde</p>

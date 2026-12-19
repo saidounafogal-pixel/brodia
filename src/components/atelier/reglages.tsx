@@ -1,3 +1,4 @@
+import {TelNiger} from "@/components/tel-niger";
 import {ReglagesMesures,ReglagesLocalisation} from "./reglages-terrain";
 import {useEffect,useRef,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
@@ -11,7 +12,7 @@ import {LogoAtelier,imageCarreeWebp} from "@/components/atelier/marque";
 import {Bloc,Segments,Titre} from "@/components/atelier/ui";
 import {useProfile} from "@/lib/profile";
 
-export const PALETTE=["#e8bc69","#c2410c","#b91c1c","#be185d","#7c3aed","#1d4ed8","#0e7490","#047857","#4d7c0f","#78350f"];
+export const PALETTE=["#ff8a3d","#c2410c","#b91c1c","#be185d","#7c3aed","#1d4ed8","#0e7490","#047857","#4d7c0f","#78350f"];
 
 /** Couleur de l'atelier : palette rapide et choix libre. */
 export function ChoixCouleur({valeur,onChange}:{valeur:string;onChange:(c:string)=>void}){
@@ -37,10 +38,10 @@ export function ReglagesAtelier({aid,atelier,exec}:{aid:string;atelier:Atelier;e
   <Bloc titre="Identité">
    <div className="flex items-center gap-4"><LogoAtelier nom={f.nom||atelier.nom} logo={logoActuel} couleur={f.couleur} taille={72}/><div className="space-y-1"><button className="btn-ligne px-4 py-2 text-sm" disabled={busy==="logo"} onClick={()=>fichier.current?.click()}>{busy==="logo"?<Loader2 className="h-4 w-4 animate-spin"/>:<ImagePlus className="h-4 w-4"/>}{logoActuel?"Changer le logo":"Ajouter un logo"}</button><p className="text-xs text-muted-foreground">Sans logo, vos initiales s'affichent.</p></div><input ref={fichier} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={e=>{const x=e.target.files?.[0];if(x)void envoyerLogo(x);e.target.value="";}}/></div>
    <label className="block text-sm text-muted-foreground">Nom de l'atelier<input className="field mt-1" value={f.nom} onChange={ch("nom")}/></label>
-   <div className="space-y-2"><p className="text-sm text-muted-foreground">Couleur de votre interface</p><ChoixCouleur valeur={f.couleur} onChange={c=>setF({...f,couleur:c})}/></div>
+
   </Bloc>
   <Bloc titre="Contact et vitrine">
-   <label className="block text-sm text-muted-foreground">WhatsApp<input className="field mt-1" inputMode="tel" placeholder="+22790000000" value={f.whatsapp} onChange={ch("whatsapp")}/></label>
+   <TelNiger label="WhatsApp" valeur={f.whatsapp} onChange={v=>setF({...f,whatsapp:v})}/>
    <div className="grid grid-cols-2 gap-2"><label className="text-sm text-muted-foreground">Ville<input className="field mt-1" value={f.ville} onChange={ch("ville")}/></label><label className="text-sm text-muted-foreground">Horaires<input className="field mt-1" placeholder="Lun-sam 8h-19h" value={f.horaires} onChange={ch("horaires")}/></label></div>
    <label className="block text-sm text-muted-foreground">Adresse<input className="field mt-1" value={f.adresse} onChange={ch("adresse")}/></label>
    <label className="block text-sm text-muted-foreground">Présentation<textarea className="field mt-1" maxLength={600} placeholder="Ce que vos clients doivent savoir sur votre atelier" value={f.description} onChange={ch("description")}/></label>

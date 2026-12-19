@@ -76,7 +76,7 @@ function Admin() {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[250px_1fr]">
       {/* Barre latérale (ordinateur) */}
-      <aside className="sticky top-0 hidden h-screen flex-col border-r border-white/8 bg-[oklch(0.15_0.035_272)] p-4 lg:flex">
+      <aside className="sticky top-0 hidden h-screen flex-col border-r border-white/8 bg-[oklch(0.11_0.012_45)] p-4 lg:flex">
         <div className="flex items-center gap-2.5 px-2 pb-6 pt-2"><LogoMark /><div><p className="font-display text-lg font-bold leading-none">Brod<span className="gold-text">IA</span></p><p className="text-[11px] text-muted-foreground">Administration</p></div></div>
         <Nav />
         <Link to="/catalogue" className="mt-auto flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm text-muted-foreground hover:bg-white/5"><ArrowLeft className="h-4 w-4" />Retour à l'app</Link>

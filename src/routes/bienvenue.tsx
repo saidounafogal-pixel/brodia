@@ -1,3 +1,4 @@
+import {creerAtelierInscription} from "@/lib/atelier/inscription-atelier";
 import {ChoixCompte,RegionVille,type TypeCompte} from "@/components/atelier/inscription-choix";
 import {profilSaaS} from "@/lib/atelier/saas";
 import {monEspace,type MonEspace} from "@/lib/atelier/espace";
@@ -60,6 +61,7 @@ function Bienvenue() {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if(!region||ville.trim().length<2)return void toast.error("Région et ville obligatoires.");
+    if(type==="atelier"&&f.atelier.trim().length<2)return void toast.error("Indiquez le nom de votre atelier.");
     const phone = whatsappComplet(pays, numero);
     if (!phone) return void toast.error("Numéro WhatsApp invalide.");
     setBusy(true);
@@ -72,6 +74,7 @@ function Bienvenue() {
       atelier: f.atelier.trim().slice(0, 80) || null, updated_at: new Date().toISOString(),
     }).eq("id", uid);
     if(!error){try{await profilSaaS({data:{action:"configurer",type,region,ville}});}catch{setBusy(false);return void toast.error("Profil non enregistré. Réessayez.");}}
+    if(!error&&type==="atelier"){try{await creerAtelierInscription({nom:f.atelier,region,ville,whatsapp:phone});}catch{/* l'espace atelier proposera de terminer */}setBusy(false);toast.success("Bienvenue sur BrodIA, votre atelier est prêt !");window.location.assign("/atelier?tab=accueil");return;}
     setBusy(false);
     if (error) return void toast.error("Enregistrement impossible. Réessayez.");
     toast.success("Bienvenue sur BrodIA !");
@@ -93,7 +96,7 @@ function Bienvenue() {
           <ChoixCompte value={type} onChange={setType}/><RegionVille region={region} ville={ville} setRegion={setRegion} setVille={setVille}/>
           <Champ label="Nom complet" icon={<User />} value={f.full_name} onChange={set("full_name")} required minLength={3} autoComplete="name" />
           <ChampWhatsApp pays={pays} setPays={setPays} numero={numero} setNumero={setNumero} />
-          {type==="atelier"&&<Champ label="Nom de l'atelier (facultatif)" icon={<Store />} value={f.atelier} onChange={set("atelier")} placeholder="Atelier Couture Élégance" />}
+          {type==="atelier"&&<Champ label="Nom de l'atelier" icon={<Store />} value={f.atelier} onChange={set("atelier")} required minLength={2} placeholder="Couture Al Amine" />}
           <BoutonPrincipal busy={busy}>{busy ? "Un instant…" : "Commencer"}</BoutonPrincipal>
         </form>
       </>)}

@@ -14,7 +14,7 @@ export const Route = createFileRoute("/api/public/manifest/$slug")({
         const manifeste = {
           id: "/a/" + slug, name: data.nom, short_name: court, description: "Vos commandes, vos mesures et le catalogue de " + data.nom + ".",
           lang: "fr", start_url: "/atelier", scope: "/", display: "standalone", orientation: "portrait",
-          background_color: "#171a33", theme_color: /^#[0-9a-f]{6}$/i.test(data.couleur) ? data.couleur : "#171a33",
+          background_color: "#0d0b0a", theme_color: "#0d0b0a",
           icons: [
             { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
             { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

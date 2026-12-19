@@ -118,7 +118,7 @@ export function PilotageAteliers({ jours, aller }: { jours: number; aller: (sect
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#9a96ad" }} />
                 <Tooltip {...tooltipStyle} labelFormatter={(d) => dateCourte(String(d))} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Area type="monotone" dataKey="creees" name="Créées" stroke="#e8b14c" fill="#e8b14c" fillOpacity={0.18} strokeWidth={2} />
+                <Area type="monotone" dataKey="creees" name="Créées" stroke="#ff7a2e" fill="#ff7a2e" fillOpacity={0.18} strokeWidth={2} />
                 <Area type="monotone" dataKey="livrees" name="Livrées" stroke="#34d399" fill="#34d399" fillOpacity={0.14} strokeWidth={2} />
               </AreaChart>
             </ResponsiveContainer>

@@ -25,7 +25,7 @@ export type Stats = {
   argent_plus: { nouveaux_payeurs: number; revenus_rachats: number };
 };
 
-const axe = { stroke: "oklch(0.72 0.03 270)", fontSize: 11, tickLine: false, axisLine: false } as const;
+const axe = { stroke: "oklch(0.68 0.012 45)", fontSize: 11, tickLine: false, axisLine: false } as const;
 const jourCourt = (j: string) => new Date(j).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
 const MOTIFS: Record<string, string> = { bienvenue: "Bienvenue", numerisation: "Numérisations", remboursement: "Remboursements", achat_catalogue: "Achats catalogue", achat_pack: "Recharges payées", geste_admin: "Gestes admin" };
 const PAYS: Record<string, string> = Object.fromEntries(PAYS_AFRIQUE.map((p) => [p.iso, p.nom]));
@@ -74,13 +74,13 @@ export function VueEnsemble({ s }: { s: Stats }) {
             <ResponsiveContainer>
               <AreaChart data={s.series} margin={{ left: -10, right: 4, top: 6 }}>
                 <defs>
-                  <linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#e8b14c" stopOpacity={0.5} /><stop offset="1" stopColor="#e8b14c" stopOpacity={0} /></linearGradient>
+                  <linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ff7a2e" stopOpacity={0.5} /><stop offset="1" stopColor="#ff7a2e" stopOpacity={0} /></linearGradient>
                 </defs>
                 <CartesianGrid stroke="oklch(1 0 0 / 0.05)" vertical={false} />
                 <XAxis dataKey="jour" tickFormatter={jourCourt} {...axe} minTickGap={24} />
                 <YAxis {...axe} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v)} />
                 <Tooltip {...tooltipStyle} labelFormatter={(l) => jourCourt(String(l))} formatter={(v, n) => [fcfa(Number(v)), n === "revenus" ? "Revenus" : "Coût IA"]} />
-                <Area type="monotone" dataKey="revenus" stroke="#e8b14c" strokeWidth={2.5} fill="url(#gr)" />
+                <Area type="monotone" dataKey="revenus" stroke="#ff7a2e" strokeWidth={2.5} fill="url(#gr)" />
                 <Area type="monotone" dataKey="cout_ia_xof" stroke="#f472b6" strokeWidth={1.5} fill="transparent" strokeDasharray="4 4" />
               </AreaChart>
             </ResponsiveContainer>
@@ -129,7 +129,7 @@ export function VueEnsemble({ s }: { s: Stats }) {
                 <Tooltip {...tooltipStyle} labelFormatter={(l) => jourCourt(String(l))} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Bar name="Numérisations" dataKey="numerisations" fill="#8b7cf6" radius={[6, 6, 0, 0]} />
-                <Bar name="Achats catalogue" dataKey="achats" fill="#e8b14c" radius={[6, 6, 0, 0]} />
+                <Bar name="Achats catalogue" dataKey="achats" fill="#ff7a2e" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -180,7 +180,7 @@ export function VueEnsemble({ s }: { s: Stats }) {
                 <Tooltip {...tooltipStyle} labelFormatter={(h) => `${h} h – ${Number(h) + 1} h`} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Bar name="Numérisations" dataKey="numerisations" fill="#8b7cf6" radius={[4, 4, 0, 0]} />
-                <Bar name="Paiements" dataKey="paiements" fill="#e8b14c" radius={[4, 4, 0, 0]} />
+                <Bar name="Paiements" dataKey="paiements" fill="#ff7a2e" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

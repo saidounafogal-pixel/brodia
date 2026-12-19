@@ -48,9 +48,9 @@ export function Cloche({ userId }: { userId: string }) {
     <Popover>
       <PopoverTrigger aria-label={nonLues ? `${nonLues} notification(s) non lue(s)` : "Notifications"} className="relative grid h-10 w-10 place-items-center rounded-full border border-white/10 bg-white/[0.04] text-foreground transition hover:bg-white/[0.08] active:scale-95">
         <Bell className="h-[18px] w-[18px]" />
-        {nonLues > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[oklch(0.64_0.2_25)] px-1 text-[10px] font-extrabold text-white ring-2 ring-[oklch(0.17_0.035_272)]">{nonLues > 9 ? "9+" : nonLues}</span>}
+        {nonLues > 0 && <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[oklch(0.64_0.2_25)] px-1 text-[10px] font-extrabold text-white ring-2 ring-[oklch(0.13_0.012_45)]">{nonLues > 9 ? "9+" : nonLues}</span>}
       </PopoverTrigger>
-      <PopoverContent align="end" sideOffset={10} className="w-[min(92vw,22rem)] overflow-hidden rounded-2xl border-white/10 bg-[oklch(0.21_0.04_272/0.97)] p-0 shadow-2xl backdrop-blur-xl">
+      <PopoverContent align="end" sideOffset={10} className="w-[min(92vw,22rem)] overflow-hidden rounded-2xl border-white/10 bg-[oklch(0.17_0.012_45/0.97)] p-0 shadow-2xl backdrop-blur-xl">
         <div className="flex items-center justify-between border-b border-white/[0.07] px-4 py-3">
           <p className="font-display text-base font-semibold">Notifications</p>
           {nonLues > 0 && <button onClick={() => void lire()} className="flex items-center gap-1 text-xs font-semibold text-primary"><CheckCheck className="h-3.5 w-3.5" />Tout lire</button>}
@@ -86,10 +86,10 @@ export function MenuProfil() {
   const nav = useNavigate();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label="Mon profil" className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-[oklch(0.86_0.12_82)] to-[oklch(0.66_0.13_65)] text-sm font-extrabold text-[oklch(0.2_0.04_272)] shadow-lg shadow-primary/20 ring-2 ring-white/10 transition active:scale-95">
+      <DropdownMenuTrigger aria-label="Mon profil" className="grid h-10 w-10 place-items-center rounded-full bg-gradient-to-br from-[oklch(0.8_0.19_58)] to-[oklch(0.66_0.13_65)] text-sm font-extrabold text-[oklch(0.16_0.012_45)] shadow-lg shadow-primary/20 ring-2 ring-white/10 transition active:scale-95">
         {initiales(p?.full_name, p?.email)}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={10} className="w-64 rounded-2xl border-white/10 bg-[oklch(0.21_0.04_272/0.97)] p-1.5 backdrop-blur-xl">
+      <DropdownMenuContent align="end" sideOffset={10} className="w-64 rounded-2xl border-white/10 bg-[oklch(0.17_0.012_45/0.97)] p-1.5 backdrop-blur-xl">
         <DropdownMenuLabel className="px-3 py-2">
           <p className="truncate font-display text-base font-semibold">{p?.full_name || p?.atelier || "Mon atelier"}</p>
           <p className="truncate text-xs font-normal text-muted-foreground">{p?.email}</p>
