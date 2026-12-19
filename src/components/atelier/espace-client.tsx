@@ -1,4 +1,5 @@
 import {agirSaaS} from "@/lib/atelier/saas";
+import {CarteModele} from "@/components/carte-modele";
 import {useMemo,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
@@ -52,9 +53,7 @@ function Catalogue({atelier,m,aller,apresCommande,apercu=false}:{atelier:MonAtel
   <p className="text-[15px] text-muted-foreground">Choisissez un modèle, indiquez vos couleurs et envoyez votre commande à votre atelier.</p>
   <label className="relative block"><Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><input className="field !rounded-full pl-11" placeholder="Rechercher un modèle" value={recherche} onChange={e=>setRecherche(e.target.value)}/></label>
   {atelier.mode==="les_deux"&&<Segments valeur={vue} options={[{v:"tenue",l:"Tenues portées"},{v:"broderie",l:"Broderies"}]} onChange={setVue}/>}
-  {cat.isLoading?<Chargement/>:<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{liste.map(c=>{const porte=vue==="tenue"&&!!c.tenue;return <button key={c.m.id} onClick={()=>aller({tab:"catalogue",m:c.m.id})} className="group overflow-hidden rounded-3xl border border-white/[.08] bg-card/60 text-left transition active:scale-[.98]">
-   <div className={"aspect-[3/4] overflow-hidden "+(porte?"":"bg-[#101422] p-3")}><img src={image(c)} alt={c.m.title} loading="lazy" className={"h-full w-full transition duration-300 group-hover:scale-[1.03] "+(porte?"object-cover":"object-contain")}/></div>
-   <p className="line-clamp-2 px-3 py-2.5 text-[13px] font-semibold leading-snug">{c.m.title}</p></button>;})}</div>}
+  {cat.isLoading?<Chargement/>:<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{liste.map(c=><button key={c.m.id} onClick={()=>aller({tab:"catalogue",m:c.m.id})} className="group block text-left transition active:scale-[.98]"><CarteModele titre={c.m.title} tenue={vue==="tenue"?c.tenue:undefined} broderie={c.m.preview_path}/></button>)}</div>}
  </>;
 }
 

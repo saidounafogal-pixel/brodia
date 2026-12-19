@@ -2,7 +2,9 @@ import {Decouvrir} from "@/components/atelier/decouvrir";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useProfile } from "@/lib/profile";
 import { useMemo, useRef, useState } from "react";
-import { Search, Sparkles, Check, ImageOff, SlidersHorizontal, ArrowUpRight, X } from "lucide-react";
+import { Search, Sparkles, Check, SlidersHorizontal, X } from "lucide-react";
+import { CarteModele, Pastille } from "@/components/carte-modele";
+import { useTenues } from "@/components/catalogue-tenues";
 import { VitrineCouture, AccesCatalogue } from "@/components/catalogue-vitrine";
 import { AppShell } from "@/components/AppShell";
 import { CATEGORIES, Piece } from "@/components/ui-brodia";
@@ -16,8 +18,8 @@ export const Route = createFileRoute("/catalogue/")({
 });
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 type Tri = "selection" | "recent" | "populaire" | "prix";
-const GRILLE = "grid grid-cols-2 gap-2.5 min-[360px]:grid-cols-3 sm:grid-cols-4 sm:gap-4 lg:grid-cols-5 xl:grid-cols-6";
-const taille = (m: Modele) => m.width_mm && m.height_mm ? `${(Number(m.width_mm)/10).toFixed(1)} × ${(Number(m.height_mm)/10).toFixed(1)} cm` : "";
+const GRILLE = "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5";
+const RANGEE = "w-[46%] shrink-0 snap-start sm:w-56";
 const ETAPE = 36;
 
 function Catalogue() {
@@ -33,6 +35,8 @@ function CatalogueBrodia() {
   const session = useSession();
   const { data, isLoading, isError, refetch } = useCatalogue();
   const { data: achats } = useAchats(!!session);
+  const tenuesQ = useTenues();
+  const tenues = useMemo(() => new Map((tenuesQ.data ?? []).map(t => [t.broderie.id, t.photo] as const)), [tenuesQ.data]);
   const [cat, setCat] = useState("tous");
   const [q, setQ] = useState("");
   const [tri, setTri] = useState<Tri>("selection");
@@ -67,9 +71,9 @@ function CatalogueBrodia() {
       {q&&<button type="button" onClick={()=>{setQ("");setLimite(ETAPE);}} aria-label="Effacer la recherche" className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground"><X className="h-4 w-4"/></button>}
     </label>
     {accueil&&<VitrineCouture onExplorer={allerCollection}/>}
-    {accueil&&nouveautes.length>0&&<section className="space-y-2.5"><div className="flex items-center justify-between gap-2"><h2 className="font-display text-lg font-semibold sm:text-xl">Les nouveautés</h2><button onClick={()=>{setTri("recent");setLimite(ETAPE);requestAnimationFrame(allerCollection);}} className="text-xs font-semibold text-primary">Tout voir</button></div><div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">{nouveautes.map(m=><div key={m.id} className="w-[126px] shrink-0 sm:w-40"><Carte m={m} possede={possedes.has(m.id)}/></div>)}</div></section>}
-    {accueil&&vedettes.length>0&&<section className="space-y-2.5"><h2 className="flex items-center gap-2 font-display text-lg font-semibold sm:text-xl"><Sparkles className="h-4 w-4 text-primary"/> La sélection BrodIA</h2><div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">{vedettes.map(m=><div key={m.id} className="w-[126px] shrink-0 sm:w-40"><Carte m={m} possede={possedes.has(m.id)}/></div>)}</div></section>}
-    {accueil&&populaires.length>0&&<section className="space-y-2.5"><div className="flex items-center justify-between gap-2"><h2 className="font-display text-lg font-semibold sm:text-xl">Les plus appréciés</h2><button onClick={()=>{setTri("populaire");setLimite(ETAPE);requestAnimationFrame(allerCollection);}} className="text-xs font-semibold text-primary">Tout voir</button></div><div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">{populaires.map(m=><div key={m.id} className="w-[126px] shrink-0 sm:w-40"><Carte m={m} possede={possedes.has(m.id)}/></div>)}</div></section>}
+    {accueil&&nouveautes.length>0&&<section className="space-y-2.5"><div className="flex items-center justify-between gap-2"><h2 className="font-display text-lg font-semibold sm:text-xl">Les nouveautés</h2><button onClick={()=>{setTri("recent");setLimite(ETAPE);requestAnimationFrame(allerCollection);}} className="text-xs font-semibold text-primary">Tout voir</button></div><div className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 no-scrollbar sm:-mx-4 sm:px-4">{nouveautes.map(m=><div key={m.id} className={RANGEE}><Carte m={m} possede={possedes.has(m.id)} tenue={tenues.get(m.id)}/></div>)}</div></section>}
+    {accueil&&vedettes.length>0&&<section className="space-y-2.5"><h2 className="flex items-center gap-2 font-display text-lg font-semibold sm:text-xl"><Sparkles className="h-4 w-4 text-primary"/> La sélection BrodIA</h2><div className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 no-scrollbar sm:-mx-4 sm:px-4">{vedettes.map(m=><div key={m.id} className={RANGEE}><Carte m={m} possede={possedes.has(m.id)} tenue={tenues.get(m.id)}/></div>)}</div></section>}
+    {accueil&&populaires.length>0&&<section className="space-y-2.5"><div className="flex items-center justify-between gap-2"><h2 className="font-display text-lg font-semibold sm:text-xl">Les plus appréciés</h2><button onClick={()=>{setTri("populaire");setLimite(ETAPE);requestAnimationFrame(allerCollection);}} className="text-xs font-semibold text-primary">Tout voir</button></div><div className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 no-scrollbar sm:-mx-4 sm:px-4">{populaires.map(m=><div key={m.id} className={RANGEE}><Carte m={m} possede={possedes.has(m.id)} tenue={tenues.get(m.id)}/></div>)}</div></section>}
     <section ref={grilleRef} className="scroll-mt-24 space-y-3">
       <div className="flex items-center justify-between gap-2"><h2 className="font-display text-xl font-semibold">{mesModeles?"Mes modèles":"Tous les modèles"}</h2>{data&&<span className="text-xs text-muted-foreground">{liste.length} résultat{liste.length>1?"s":""}</span>}</div>
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -77,9 +81,9 @@ function CatalogueBrodia() {
       <select aria-label="Format de machine" className="rounded-lg border border-white/10 bg-card px-2 py-2 text-xs" value={format} onChange={e=>{setFormat(e.target.value);setLimite(ETAPE);}}><option value="tous">Tous formats</option>{["dst","exp","pes","jef","vp3"].map(f=><option key={f} value={f}>{f.toUpperCase()}</option>)}</select>
       {session && <button aria-pressed={mesModeles} className={`chip text-xs ${mesModeles?"!border-primary !text-primary":""}`} onClick={()=>{setMesModeles(v=>!v);setLimite(ETAPE);}}>Mes achats</button>}
     </div>
-      {isLoading && <div className={GRILLE}>{Array.from({length:12},(_,i)=><div key={i} className="skeleton-or aspect-[3/4] rounded-xl"/>)}</div>}
+      {isLoading && <div className={GRILLE}>{Array.from({length:12},(_,i)=><div key={i} className="skeleton-or aspect-[3/4] rounded-[1.4rem]"/>)}</div>}
       {isError && <div className="card-atelier p-4 text-sm">Impossible de charger le catalogue. <button onClick={()=>void refetch()} className="text-primary underline">Réessayer</button></div>}
-      <div className={GRILLE}>{liste.slice(0,limite).map(m=><Carte key={m.id} m={m} possede={possedes.has(m.id)}/>)}</div>
+      <div className={GRILLE}>{liste.slice(0,limite).map(m=><Carte key={m.id} m={m} possede={possedes.has(m.id)} tenue={tenues.get(m.id)}/>)}</div>
       {liste.length>limite && <button className="btn-ligne w-full py-3 text-sm" onClick={()=>setLimite(v=>v+ETAPE)}>Afficher plus de modèles · {Math.min(limite,liste.length)}/{liste.length}</button>}
       {data && !liste.length && <div className="card-atelier p-5 text-center text-sm text-muted-foreground"><p>{data.length?"Aucun modèle ne correspond à ces critères.":"La collection est en préparation."}</p>{data.length>0 && <button className="mt-2 text-primary underline" onClick={reset}>Réinitialiser les filtres</button>}</div>}
     </section>
@@ -87,21 +91,11 @@ function CatalogueBrodia() {
   </div>;
 }
 
-function Carte({m,possede}: {m: Modele; possede: boolean}){
-  const [erreur,setErreur]=useState(false);
-  const src=apercuUrl(m);
-  return <Link to="/catalogue/$slug" params={{slug:m.slug}} className="group block min-w-0 overflow-hidden rounded-[1rem] border border-white/10 bg-[#1a2031] shadow-sm transition motion-safe:hover:-translate-y-0.5 hover:border-primary/50 focus-visible:outline-2 focus-visible:outline-primary">
-    <div className="relative aspect-square overflow-hidden bg-[#111726]">
-      {src&&!erreur?<img src={src} alt={m.title} loading="lazy" decoding="async" onError={()=>setErreur(true)} className="h-full w-full object-contain p-2 transition-transform motion-safe:group-hover:scale-[1.04]"/>:<div className="grid h-full place-items-center text-muted-foreground"><ImageOff className="h-6 w-6"/></div>}
-      {m.featured&&!possede&&<span className="absolute left-1.5 top-1.5 rounded-md bg-[#e8c587] px-1.5 py-0.5 text-[8px] font-bold text-[#182033]">Sélection</span>}
-      {possede&&<span className="absolute right-1 top-1 rounded-full bg-emerald-700 p-1 text-white" aria-label="Acheté"><Check className="h-3 w-3"/></span>}
-    </div>
-    <div className="space-y-1.5 p-2 sm:p-3">
-      <p className="line-clamp-2 min-h-[2.1em] text-xs font-semibold leading-tight text-[#f5efdf] sm:text-sm" title={m.title}>{m.title}</p>
-      {taille(m)&&<p className="truncate text-[10px] text-muted-foreground" title={taille(m)}>{taille(m)}</p>}
-      {m.points!==null&&m.points>0&&<p className="text-[10px] tabular-nums text-muted-foreground">{m.points.toLocaleString("fr-FR")} pts</p>}
-      <div className="flex flex-wrap gap-0.5">{formatsModele(m.stats).map(f=><span key={f} className="rounded border border-white/10 px-1 py-0.5 text-[8px] font-semibold leading-none text-[#c7c8d0]">{f.toUpperCase()}</span>)}</div>
-      <div className="flex items-center justify-between gap-1 border-t border-white/[.07] pt-1.5"><span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold text-primary">{!possede&&m.price_credits>0&&<Piece className="h-3 w-3"/>}{possede?"Acquis":m.price_credits===0?"Gratuit":m.price_credits+" cr."}</span><span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"><ArrowUpRight className="h-3.5 w-3.5"/></span></div>
-    </div>
+function Carte({m,possede,tenue}: {m: Modele; possede: boolean; tenue?: string|undefined}){
+  const nouveau=!!m.created_at&&Date.now()-new Date(m.created_at).getTime()<21*86400000;
+  return <Link to="/catalogue/$slug" params={{slug:m.slug}} className="group block min-w-0 rounded-[1.4rem] transition motion-safe:hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+    <CarteModele titre={m.title} tenue={tenue} broderie={apercuUrl(m)} className="group-hover:border-primary/50"
+      haut={<>{nouveau&&!possede&&<Pastille ton="sombre">Nouveau</Pastille>}{m.featured&&!possede&&<Pastille>Sélection</Pastille>}</>}
+      bas={possede?<Pastille ton="vert"><Check className="h-3 w-3"/>Acquis</Pastille>:<span className="inline-flex items-center gap-1.5 rounded-full bg-black/45 px-2.5 py-1 text-xs font-bold text-[#f0cf8d] ring-1 ring-[#e8c587]/40 backdrop-blur-sm">{m.price_credits>0&&<Piece className="h-3.5 w-3.5"/>}{m.price_credits===0?"Gratuit":m.price_credits+" crédit"+(m.price_credits>1?"s":"")}</span>}/>
   </Link>;
 }

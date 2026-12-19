@@ -6,6 +6,7 @@ import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { toast } from "sonner";
 import { ArrowLeft, Download, Ruler, ShieldCheck, Clock, Layers, Check, Loader2, Maximize2, ImageOff } from "lucide-react";
 import { CoutureAssociee, useTenues } from "@/components/catalogue-tenues";
+import { CarteModele } from "@/components/carte-modele";
 import { AppShell } from "@/components/AppShell";
 import { Prix, Fils, Stat, nomFichier } from "@/components/ui-brodia";
 import { supabase } from "@/integrations/supabase/client";
@@ -48,6 +49,7 @@ function Fiche() {
   const [pleinEcran,setPleinEcran]=useState(false);
   const [imageErreur,setImageErreur]=useState(false);
   const [largeur, setLargeur] = useState<number | null>(null);
+  const [visuel,setVisuel]=useState<"tenue"|"broderie">("tenue");
   const [confirmer, setConfirmer] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [tissu, setTissu] = useState(tissuMemorise);
@@ -105,14 +107,17 @@ function Fiche() {
     <div className="space-y-5 pb-6 animate-float-in">
       <Link to="/catalogue" className="inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground"><ArrowLeft className="h-4 w-4" />Catalogue</Link>
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_1fr] lg:gap-10">
-      <div className="overflow-hidden rounded-[1.5rem] border border-white/10 bg-[#101422] p-3 shadow-xl shadow-black/20 lg:sticky lg:top-24">
+      <div className="space-y-2 lg:sticky lg:top-24">
+       {photos.get(m.id)&&<div className="grid grid-cols-2 gap-1 rounded-full border border-white/10 bg-white/[.04] p-1 text-sm font-semibold">{(["tenue","broderie"] as const).map(v=><button key={v} onClick={()=>setVisuel(v)} aria-pressed={visuel===v} className={"rounded-full py-2 transition "+(visuel===v?"bg-primary text-primary-foreground":"text-muted-foreground")}>{v==="tenue"?"Tenue portée":"Broderie seule"}</button>)}</div>}
+       {photos.get(m.id)&&visuel==="tenue"?<div className="overflow-hidden rounded-[1.5rem] border border-white/10 shadow-xl shadow-black/20"><img src={photos.get(m.id)} alt={"Tenue portée : "+m.title} className="max-h-[72vh] w-full object-cover object-top"/></div>:
+      <div className="overflow-hidden rounded-[1.5rem] border border-white/10 bg-[#101422] p-3 shadow-xl shadow-black/20">
         <div className="mb-2 flex justify-between px-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground"><span>Aperçu du motif</span><span className="text-primary">{Math.round(zoom*100)} %</span></div>
         <div className="relative rounded-xl bg-[#0c101d]">
           {m.preview_path&&!imageErreur?<><div className="max-h-[65vh] overflow-auto rounded-xl"><img src={apercuUrl(m)} onError={()=>setImageErreur(true)} alt={m.title} style={{width:zoom*100+"%",maxWidth:"none",maxHeight:zoom===1?"60vh":undefined}} className="mx-auto h-auto object-contain"/></div>
           <button type="button" aria-label="Afficher l’aperçu en grand" onClick={()=>setPleinEcran(true)} className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-black/60 text-white"><Maximize2 className="h-4 w-4"/></button></>:<div className="grid min-h-52 place-items-center text-center text-sm text-muted-foreground"><div><ImageOff className="mx-auto mb-2 h-7 w-7"/>Aperçu indisponible</div></div>}
         </div>
         <div className="mt-2 flex items-center gap-3 px-2 py-1"><span className="text-xs text-muted-foreground">Zoom</span><input aria-label="Zoom de l'aperçu" disabled={!m.preview_path||imageErreur} type="range" min={1} max={3} step={.25} value={zoom} onChange={e=>setZoom(Number(e.target.value))} className="min-w-0 flex-1 accent-[var(--gold)]"/><button className="chip text-xs" onClick={()=>setZoom(1)}>Réinitialiser</button></div>
-      </div>
+      </div>}</div>
       <div className="space-y-5">
       <div>
         <p className="eyebrow">{CAT[m.category] ?? "Modèle"}{m.featured ? " · Coup de cœur" : ""}</p>
@@ -163,7 +168,7 @@ function Fiche() {
 
       </div></div>
       <CoutureAssociee broderieId={m.id}/>
-      {similaires.length>0&&<section className="space-y-3"><h2 className="font-display text-xl font-semibold">Dans la même collection</h2><div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">{similaires.map(v=><Link key={v.id} to="/catalogue/$slug" params={{slug:v.slug}} className="overflow-hidden rounded-xl border border-white/10 bg-card"><div className="aspect-[4/5] bg-[#101422]">{(photos.get(v.id)||v.preview_path)&&<img src={photos.get(v.id)||apercuUrl(v)} alt={photos.has(v.id)?"Inspiration couture : "+v.title:v.title} loading="lazy" className="h-full w-full object-contain p-2"/>}</div><div className="p-2"><p className="line-clamp-2 text-xs font-semibold">{v.title}</p><p className="mt-1 text-xs text-primary">{v.price_credits} cr.</p></div></Link>)}</div></section>}
+      {similaires.length>0&&<section className="space-y-3"><h2 className="font-display text-xl font-semibold">Dans la même collection</h2><div className="-mx-3 flex snap-x gap-3 overflow-x-auto px-3 pb-1 no-scrollbar sm:mx-0 sm:grid sm:grid-cols-4 sm:px-0 lg:grid-cols-6">{similaires.map(v=><Link key={v.id} to="/catalogue/$slug" params={{slug:v.slug}} className="group block w-[42%] shrink-0 snap-start sm:w-auto"><CarteModele titre={v.title} tenue={photos.get(v.id)} broderie={apercuUrl(v)} bas={<span className="text-xs font-bold text-[#f0cf8d]">{v.price_credits} crédit{v.price_credits>1?"s":""}</span>}/></Link>)}</div></section>}
       <Dialog open={pleinEcran} onOpenChange={setPleinEcran}>
         <DialogContent className="max-w-[95vw] rounded-2xl border-white/10 bg-[#0c101d] p-3 sm:max-w-4xl">
           <DialogHeader><DialogTitle className="pr-8 text-base">{m.title}</DialogTitle><DialogDescription className="text-xs">Aperçu du motif • taille réelle indiquée sur la fiche</DialogDescription></DialogHeader>
