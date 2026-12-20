@@ -505,3 +505,15 @@ export const adminAtelierTest = createServerFn({ method: "POST" })
     if (error) throw new Error("Modification impossible.");
     return { ok: true };
   });
+
+/** Phase de test : tout gratuit pour les ateliers, avec un nombre maximum de nouveaux modèles et de numérisations par jour. */
+export const adminPhaseTest = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ actif: z.boolean(), dst_par_jour: z.number().int().min(0).max(50), numerisations_par_jour: z.number().int().min(0).max(50) }).parse(i))
+  .handler(async ({ data, context }) => {
+    const db = await adminClient(context.userId);
+    const { error } = await db.from("app_settings").upsert({ key: "phase_test", value: data, updated_at: new Date().toISOString() });
+    if (error) throw new Error("Réglage non enregistré.");
+    await journal(db, context.userId, "reglage", "phase_test", data);
+    return { ok: true };
+  });

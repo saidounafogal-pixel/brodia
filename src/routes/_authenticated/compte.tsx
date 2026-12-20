@@ -56,16 +56,16 @@ function Compte() {
         <p className="eyebrow">Solde</p>
         <div className="mt-2 flex items-center gap-3">
           <Piece className="h-12 w-12" />
-          <p className="font-display text-6xl font-bold leading-none">{p?.admin ? "∞" : p?.credits ?? "…"}</p>
-          <p className="self-end pb-1.5 text-sm font-semibold text-muted-foreground">{p?.admin ? "illimité · administrateur" : `crédit${(p?.credits ?? 0) > 1 ? "s" : ""}`}</p>
+          <p className="font-display text-6xl font-bold leading-none">{p?.illimite ? "∞" : p?.credits ?? "…"}</p>
+          <p className="self-end pb-1.5 text-sm font-semibold text-muted-foreground">{p?.admin ? "illimité · administrateur" : p?.test ? "phase de test · gratuit" : `crédit${(p?.credits ?? 0) > 1 ? "s" : ""}`}</p>
         </div>
-        <p className="mt-4 text-sm text-[oklch(0.85_0.03_85)]">1 crédit = 1 numérisation IA · modèles du catalogue dès 1 crédit</p>
+        <p className="mt-4 text-sm text-[oklch(0.85_0.03_85)]">{p?.test&&!p.admin?`Tout est gratuit pendant la phase de test. Aujourd'hui : encore ${p.test.dst_restants} nouveau${(p.test.dst_restants??0)>1?"x":""} modèle${(p.test.dst_restants??0)>1?"s":""} et ${p.test.numerisations_restantes} numérisation${(p.test.numerisations_restantes??0)>1?"s":""}.`:"1 crédit = 1 numérisation IA · modèles du catalogue dès 1 crédit"}</p>
       </div>
 
-      <div>
+      {!p?.test&&<div>
         <h2 className="font-display text-xl font-semibold">Recharger</h2>
         <div className="mt-3"><ListePacks onChoisir={setPack} /></div>
-      </div>
+      </div>}
 
       </>:null}
       {pro&&mouvements && mouvements.length > 0 && (

@@ -4,7 +4,8 @@ import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 
 export type Espace="admin"|"atelier"|"client"|"visiteur";
 export type MonAtelier={id:string;nom:string;slug:string;couleur:string;logo:string|null;whatsapp:string|null;role:"gerant"|"employe"|"client";mode:"broderies"|"tenues"|"les_deux"};
-export type MonEspace={espace:Espace;atelier:MonAtelier|null;region?:string|null;type_compte?:"client"|"atelier"|null;fidele?:boolean};
+export type MonEspace={espace:Espace;atelier:MonAtelier|null;region?:string|null;type_compte?:"client"|"atelier"|null;fidele?:boolean;test?:PhaseTest};
+export type PhaseTest={actif:boolean;dst_par_jour?:number;dst_restants?:number;numerisations_par_jour?:number;numerisations_restantes?:number};
 type Rpc=(n:string,p:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>;
 // Tables récentes absentes des types générés : client non typé pour ces deux requêtes.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

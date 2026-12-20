@@ -79,7 +79,7 @@ function Fiche() {
       const r = await acheterModele({ data: { itemId: m!.id } });
       if (!r.ok) {
         toast.error(r.message);
-        if (r.code === "credits") await qc.invalidateQueries({ queryKey: ["profil"] });
+        if (r.code === "credits" || r.code === "limite") await qc.invalidateQueries({ queryKey: ["profil"] });
         return;
       }
       toast.success("Modèle acheté ! Il est dans « Mes fichiers ».");
@@ -157,7 +157,7 @@ function Fiche() {
             {formats.map((f,i)=><button key={f} onClick={()=>fichier(f)} disabled={!!busy} className={`${i===0?"btn-or":"btn-ligne"} w-full py-3`}>{busy===f?<Loader2 className="h-4 w-4 animate-spin"/>:<Download className="h-4 w-4"/>} Télécharger .{f.toUpperCase()}</button>)}
           </div>
         ) : (
-          <button onClick={() => setConfirmer(true)} className="btn-or w-full py-4 text-lg">Acheter · <Prix n={m.price_credits} /></button>
+          <button onClick={() => setConfirmer(true)} className="btn-or w-full py-4 text-lg">{profile?.test&&!profile.admin?"Obtenir gratuitement":<>Acheter · <Prix n={m.price_credits} /></>}</button>
         )}
       </div>
 
@@ -182,16 +182,16 @@ function Fiche() {
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Acheter « {m.title} » ?</DialogTitle>
             <DialogDescription>
-              {profile?.admin ? "Compte administrateur : accès gratuit, aucun crédit débité, vente non comptée." : `${m.price_credits} crédit${m.price_credits > 1 ? "s" : ""} seront utilisés. Il vous en reste ${profile?.credits ?? "…"}.`}
+              {profile?.admin ? "Compte administrateur : accès gratuit, aucun crédit débité, vente non comptée." : profile?.test ? ((profile.test.dst_restants??0)>0 ? `Gratuit pendant la phase de test. Il vous reste ${profile.test.dst_restants} nouveau${(profile.test.dst_restants??0)>1?"x":""} modèle${(profile.test.dst_restants??0)>1?"s":""} aujourd'hui.` : "Phase de test : limite du jour atteinte. Revenez demain.") : `${m.price_credits} crédit${m.price_credits > 1 ? "s" : ""} seront utilisés. Il vous en reste ${profile?.credits ?? "…"}.`}
             </DialogDescription>
           </DialogHeader>
-          {profile && !profile.admin && profile.credits < m.price_credits ? (
+          {profile && !profile.illimite && profile.credits < m.price_credits ? (
             <div className="space-y-2">
               <p className="text-sm font-semibold">Crédits insuffisants : choisissez un pack, vous reviendrez ici après le paiement.</p>
               <ListePacks minimum={m.price_credits - profile.credits} onChoisir={(k) => { setConfirmer(false); setPack(k); }} />
             </div>
           ) : (
-            <button onClick={acheter} disabled={busy === "achat"} className="btn-or w-full py-3.5">
+            <button onClick={acheter} disabled={busy === "achat" || (!!profile?.test && !profile.admin && (profile.test.dst_restants??0) <= 0)} className="btn-or w-full py-3.5">
               {busy === "achat" ? <Loader2 className="h-5 w-5 animate-spin" /> : <Check className="h-5 w-5" />} Confirmer l'achat
             </button>
           )}

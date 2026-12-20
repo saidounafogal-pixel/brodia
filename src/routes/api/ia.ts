@@ -156,8 +156,8 @@ export const Route = createFileRoute("/api/ia")({
           const width = Math.max(3, Math.min(40, Number(body.widthCm) || 15));
           const { data, error } = await supabaseAdmin.rpc("start_design", { _user_id: user.userId, _title: String(body.title ?? "Broderie").slice(0, 80), _width_mm: width * 10 });
           if (error) {
-            const out = /CREDITS_EPUISES/.test(error.message);
-            return Response.json({ error: out ? "Tu n'as plus de crédits. Recharge ton compte pour continuer." : "Impossible de démarrer." }, { status: out ? 402 : 500 });
+            const out = /CREDITS_EPUISES/.test(error.message), lim = /LIMITE_TEST/.test(error.message);
+            return Response.json({ error: lim ? "Phase de test : limite de numérisations atteinte pour aujourd'hui. Revenez demain." : out ? "Tu n'as plus de crédits. Recharge ton compte pour continuer." : "Impossible de démarrer." }, { status: out||lim ? 402 : 500 });
           }
           designId = data as string;
           // Atelier reconstruit ses couleurs avec sa géométrie : le résultat de fils était ignoré.

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { adminPacks, adminMajPack, adminMajReglage } from "@/lib/admin.functions";
+import { adminPacks, adminMajPack, adminMajReglage, adminPhaseTest } from "@/lib/admin.functions";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export function Reglages() {
@@ -19,6 +19,7 @@ export function Reglages() {
   const S = data.settings as Record<string, unknown>;
   return (
     <div className="space-y-4">
+      <PhaseTest init={S["phase_test"] as any} onSaved={() => void qc.invalidateQueries({ queryKey: ["admin-packs"] })} />
       <p className="font-display text-lg font-semibold">Packs de crédits</p>
       <p className="text-sm text-muted-foreground">Prix, crédits et identifiant produit Chariow de chaque pack. Un pack inactif disparaît de la page de paiement.</p>
       <div className="grid gap-3 lg:grid-cols-3">{data.packs.map((p) => <PackForm key={p.code} pack={p} onSave={savePack} />)}</div>
@@ -60,6 +61,23 @@ function Reglage({ label, init, onSave }: { label: string; init: string; onSave:
     <div className="card-atelier flex items-end gap-2 p-4 text-sm">
       <label className="flex-1">{label}<input className="field mt-1" value={v} onChange={(e) => setV(e.target.value)} /></label>
       <button onClick={() => onSave(v)} className="btn-or px-4 py-3">OK</button>
+    </div>
+  );
+}
+
+function PhaseTest({ init, onSaved }: { init: any; onSaved: () => void }) {
+  const [v, setV] = useState({ actif: !!init?.actif, dst_par_jour: Number(init?.dst_par_jour ?? 2), numerisations_par_jour: Number(init?.numerisations_par_jour ?? 2) });
+  const [busy, setBusy] = useState(false);
+  async function save() { setBusy(true); try { await adminPhaseTest({ data: v }); toast.success(v.actif ? "Phase de test active" : "Phase de test arrêtée : crédits rétablis"); onSaved(); } catch (e) { toast.error(e instanceof Error ? e.message : "Erreur"); } finally { setBusy(false); } }
+  return (
+    <div className="card-atelier space-y-3 p-4">
+      <div className="flex items-center justify-between gap-3"><div><p className="font-display text-lg font-semibold">Phase de test</p><p className="text-sm text-muted-foreground">Active : tout est gratuit pour les ateliers (aucun crédit débité, pas de paiement), avec une limite par jour.</p></div>
+        <button className={v.actif ? "btn-or px-4 py-2 text-sm" : "btn-ligne px-4 py-2 text-sm"} onClick={() => setV({ ...v, actif: !v.actif })}>{v.actif ? "Active" : "Arrêtée"}</button></div>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="text-sm">Nouveaux modèles (DST) par jour<input className="field mt-1" type="number" min={0} max={50} value={v.dst_par_jour} onChange={(e) => setV({ ...v, dst_par_jour: Number(e.target.value) })} /></label>
+        <label className="text-sm">Numérisations IA par jour<input className="field mt-1" type="number" min={0} max={50} value={v.numerisations_par_jour} onChange={(e) => setV({ ...v, numerisations_par_jour: Number(e.target.value) })} /></label>
+      </div>
+      <button className="btn-or w-full py-2.5 text-sm" disabled={busy} onClick={() => void save()}>Enregistrer</button>
     </div>
   );
 }

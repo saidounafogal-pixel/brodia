@@ -46,7 +46,8 @@ function Numeriser() {
 
   async function lancer() {
     if (!getCanvas.current) return;
-    if (profile && !profile.admin && profile.credits < 1) { toast.error("Plus de crédits : rechargez votre compte."); return; }
+    if (profile && !profile.illimite && profile.credits < 1) { toast.error("Plus de crédits : rechargez votre compte."); return; }
+    if (profile?.test && !profile.admin && (profile.test.numerisations_restantes ?? 0) <= 0) { toast.error("Phase de test : limite de numérisations atteinte pour aujourd'hui. Revenez demain."); return; }
     const photo = toCanvas(getCanvas.current(), 1600);
     setEtape({ message: "Préparation…", progression: 0.03 });
     try {
@@ -106,9 +107,9 @@ function Numeriser() {
       </div>
 
       <button disabled={!src} onClick={lancer} className="btn-or w-full py-4 text-lg">
-        <Wand2 className="h-5 w-5" /> Numériser · {profile?.admin ? "illimité (admin)" : "1 crédit"}
+        <Wand2 className="h-5 w-5" /> Numériser · {profile?.admin ? "illimité (admin)" : profile?.test ? `gratuit (${profile.test.numerisations_restantes} restante${(profile.test.numerisations_restantes??0)>1?"s":""} aujourd'hui)` : "1 crédit"}
       </button>
-      {profile && !profile.admin && profile.credits < 1 && (
+      {profile && !profile.illimite && profile.credits < 1 && (
         <p className="text-center text-sm text-destructive">Plus de crédits. <Link to="/compte" className="font-bold underline">Recharger</Link></p>
       )}
       <p className="text-center text-xs text-muted-foreground">Vérifiez le dessin avant de créer votre fichier.</p>

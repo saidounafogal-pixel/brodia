@@ -15,6 +15,7 @@ export const acheterModele = createServerFn({ method: "POST" })
     const { data: r, error } = await supabaseAdmin.rpc("buy_item", { _user_id: context.userId, _item_id: data.itemId });
     if (error) {
       if (/CREDITS_EPUISES/.test(error.message)) return { ok: false as const, code: "credits", message: "Crédits insuffisants pour ce modèle." };
+      if (/LIMITE_TEST/.test(error.message)) return { ok: false as const, code: "limite", message: "Phase de test : vous avez atteint la limite de nouveaux modèles pour aujourd'hui. Revenez demain." };
       if (/MODELE_INDISPONIBLE/.test(error.message)) return { ok: false as const, code: "indispo", message: "Ce modèle n'est plus disponible." };
       return { ok: false as const, code: "erreur", message: "Achat impossible pour le moment." };
     }
