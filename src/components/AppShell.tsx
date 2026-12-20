@@ -1,7 +1,7 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { Store, ScanLine, FolderDown, UserRound, Scissors, Home, Users, ClipboardList, Ruler, MessageCircle } from "lucide-react";
 import { useCouleurAtelier, LogoAtelier } from "./atelier/marque";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Logo } from "./Logo";
 import { Cloche, MenuProfil, PastilleCredits } from "./BarreHaut";
 import { useSession } from "@/hooks/use-session";
@@ -19,15 +19,22 @@ export function AppShell({ children, large = false }: { children: ReactNode; lar
   const onglet = useRouterState({ select: (s) => (s.location.search as { tab?: string }).tab });
   const session = useSession();
   const { data: profil } = useProfile();
+  // Pendant le chargement du profil, on reprend le type d'espace de la dernière visite
+  // (sinon on affichait brièvement la barre visiteur « Découvrir / Compte »).
+  const cle = session ? "brodia-espace-" + session.user.id : "";
+  const memo = (():string|null=>{try{return cle&&typeof window!=="undefined"?localStorage.getItem(cle):null;}catch{return null;}})();
+  const enAttente = !!session && !profil;
+  const genre = !session ? "visiteur" : profil ? (profil.monAtelier && profil.monAtelier.role!=="client" ? "equipe" : profil.espace==="client" ? (profil.monAtelier?"client-a":"client") : (profil.espace==="atelier"||profil.espace==="admin") ? "pro" : "connecte") : memo;
+  useEffect(()=>{if(cle&&profil&&genre)try{localStorage.setItem(cle,genre);}catch{/* stockage indisponible */}},[cle,profil,genre]);
   const atelier = session ? profil?.monAtelier ?? null : null;
-  const client = !!session && profil?.espace === "client";
-  const pro=profil?.espace==="atelier"||profil?.espace==="admin";
-  const equipe = !!atelier && atelier.role !== "client";
+  const client = genre==="client"||genre==="client-a";
+  const pro=genre==="pro";
+  const equipe = genre==="equipe";
   // L'interface prend la couleur de l'atelier, pour son équipe comme pour ses clients.
   useCouleurAtelier(atelier?.couleur);
   type Onglet = { to: string; tab?: string; label: string; icon: typeof Store };
   const tabs: Onglet[] = client
-    ? [{ to: "/catalogue", label: "Découvrir", icon: Store }, ...(atelier?[{ to: "/atelier", tab: "catalogue", label: "Atelier", icon: Scissors }, { to: "/atelier", tab: "commandes", label: "Commandes", icon: ClipboardList }, { to: "/atelier", tab: "atelier", label: "Mon atelier", icon: MessageCircle }]:[]), { to: "/compte", label: "Compte", icon: UserRound }]
+    ? [{ to: "/catalogue", label: "Découvrir", icon: Store }, ...(genre==="client-a"?[{ to: "/atelier", tab: "catalogue", label: "Atelier", icon: Scissors }, { to: "/atelier", tab: "commandes", label: "Commandes", icon: ClipboardList }, { to: "/atelier", tab: "atelier", label: "Mon atelier", icon: MessageCircle }]:[]), { to: "/compte", label: "Compte", icon: UserRound }]
     : equipe
     ? [{ to: "/atelier", tab: "accueil", label: "Accueil", icon: Home }, { to: "/atelier", tab: "clients", label: "Clients", icon: Users }, { to: "/atelier", tab: "commandes", label: "Commandes", icon: ClipboardList }, { to: "/catalogue", label: "Catalogue", icon: Store }, { to: "/compte", label: "Compte", icon: UserRound }]
     : session && pro ? [...TABS.slice(0, 3), { to: "/atelier", label: "Atelier", icon: Scissors }, TABS[3]] : [{to:"/catalogue",label:"Découvrir",icon:Store},...(session?[TABS[3]]:[])];
@@ -54,7 +61,7 @@ export function AppShell({ children, large = false }: { children: ReactNode; lar
       {/* Barre du bas flottante */}
       <nav className="fixed inset-x-0 bottom-[max(14px,env(safe-area-inset-bottom))] z-40 px-4">
         <div className="mx-auto flex max-w-sm items-center justify-between gap-1 rounded-full border border-[oklch(0.72_0.19_45/0.22)] bg-[oklch(0.11_0.008_45/0.85)] p-1.5 shadow-[0_0_30px_-14px_oklch(0.7_0.19_45/0.6),0_24px_50px_-18px_rgba(0,0,0,.95),inset_0_1px_0_rgba(255,255,255,.06)] backdrop-blur-2xl">
-          {tabs.map((t) => {
+          {enAttente && !memo ? [0,1,2,3,4].map((i)=><span key={i} className="flex h-[54px] flex-1 items-center justify-center"><span className="h-5 w-5 animate-pulse rounded-full bg-white/10"/></span>) : tabs.map((t) => {
             const on = actif(t), Icon = t.icon;
             return (
               <Link key={t.label} to={t.to} search={(t.tab ? { tab: t.tab } : {}) as never} aria-current={on ? "page" : undefined} className={`relative flex h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-bold tracking-wide transition active:scale-95 ${on ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
