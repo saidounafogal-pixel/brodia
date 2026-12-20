@@ -33,6 +33,8 @@ function Bienvenue(){
  }catch(e){const m=e instanceof Error?e.message:"";setErreur(/failed to fetch|network|load failed/i.test(m)?"Connexion internet trop faible. Vérifiez votre connexion et appuyez à nouveau sur Rejoindre.":m||"Inscription impossible");}finally{setBusy(false);}}
  if(q.isLoading)return <main className="grid min-h-screen place-items-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground"/></main>;
  if(!a)return <main className="grid min-h-screen place-items-center px-6 text-center"><div className="space-y-3"><h1 className="font-display text-2xl font-bold">Atelier introuvable</h1><p className="text-muted-foreground">Ce lien n'est plus valide. Demandez-en un nouveau à votre couturier.</p><Link to="/" className="btn-ligne inline-flex px-5 py-2.5">Accueil</Link></div></main>;
+ // Déjà client de cet atelier (ou profil en cours de chargement) : pas de formulaire, on l'emmène chez son atelier.
+ if(session&&(profil===undefined||profil?.monAtelier?.slug===slug))return <main className="grid min-h-screen place-items-center"><Loader2 className="h-8 w-8 animate-spin text-primary"/></main>;
  const autreAtelier=!!profil?.monAtelier&&profil.monAtelier.slug!==slug&&profil.monAtelier.role!=="client";
  return <main className="min-h-screen px-5 pb-10 pt-[max(2.5rem,env(safe-area-inset-top))]"><div className="mx-auto max-w-sm space-y-7">
   <div className="space-y-4 text-center"><div className="flex justify-center"><LogoAtelier nom={a.nom} logo={a.logo} couleur={a.couleur} taille={96}/></div><div><p className="text-sm text-muted-foreground">Bienvenue chez</p><h1 className="font-display text-[32px] font-bold leading-tight">{a.nom}</h1>{a.ville&&<p className="text-sm text-muted-foreground">{a.ville}</p>}</div></div>
