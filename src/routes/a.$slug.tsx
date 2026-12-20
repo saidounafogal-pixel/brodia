@@ -21,6 +21,8 @@ function Bienvenue(){
  const [f,setF]=useState({prenom:"",nom:"",telephone:"",sexe:"homme" as "homme"|"femme"}),[busy,setBusy]=useState(false),[erreur,setErreur]=useState("");
  const a=q.data;
  useCouleurAtelier(a?.couleur);
+ // Infos déjà données à l'inscription : on pré-remplit (modifiables), sans écraser ce que la personne a tapé.
+ useEffect(()=>{if(!profil)return;const [p0="",...r]=(profil.full_name??"").trim().split(/\s+/);setF(x=>({...x,prenom:x.prenom||profil.first_name||p0,nom:x.nom||profil.last_name||r.join(" "),telephone:x.telephone||(profil.phone??"")}));},[profil]);
  // L'application installée depuis cette page porte le nom de l'atelier.
  useEffect(()=>{if(!a)return;const l=document.querySelector<HTMLLinkElement>('link[rel="manifest"]');if(!l)return;const avant=l.href;l.href="/api/public/manifest/"+encodeURIComponent(slug);return()=>{l.href=avant;};},[a,slug]);
  useEffect(()=>{if(session&&profil?.monAtelier?.slug===slug)window.location.replace("/atelier"+(modele?"?tab=catalogue&m="+modele:""));},[session,profil,slug,modele]);
@@ -28,7 +30,7 @@ function Bienvenue(){
  async function rejoindre(){setBusy(true);setErreur("");try{
   if(invite)await agir({action:"rejoindre",code:invite});else await rejoindreAtelier({data:{slug,origine,...f,...(campagneCourante()?{campagne:campagneCourante()}: {})}});
   await qc.invalidateQueries({queryKey:["profil"]});window.location.assign("/atelier"+(modele?"?tab=catalogue&m="+modele:""));
- }catch(e){setErreur(e instanceof Error?e.message:"Inscription impossible");}finally{setBusy(false);}}
+ }catch(e){const m=e instanceof Error?e.message:"";setErreur(/failed to fetch|network|load failed/i.test(m)?"Connexion internet trop faible. Vérifiez votre connexion et appuyez à nouveau sur Rejoindre.":m||"Inscription impossible");}finally{setBusy(false);}}
  if(q.isLoading)return <main className="grid min-h-screen place-items-center"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground"/></main>;
  if(!a)return <main className="grid min-h-screen place-items-center px-6 text-center"><div className="space-y-3"><h1 className="font-display text-2xl font-bold">Atelier introuvable</h1><p className="text-muted-foreground">Ce lien n'est plus valide. Demandez-en un nouveau à votre couturier.</p><Link to="/" className="btn-ligne inline-flex px-5 py-2.5">Accueil</Link></div></main>;
  const autreAtelier=!!profil?.monAtelier&&profil.monAtelier.slug!==slug&&profil.monAtelier.role!=="client";
