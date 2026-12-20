@@ -19,7 +19,7 @@ export function useProfile() {
       ]);
       if (error) throw error;
       // L'administrateur a des crédits illimités (rien n'est débité côté serveur).
-      return data ? { ...data, email: u.user.email ?? "", admin: role.admin, espace: espace.espace, monAtelier: espace.atelier, region: espace.region??null, typeCompte: espace.type_compte??null } : null;
+      return data ? { ...data, email: u.user.email ?? "", admin: role.admin, espace: espace.espace, monAtelier: espace.atelier, region: espace.region??null, typeCompte: espace.type_compte??null, fidele: !!espace.fidele } : null;
     },
     staleTime: 0,
   });

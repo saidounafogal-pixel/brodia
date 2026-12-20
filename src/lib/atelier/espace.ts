@@ -4,7 +4,7 @@ import {requireSupabaseAuth} from "@/integrations/supabase/auth-middleware";
 
 export type Espace="admin"|"atelier"|"client"|"visiteur";
 export type MonAtelier={id:string;nom:string;slug:string;couleur:string;logo:string|null;whatsapp:string|null;role:"gerant"|"employe"|"client";mode:"broderies"|"tenues"|"les_deux"};
-export type MonEspace={espace:Espace;atelier:MonAtelier|null;region?:string|null;type_compte?:"client"|"atelier"|null};
+export type MonEspace={espace:Espace;atelier:MonAtelier|null;region?:string|null;type_compte?:"client"|"atelier"|null;fidele?:boolean};
 type Rpc=(n:string,p:Record<string,unknown>)=>Promise<{data:unknown;error:{message:string}|null}>;
 // Tables récentes absentes des types générés : client non typé pour ces deux requêtes.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,7 +29,7 @@ const valider=<T extends z.ZodTypeAny>(s:T)=>(v:unknown):z.infer<T>=>{const r=s.
 
 export const rejoindreAtelier=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(valider(z.object({slug:z.string().min(1).max(150),prenom:z.string().trim().min(1,"Prénom obligatoire.").max(100),nom:z.string().trim().min(1,"Nom obligatoire.").max(100),telephone:tel,sexe:z.enum(["homme","femme"]),origine:z.enum(["direct","brodia"]).optional(),campagne:z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/).optional()}))).handler(async({data,context})=>{
  const r=await (await rpc())("atelier_rejoindre_lien",{p_user:context.userId,p:data});
- if(r.error)throw Error(/autre atelier/.test(r.error.message)?"Ce compte est déjà client d'un autre atelier.":/Compte atelier/.test(r.error.message)?"Ce compte est un compte atelier. Utilisez un autre compte pour vos commandes personnelles.":"Inscription impossible. Vérifiez vos informations.");
+ if(r.error)throw Error(/Client fidèle/.test(r.error.message)?"Vous êtes déjà client d'un atelier partenaire : vos commandes passent par votre atelier.":/autre atelier/.test(r.error.message)?"Ce compte est déjà client d'un autre atelier.":/Compte atelier/.test(r.error.message)?"Ce compte est un compte atelier. Utilisez un autre compte pour vos commandes personnelles.":"Inscription impossible. Vérifiez vos informations.");
  return JSON.stringify(r.data);
 });
 
