@@ -3,13 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { NOMS_EMPLACEMENTS } from "@/lib/broderie/numeriser";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Download, Store, ScanLine, Loader2, Pencil } from "lucide-react";
+import { Download, Store, ScanLine, Loader2, Pencil, Ruler } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PageTitle, Vide, nomFichier } from "@/components/ui-brodia";
 import { useSession } from "@/hooks/use-session";
-import { estMaitre, formatsModele, type FormatMaitre } from "@/lib/catalogue-maitres";
-import { lienFichier, lienMaitre, mesModelesCatalogue, renommerNumerisation } from "@/lib/catalogue.functions";
+import { lienFichier, mesModelesCatalogue, renommerNumerisation } from "@/lib/catalogue.functions";
 import { apercuUrl } from "@/lib/catalogue";
 
 export const Route = createFileRoute("/_authenticated/fichiers")({ component: Fichiers });
@@ -33,15 +32,10 @@ function Fichiers() {
 
 function Achats() {
   const session=useSession();
-  const [q,setQ]=useState(""),[limite,setLimite]=useState(30),[busy,setBusy]=useState("");
+  const [q,setQ]=useState(""),[limite,setLimite]=useState(30);
   const {data,isLoading,isError,refetch}=useQuery({queryKey:["achats-detail",session?.user.id],queryFn:()=>mesModelesCatalogue(),enabled:!!session});
   const normaliser=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
   const liste=(data??[]).filter(({item})=>normaliser(item.title+" "+(item.tags??[]).join(" ")).includes(normaliser(q)));
-  async function dl(id:string,format:FormatMaitre){
-    setBusy(id+format);
-    try{const {url}=await lienMaitre({data:{itemId:id,format}});window.location.assign(url);}
-    catch(e){toast.error(e instanceof Error?e.message:"Téléchargement impossible.");}finally{setBusy("");}
-  }
   if(isLoading)return <Grille/>;
   if(isError)return <div className="card-atelier p-4">Achats indisponibles. <button className="text-primary underline" onClick={()=>void refetch()}>Réessayer</button></div>;
   if(!data?.length)return <Vide icon={<Store className="h-7 w-7"/>} titre="Aucun achat pour l'instant" texte="Parcourez la collection de modèles prêts à broder." action={{to:"/catalogue",label:"Voir le catalogue"}}/>;
@@ -50,7 +44,7 @@ function Achats() {
     <input className="field" placeholder="Rechercher dans mes achats…" value={q} onChange={e=>{setQ(e.target.value);setLimite(30);}}/>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{liste.slice(0,limite).map(({item,created_at})=><div key={item.id} className="overflow-hidden rounded-xl border border-white/10 bg-card">
       <Link to="/catalogue/$slug" params={{slug:item.slug}}><img src={apercuUrl(item)} alt={item.title} loading="lazy" className="aspect-square w-full object-contain bg-[#0d0b0a] p-1"/><div className="p-2"><p className="line-clamp-2 text-sm font-bold">{item.title}</p><p className="text-[10px] text-muted-foreground">Acheté le {new Date(created_at).toLocaleDateString("fr-FR")}</p></div></Link>
-      <div className="p-2 pt-0">{estMaitre(item.stats)?<div className="flex flex-wrap gap-1">{formatsModele(item.stats).map(f=><button key={f} disabled={!!busy} onClick={()=>void dl(item.id,f)} className="chip text-[10px]">{busy===item.id+f?"…":f.toUpperCase()}</button>)}</div>:<Link to="/catalogue/$slug" params={{slug:item.slug}} className="btn-or w-full py-2 text-xs"><Download className="h-3 w-3"/>Télécharger</Link>}</div>
+      <div className="p-2 pt-0"><Link to="/catalogue/$slug" params={{slug:item.slug}} className="btn-or w-full py-2 text-xs"><Ruler className="h-3.5 w-3.5"/> Ajuster et télécharger</Link></div>
     </div>)}</div>
     {!liste.length&&<p className="text-sm text-muted-foreground">Aucun achat correspondant.</p>}
     {liste.length>limite&&<button onClick={()=>setLimite(v=>v+30)} className="btn-ligne w-full py-2">Afficher plus</button>}

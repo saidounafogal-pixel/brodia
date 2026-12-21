@@ -2,10 +2,12 @@ import {Decouvrir} from "@/components/atelier/decouvrir";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { TailleModele } from "@/components/taille-modele";
+import { redimensionnerDST } from "@/lib/broderie/redimensionner-dst";
 import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { tissuPar } from "@/lib/broderie/tissus";
 import { toast } from "sonner";
-import { ArrowLeft, Download, Ruler, ShieldCheck, Clock, Layers, Check, Loader2, Maximize2, ImageOff } from "lucide-react";
+import { ArrowLeft, Download, ShieldCheck, Clock, Layers, Check, Loader2, Maximize2, ImageOff } from "lucide-react";
 import { CoutureAssociee, useTenues } from "@/components/catalogue-tenues";
 import { CarteModele } from "@/components/carte-modele";
 import { AppShell } from "@/components/AppShell";
@@ -49,7 +51,7 @@ function Fiche() {
   const [zoom,setZoom]=useState(1);
   const [pleinEcran,setPleinEcran]=useState(false);
   const [imageErreur,setImageErreur]=useState(false);
-  const [largeur, setLargeur] = useState<number | null>(null);
+  const [echelle, setEchelle] = useState(1);
   const [visuel,setVisuel]=useState<"tenue"|"broderie">("tenue");
   const [confirmer, setConfirmer] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -64,10 +66,11 @@ function Fiche() {
   // Le client final commande depuis l'espace de son atelier, sans crédits ni fichiers machine.
   if (!session || profile?.espace==="client" || profile?.espace==="visiteur") return <Decouvrir initialModele={m.id}/>;
   if(!profile)return <p>Chargement…</p>;
-  const base = Math.round(Number(m.width_mm ?? 100)) / 10;
+  const base = Number(m.width_mm ?? 100) / 10;
   const fixe=estMaitre(m.stats),formats=formatsModele(m.stats);
-  const L = fixe?base:largeur ?? base;
-  const ratio = L / base;
+  const ajustable = !fixe || formats.includes("dst");
+  const ratio = ajustable ? echelle : 1;
+  const L = base * ratio;
   const possede = !!session && (achats ?? []).some((a) => a.item_id === m.id);
   const fils = (m.threads ?? []) as string[];
   const photos=new Map((tenues??[]).map(t=>[t.broderie.id,t.photo]));
@@ -91,14 +94,24 @@ function Fiche() {
   async function fichier(format: FormatMaitre) {
     setBusy(format);
     try {
-      if(fixe){const {url}=await lienMaitre({data:{itemId:m!.id,format}});window.location.assign(url);return;}
+      if(fixe){
+        const {url}=await lienMaitre({data:{itemId:m!.id,format}});
+        if(format!=="dst"||ratio===1){window.location.assign(url);return;}
+        const response=await fetch(url,{cache:"no-store"});
+        if(!response.ok)throw Error("Fichier maître indisponible. Réessayez.");
+        const {bytes,widthMm,heightMm}=redimensionnerDST(new Uint8Array(await response.arrayBuffer()),ratio);
+        const taille=`${(widthMm/10).toFixed(1)}x${(heightMm/10).toFixed(1)}cm`;
+        telecharger(new Blob([bytes as BlobPart],{type:"application/octet-stream"}),`${m!.slug}_${taille}.dst`);
+        toast.success(`DST adapté : ${taille.replace("x"," × ")}`);
+        return;
+      }
       if(format!=="dst"&&format!=="exp")throw Error("Format indisponible.");
       const src = await planModele({ data: { itemId: m!.id } });
       const plan = sanitize(JSON.parse(src.plan));
       await chargerPolices(policesDuPlan(plan));
       const p = buildDesign(plan, L * 10, src.slug.slice(0, 16), tissu).build();
       const bytes = format === "dst" ? writeDST(p) : writeEXP(p);
-      telecharger(new Blob([bytes as BlobPart]), `${nomFichier(m!.title)}_${L}cm.${format}`);
+      telecharger(new Blob([bytes as BlobPart]), `${nomFichier(m!.title)}_${L.toFixed(1)}cm.${format}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Téléchargement impossible.");
     } finally { setBusy(null); }
@@ -130,21 +143,14 @@ function Fiche() {
 
       <div className="grid grid-cols-2 gap-2.5">
         <Stat label="Taille" value={`${L.toFixed(1)} × ${((Number(m.height_mm ?? 0) / 10) * ratio).toFixed(1)} cm`} />
-        <Stat label="Points" value={m.points ? `${fixe?"":"≈ "}${Math.round(m.points * ratio * ratio).toLocaleString("fr-FR")}` : "—"} />
-        <Stat label="Durée machine" value={m.points ? `≈ ${dureeMin(Math.round(m.points * ratio * ratio))} min` : "—"} />
+        <Stat label="Points" value={m.points ? `${fixe&&ratio===1?"":"≈ "}${Math.round(m.points * (fixe?1:ratio * ratio)).toLocaleString("fr-FR")}` : "—"} />
+        <Stat label="Durée machine" value={m.points ? `≈ ${dureeMin(Math.round(m.points * (fixe?1:ratio * ratio)))} min` : "—"} />
         <Stat label="Fils" value={String(fils.length)} />
       </div>
 
-      {fixe?<div className="card-atelier p-4"><p className="font-semibold text-primary">Fichier maître · taille fixe</p><p className="mt-1 text-xs text-muted-foreground">Le fichier original est livré sans recalcul. Vérifiez les dimensions utiles de votre cadre avant achat.</p></div>:<><div className="card-atelier p-5">
-        <div className="flex items-center justify-between">
-          <span className="flex items-center gap-2 text-sm font-bold"><Ruler className="h-4 w-4 text-primary" />Largeur souhaitée</span>
-          <span className="rounded-lg bg-primary/15 px-2.5 py-1 font-display text-lg font-bold text-primary">{L.toFixed(1)} cm</span>
-        </div>
-        <input type="range" min={Math.max(3, +(base * 0.75).toFixed(1))} max={+(base * 1.25).toFixed(1)} step={0.5} value={L}
-          onChange={(e) => setLargeur(Number(e.target.value))} className="mt-4 w-full accent-[var(--gold)]" />
-        <p className="mt-2 text-xs leading-relaxed text-muted-foreground">Le fichier est recalculé à la taille choisie (densité des points conservée), pas simplement agrandi.</p>
-      </div>
-      <details className="card-atelier group px-4 py-3"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm [&::-webkit-details-marker]:hidden"><span className="text-muted-foreground">Tissu : <b className="text-foreground">{tissuPar(tissu).nom}</b></span><span className="font-semibold text-primary group-open:hidden">Changer</span><span className="hidden font-semibold text-primary group-open:inline">Fermer</span></summary><div className="mt-3"><ChoixTissu valeur={tissu} onChange={setTissu} /></div></details></>}
+      {ajustable&&base>0&&Number(m.height_mm)>0&&<TailleModele width={base} height={Number(m.height_mm)/10} ratio={ratio} onChange={setEchelle} maitre={fixe} disabled={!!busy}/>}
+      {!fixe&&<details className="card-atelier group px-4 py-3"><summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm [&::-webkit-details-marker]:hidden"><span className="text-muted-foreground">Tissu : <b className="text-foreground">{tissuPar(tissu).nom}</b></span><span className="font-semibold text-primary group-open:hidden">Changer</span><span className="hidden font-semibold text-primary group-open:inline">Fermer</span></summary><div className="mt-3"><ChoixTissu valeur={tissu} onChange={setTissu} /></div></details>}
+      {fixe&&ratio!==1&&formats.some(f=>f!=="dst")&&<p className="text-xs text-muted-foreground">Le réglage s'applique au DST. Les autres formats restent à leur taille originale.</p>}
       <div className="card-atelier p-4"><p className="font-semibold">Formats disponibles</p><div className="mt-2 grid grid-cols-2 gap-2">{formats.map(f=><div key={f} className="rounded-xl border border-white/10 p-2"><p className="font-bold text-primary">.{f.toUpperCase()}</p><p className="text-xs text-muted-foreground">{MARQUES[f]}</p></div>)}</div><p className="mt-2 text-xs text-muted-foreground">Compatibilité selon le modèle et le cadre de votre machine.</p></div>
 
       {fils.length > 0 && <Fils fils={fils} />}
@@ -154,7 +160,7 @@ function Fiche() {
           <Link to="/auth" search={{ mode: "signup" }} className="btn-or w-full py-4 text-lg">Créer un compte pour acheter</Link>
         ) : possede ? (
           <div className="space-y-2">
-            {formats.map((f,i)=><button key={f} onClick={()=>fichier(f)} disabled={!!busy} className={`${i===0?"btn-or":"btn-ligne"} w-full py-3`}>{busy===f?<Loader2 className="h-4 w-4 animate-spin"/>:<Download className="h-4 w-4"/>} Télécharger .{f.toUpperCase()}</button>)}
+            {formats.map((f,i)=><button key={f} onClick={()=>fichier(f)} disabled={!!busy} className={`${i===0?"btn-or":"btn-ligne"} w-full py-3`}>{busy===f?<Loader2 className="h-4 w-4 animate-spin"/>:<Download className="h-4 w-4"/>} Télécharger .{f.toUpperCase()}{fixe&&f!=="dst"&&ratio!==1?" (original)":ratio!==1?" · "+L.toFixed(1)+" cm":""}</button>)}
           </div>
         ) : (
           <button onClick={() => setConfirmer(true)} className="btn-or w-full py-4 text-lg">{profile?.test&&!profile.admin?"Obtenir gratuitement":<>Acheter · <Prix n={m.price_credits} /></>}</button>

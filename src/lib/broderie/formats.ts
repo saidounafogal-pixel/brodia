@@ -4,7 +4,7 @@ import { type Pattern, STITCH, JUMP, TRIM, COLOR_CHANGE, END } from "./design";
 
 function bit(b: number) { return 1 << b; }
 
-function dstRecord(x: number, y: number, kind: number): number[] {
+export function dstRecord(x: number, y: number, kind: number): number[] {
   y = -y;
   let b0 = 0, b1 = 0, b2 = 0;
   if (kind === END) return [0, 0, 0b11110011];
