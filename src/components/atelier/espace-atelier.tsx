@@ -15,7 +15,7 @@ import {agir,type Action} from "@/lib/atelier/functions";
 import type {Carnet,Client,Commande} from "@/lib/atelier/types";
 import {MODELES,nomMesure} from "@/lib/atelier/mesures";
 import {useSession} from "@/hooks/use-session";
-import {PriseMesures} from "@/components/atelier/prise-mesures";
+import {PriseMesures,type MesuresInitiales} from "@/components/atelier/prise-mesures";
 import {PhotoFinie} from "@/components/atelier/photo-finie";
 import {SuiviCommande} from "@/components/atelier/workflow";
 import {FichierBroderie} from "@/components/atelier/fichier-broderie";
@@ -31,13 +31,13 @@ const aujourdhui=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Nia
 export function EspaceAtelier({aid,nav,aller}:{aid:string;nav:Nav;aller:(n:Nav)=>void}){
  const session=useSession(),qc=useQueryClient(),key=["carnet",session?.user.id,aid];
  const q=useQuery({queryKey:key,queryFn:()=>agir<Carnet>({action:"ouvrir",atelier:aid}),refetchInterval:15000});
- const [prise,setPrise]=useState<{client:Client;initial?:{modele:string;mesures:Record<string,number>;rapide?:boolean}}|null>(null),monAtelier=useProfile().data?.monAtelier;
+ const [prise,setPrise]=useState<{client:Client;initial?:MesuresInitiales}|null>(null),monAtelier=useProfile().data?.monAtelier;
  async function exec(a:Action){try{const x=await agir<{id?:string;code?:string}>(a);await qc.invalidateQueries({queryKey:key});return x;}catch(e){toast.error(e instanceof Error?e.message:"Opération impossible");throw e;}}
  if(q.isLoading)return <Squelette/>;
  if(q.isError||!q.data)return <Vide icone={<Settings/>} titre="Atelier indisponible" texte="Vérifiez votre connexion." action={<button className="btn-or px-5 py-2.5" onClick={()=>void q.refetch()}>Réessayer</button>}/>;
  const d=q.data,gerant=d.role==="gerant",refresh=()=>void q.refetch();
  const client=nav.c?d.clients.find(c=>c.id===nav.c):undefined,commande=nav.o?d.commandes.find(o=>o.id===nav.o):undefined;
- const ctx={d,aid,gerant,aller,exec,refresh,mesurer:(c:Client,initial?:{modele:string;mesures:Record<string,number>;rapide?:boolean})=>setPrise(initial?{client:c,initial}:{client:c})};
+ const ctx={d,aid,gerant,aller,exec,refresh,mesurer:(c:Client,initial?:MesuresInitiales)=>setPrise(initial?{client:c,initial}:{client:c})};
  const accueil=!client&&!commande&&nav.tab==="accueil";
  return <div className={"mx-auto min-w-0 space-y-5 pb-4 "+(accueil?"w-full max-w-[1240px]":"max-w-2xl")}>
   {commande?<DetailCommande {...ctx} o={commande}/>
@@ -52,7 +52,7 @@ export function EspaceAtelier({aid,nav,aller}:{aid:string;nav:Nav;aller:(n:Nav)=
   {prise&&<PriseMesures client={prise.client} config={d.atelier.mesures_config} initial={prise.initial} precedentes={d.mesures.filter(f=>f.client_id===prise.client.id)} onClose={()=>setPrise(null)} onSave={async(modele,mesures,requete)=>{await exec({action:"mesure",atelier:aid,client:prise.client.id,modele,mesures,requete});setPrise(null);toast.success("Mesures enregistrées");}}/>}
  </div>;
 }
-type Ctx={d:Carnet;aid:string;gerant:boolean;aller:(n:Nav)=>void;exec:(a:Action)=>Promise<{id?:string;code?:string}>;refresh:()=>void;mesurer:(c:Client,initial?:{modele:string;mesures:Record<string,number>;rapide?:boolean})=>void};
+type Ctx={d:Carnet;aid:string;gerant:boolean;aller:(n:Nav)=>void;exec:(a:Action)=>Promise<{id?:string;code?:string}>;refresh:()=>void;mesurer:(c:Client,initial?:MesuresInitiales)=>void};
 
 function Squelette(){return <div className="mx-auto max-w-2xl space-y-4">{[0,1,2].map(i=><div key={i} className="h-28 animate-pulse rounded-3xl bg-white/[.04]"/>)}</div>;}
 const nomClient=(d:Carnet,id:string)=>{const c=d.clients.find(c=>c.id===id);return c?c.prenom+" "+c.nom:"Client";};
@@ -128,7 +128,7 @@ function FicheClient({d,aid,gerant,aller,exec,refresh,mesurer,c,ouvrirCommande=f
    <Conversation messages={messages} commandes={cmd} moiAtelier nomAutre={c.prenom} onEnvoyer={t=>envoyer(t)} onLocalisation={()=>envoyer("","localisation")} localisationPossible={lieu}/>
   </section>
 
-  {panneau&&<PanneauMesures client={c} fiches={fiches} config={config} utilisees={utilisees} onFermer={()=>setPanneau(false)} onPrendre={()=>{setPanneau(false);mesurer(c);}} onModifier={f=>{setPanneau(false);mesurer(c,{modele:f.modele,mesures:f.mesures,rapide:true});}} onSupprimer={async f=>{await exec({action:"mesure_supprimer",atelier:aid,fiche:f.id});toast.success("Fiche supprimée");}}/>}
+  {panneau&&<PanneauMesures client={c} fiches={fiches} config={config} utilisees={utilisees} onFermer={()=>setPanneau(false)} onPrendre={()=>{setPanneau(false);mesurer(c);}} onModifier={f=>{setPanneau(false);mesurer(c,{modele:f.modele,mesures:f.mesures});}} onSupprimer={async f=>{await exec({action:"mesure_supprimer",atelier:aid,fiche:f.id});toast.success("Fiche supprimée");}}/>}
  </>;
 }
 
@@ -198,4 +198,3 @@ function ImportClients({aid,fini}:{aid:string;fini:()=>void}){
   {valides.length>500&&<p className="text-xs text-muted-foreground">Seules les 500 premières lignes seront importées ; relancez pour la suite.</p>}
   <button className="btn-or w-full py-3" disabled={busy||!valides.length} onClick={()=>void go()}>Importer {valides.length?valides.length+" client(s)":""}</button></Bloc>;
 }
-
