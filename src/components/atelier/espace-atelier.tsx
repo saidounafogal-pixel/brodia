@@ -146,7 +146,7 @@ function Commandes({d,aller,groupeInitial}:Ctx&{groupeInitial?:string|undefined}
  return <>
   <Titre action={<button className="btn-ligne px-3 py-2 text-sm" onClick={()=>setPlanning(true)}><CalendarDays className="h-4 w-4"/>Planning</button>}>Commandes</Titre>
   <Segments valeur={g} options={GROUPES.map(x=>({v:x.cle,l:x.titre,n:d.commandes.filter(o=>x.statuts.includes(o.statut)).length}))} onChange={setG}/>
-  {liste.length?<Liste>{liste.map(o=><LigneCommande key={o.id} d={d} o={o} aller={aller}/>)}</Liste>:<Vide icone={<ClipboardList/>} titre={"Aucune commande "+groupe.titre.toLowerCase()} texte={g==="traiter"?"Les demandes envoyées par vos clients depuis l'application arrivent ici.":"Rien dans cette catégorie pour le moment."}/>}
+  {liste.length?<Liste>{liste.map(o=><LigneCommande key={o.id} d={d} o={o} aller={aller}/>)}</Liste>:<Vide icone={<ClipboardList/>} titre={"Aucune commande "+(g==="pretes"?"prête":g==="terminees"?"terminée":groupe.titre.toLowerCase())} texte={g==="traiter"?"Les demandes envoyées par vos clients depuis l'application arrivent ici.":"Rien dans cette catégorie pour le moment."}/>}
  </>;
 }
 
