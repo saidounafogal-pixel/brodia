@@ -1,12 +1,12 @@
+import {AccueilStudio} from "./accueil-studio";
 import {TelNiger} from "@/components/tel-niger";
-import {AbonnementAtelier,BandeauFerme} from "./saas-gestion";
+import {AbonnementAtelier} from "./saas-gestion";
 import {agirSaaS} from "@/lib/atelier/saas";
 import {FinanceAtelier} from "./finances";
-import {useMemo,useState} from "react";
+import {useEffect,useMemo,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
-import QRCode from "qrcode";
-import {Copy,MessageCircle,Phone,Plus,QrCode,Ruler,Search,Share2,Users,ClipboardList,Store,Sparkles,Settings,CalendarDays,Upload,Send,MapPin,Inbox,Scissors,PackageCheck} from "lucide-react";
+import {MessageCircle,Phone,Plus,Ruler,Search,Users,ClipboardList,Store,Settings,CalendarDays,Upload,Send,MapPin} from "lucide-react";
 import {FeuilleDeRoute,ActionsRoute} from "./feuille-route";
 import {Conversation} from "./conversation";
 import {PanneauMesures} from "./panneau-mesures";
@@ -25,7 +25,7 @@ import {ApercuClient} from "@/components/atelier/espace-client";
 import {useProfile} from "@/lib/profile";
 import {BadgeStatut,Bloc,ChoixClient,Discussion,GROUPES,Ligne,Liste,Mensurations,Retour,Segments,Titre,Vide,fcfa,fdate,wa} from "@/components/atelier/ui";
 
-export type Nav={tab:string;c?:string|undefined;o?:string|undefined;m?:string|undefined};
+export type Nav={tab:string;c?:string|undefined;o?:string|undefined;m?:string|undefined;action?:string|undefined;g?:string|undefined};
 const aujourdhui=()=>new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Niamey"});
 
 export function EspaceAtelier({aid,nav,aller}:{aid:string;nav:Nav;aller:(n:Nav)=>void}){
@@ -38,16 +38,17 @@ export function EspaceAtelier({aid,nav,aller}:{aid:string;nav:Nav;aller:(n:Nav)=
  const d=q.data,gerant=d.role==="gerant",refresh=()=>void q.refetch();
  const client=nav.c?d.clients.find(c=>c.id===nav.c):undefined,commande=nav.o?d.commandes.find(o=>o.id===nav.o):undefined;
  const ctx={d,aid,gerant,aller,exec,refresh,mesurer:(c:Client,initial?:{modele:string;mesures:Record<string,number>;rapide?:boolean})=>setPrise(initial?{client:c,initial}:{client:c})};
- return <div className="mx-auto max-w-2xl space-y-5 pb-4">
+ const accueil=!client&&!commande&&nav.tab==="accueil";
+ return <div className={"mx-auto min-w-0 space-y-5 pb-4 "+(accueil?"w-full max-w-[1240px]":"max-w-2xl")}>
   {commande?<DetailCommande {...ctx} o={commande}/>
-  :client?<FicheClient {...ctx} c={client}/>
-  :nav.tab==="clients"?<Clients {...ctx}/>
-  :nav.tab==="commandes"?<Commandes {...ctx}/>
+  :client?<FicheClient key={client.id+":"+(nav.action??"")} {...ctx} c={client} ouvrirCommande={nav.action==="commande"}/>
+  :nav.tab==="clients"?<Clients key={nav.action??"liste"} {...ctx} raccourci={nav.action}/>
+  :nav.tab==="commandes"?<Commandes key={nav.g??"traiter"} {...ctx} groupeInitial={nav.g}/>
   :nav.tab==="apercu"&&monAtelier?<ApercuClient atelier={monAtelier} m={nav.m} aller={aller}/>
   :nav.tab==="finance"&&gerant?<FinanceAtelier aid={aid}/>
   :nav.tab==="abonnement"&&gerant?<AbonnementAtelier aid={aid}/>
   :nav.tab==="reglages"&&gerant?<ReglagesAtelier aid={aid} atelier={d.atelier} exec={exec}/>
-  :<Accueil {...ctx}/>}
+  :<AccueilStudio d={d} aller={aller} gerant={gerant}/>}
   {prise&&<PriseMesures client={prise.client} config={d.atelier.mesures_config} initial={prise.initial} precedentes={d.mesures.filter(f=>f.client_id===prise.client.id)} onClose={()=>setPrise(null)} onSave={async(modele,mesures,requete)=>{await exec({action:"mesure",atelier:aid,client:prise.client.id,modele,mesures,requete});setPrise(null);toast.success("Mesures enregistrées");}}/>}
  </div>;
 }
@@ -62,64 +63,30 @@ function LigneCommande({d,o,aller}:{d:Carnet;o:Commande;aller:(n:Nav)=>void}){
   titre={nomClient(d,o.client_id)} sous={<>{o.personnalisation?.titre??(MODELES[o.modele]?.nom??o.modele)} · {retard?<span className="text-rose-300">en retard</span>:fdate(o.date_promise)}</>} droite={<BadgeStatut statut={o.statut}/>}/>;
 }
 
-function Accueil({d,aller,gerant}:Ctx){
- const actives=d.commandes.filter(o=>!["livree","annulee"].includes(o.statut)),today=aujourdhui();
- const aTraiter=d.commandes.filter(o=>GROUPES[0]!.statuts.includes(o.statut)),retards=actives.filter(o=>o.date_promise<today&&!["prete"].includes(o.statut));
- const urgentes=[...aTraiter,...retards.filter(o=>!aTraiter.includes(o)),...d.commandes.filter(o=>o.statut==="prete")].slice(0,6);
- const tuiles=[{l:"Nouvelles demandes",n:aTraiter.length,t:"commandes",I:Inbox},{l:"En confection",n:actives.length-aTraiter.length,t:"commandes",I:Scissors},{l:"Prêtes à livrer",n:d.commandes.filter(o=>o.statut==="prete").length,t:"commandes",I:PackageCheck},{l:"Clients",n:d.clients.length,t:"clients",I:Users}];
- return <>
-  <div><p className="text-sm text-muted-foreground">{new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})}</p><h1 className="font-display text-[28px] font-bold leading-tight">Bonjour</h1></div>
-  <div className="foyer grid grid-cols-2 gap-3.5">{tuiles.map(t=><button key={t.l} onClick={()=>aller({tab:t.t})} className="braise flex flex-col items-center p-4 pb-5 text-center active:scale-[.98]"><span className="icone-braise h-14 w-14"><t.I className="h-7 w-7"/></span><p className="mt-3 font-display text-[30px] font-bold leading-none tabular-nums">{t.n}</p><p className="mt-1.5 text-[13px] font-semibold"><span className="text-foreground">{t.l.split(" ")[0]}</span> <span className="text-primary">{t.l.split(" ").slice(1).join(" ")}</span></p></button>)}</div>
-  {d.commandes.some(o=>o.reste)&&<p className="rounded-2xl bg-white/[.04] px-4 py-3 text-sm">Reste à encaisser : <b>{fcfa(d.commandes.filter(o=>!["annulee"].includes(o.statut)&&o.decision==="acceptee").reduce((s,o)=>s+(o.reste??0),0))}</b></p>}
-  {gerant&&<div className="grid grid-cols-2 gap-3"><button className="btn-ligne p-4" onClick={()=>aller({tab:"finance"})}>Finances</button><button className="btn-ligne p-4" onClick={()=>aller({tab:"abonnement"})}>Abonnement & visibilité</button></div>}
-  {gerant&&<BandeauFerme aid={d.atelier.id} ouvrir={()=>aller({tab:"abonnement"})}/>}
-  <InviterClients slug={d.atelier.slug} nom={d.atelier.nom}/>
-  <div className="space-y-3"><Titre action={<button className="text-sm font-semibold text-primary" onClick={()=>aller({tab:"commandes"})}>Tout voir</button>}>À traiter</Titre>
-   {urgentes.length?<Liste>{urgentes.map(o=><LigneCommande key={o.id} d={d} o={o} aller={aller}/>)}</Liste>:<Vide icone={<Sparkles/>} titre="Rien d'urgent" texte="Les nouvelles commandes de vos clients apparaîtront ici."/>}
-  </div>
- </>;
-}
-
-/** Carte bien visible pour inviter les clients : lien, WhatsApp, QR code. */
-function InviterClients({slug,nom}:{slug:string;nom:string}){
- const lien=(typeof window!=="undefined"?window.location.origin:"")+"/a/"+slug;
- const [qr,setQr]=useState("");
- const message=`Bonjour ! Commandez vos tenues chez ${nom} depuis votre téléphone : choisissez votre modèle, suivez votre commande et écrivez-nous. Installez l'application ici : ${lien}`;
- async function montrerQr(){if(qr){setQr("");return;}setQr(await QRCode.toDataURL(lien,{width:520,margin:1,color:{dark:"#14172a",light:"#ffffff"}}));}
- return <section className="overflow-hidden rounded-3xl bg-primary p-5 text-primary-foreground">
-  <p className="font-display text-xl font-bold">Invitez vos clients</p>
-  <p className="mt-1 text-sm opacity-80">Ils installent l'application à vos couleurs, choisissent leurs modèles et vous envoient leurs commandes.</p>
-  <div className="mt-4 grid grid-cols-2 gap-2">
-   <a href={"https://wa.me/?text="+encodeURIComponent(message)} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-2xl bg-black/20 py-3 text-sm font-semibold"><MessageCircle className="h-4 w-4"/>WhatsApp</a>
-   <button onClick={()=>void montrerQr()} className="flex items-center justify-center gap-2 rounded-2xl bg-black/20 py-3 text-sm font-semibold"><QrCode className="h-4 w-4"/>{qr?"Masquer":"QR code"}</button>
-   <button onClick={()=>void navigator.clipboard.writeText(lien).then(()=>toast.success("Lien copié"))} className="flex items-center justify-center gap-2 rounded-2xl bg-black/20 py-3 text-sm font-semibold"><Copy className="h-4 w-4"/>Copier le lien</button>
-   {typeof navigator!=="undefined"&&"share" in navigator&&<button onClick={()=>void navigator.share({title:nom,text:message,url:lien}).catch(()=>{})} className="flex items-center justify-center gap-2 rounded-2xl bg-black/20 py-3 text-sm font-semibold"><Share2 className="h-4 w-4"/>Partager</button>}
-  </div>
-  {qr&&<div className="mt-4 rounded-2xl bg-white p-4 text-center text-[#14172a]"><img src={qr} alt={"QR code pour rejoindre "+nom} className="mx-auto h-56 w-56"/><p className="mt-2 text-sm font-semibold">Faites scanner ce code à votre client</p></div>}
- </section>;
-}
-
-function Clients({d,aid,aller,exec,gerant,refresh}:Ctx){
- const [recherche,setRecherche]=useState(""),[ajout,setAjout]=useState(false),[importer,setImport]=useState(false);
+function Clients({d,aid,aller,exec,gerant,refresh,raccourci}:Ctx&{raccourci?:string|undefined}){
+ const [recherche,setRecherche]=useState(""),[ajout,setAjout]=useState(raccourci==="client"||(raccourci==="commande"&&d.clients.length===0)),[importer,setImport]=useState(false);
  const [f,setF]=useState({prenom:"",nom:"",telephone:"",sexe:"homme" as Client["sexe"]}),[busy,setBusy]=useState(false);
  const liste=d.clients.filter(c=>(c.prenom+" "+c.nom+" "+c.telephone).toLowerCase().includes(recherche.toLowerCase()));
- async function creer(){setBusy(true);try{const x=await exec({action:"client",atelier:aid,...f});setAjout(false);setF({prenom:"",nom:"",telephone:"",sexe:"homme"});if(x.id)aller({tab:"clients",c:x.id});}catch{/* message déjà affiché */}finally{setBusy(false);}}
+ async function creer(){setBusy(true);try{const x=await exec({action:"client",atelier:aid,...f});setAjout(false);setF({prenom:"",nom:"",telephone:"",sexe:"homme"});if(x.id)aller({tab:"clients",c:x.id,action:raccourci==="commande"?"commande":undefined});}catch{/* message déjà affiché */}finally{setBusy(false);}}
  return <>
+  {raccourci==="commande"&&<><Retour onClick={()=>aller({tab:"accueil"})} label="Accueil"/><div className="rounded-2xl border border-primary/20 bg-primary/[.06] p-4"><h2 className="font-display text-lg font-semibold">Nouvelle commande</h2><p className="mt-1 text-sm text-muted-foreground">Choisissez un client existant ou ajoutez-en un pour commencer la commande.</p></div></>}
   <Titre action={<div className="flex gap-2">{gerant&&<button onClick={()=>setImport(v=>!v)} className="btn-ligne px-3 py-2 text-sm" aria-label="Importer des clients"><Upload className="h-4 w-4"/></button>}<button onClick={()=>setAjout(v=>!v)} className="btn-or px-4 py-2 text-sm"><Plus className="h-4 w-4"/>Ajouter</button></div>}>Clients <span className="text-muted-foreground">({d.clients.length})</span></Titre>
   {ajout&&<Bloc titre="Nouveau client"><div className="grid grid-cols-2 gap-2"><input className="field" placeholder="Prénom" value={f.prenom} onChange={e=>setF({...f,prenom:e.target.value})}/><input className="field" placeholder="Nom" value={f.nom} onChange={e=>setF({...f,nom:e.target.value})}/></div><TelNiger valeur={f.telephone} onChange={v=>setF({...f,telephone:v})} placeholder="WhatsApp : 90 12 34 56"/><Segments valeur={f.sexe} options={[{v:"homme",l:"Homme"},{v:"femme",l:"Femme"}]} onChange={v=>setF({...f,sexe:v})}/><button className="btn-or w-full py-3" disabled={busy||!f.prenom.trim()||!f.nom.trim()} onClick={()=>void creer()}>Enregistrer</button></Bloc>}
   {importer&&<ImportClients aid={aid} fini={()=>{setImport(false);refresh();}}/>}
   {d.clients.length>0&&<label className="relative block"><Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><input className="field !rounded-full pl-11" placeholder="Rechercher un client" value={recherche} onChange={e=>setRecherche(e.target.value)}/></label>}
   {liste.length?<Liste>{liste.map(c=>{const fiches=d.mesures.filter(f=>f.client_id===c.id),cmd=d.commandes.filter(o=>o.client_id===c.id),actives=cmd.filter(o=>!["livree","annulee"].includes(o.statut)).length;
-   return <Ligne key={c.id} onClick={()=>aller({tab:"clients",c:c.id})} gauche={<Avatar nom={c.prenom+" "+c.nom} taille={44}/>} titre={c.prenom+" "+c.nom}
+   return <Ligne key={c.id} onClick={()=>aller({tab:"clients",c:c.id,action:raccourci==="commande"?"commande":undefined})} gauche={<Avatar nom={c.prenom+" "+c.nom} taille={44}/>} titre={c.prenom+" "+c.nom}
     sous={(fiches.length?"Mesures prises":"Mesures à prendre")+" · "+cmd.length+" commande"+(cmd.length>1?"s":"")}
     droite={actives?<span className="rounded-full bg-primary/15 px-2.5 py-1 text-[11px] font-semibold text-primary">{actives} en cours</span>:!c.user_id?<span className="rounded-full bg-white/[.06] px-2.5 py-1 text-[11px] text-muted-foreground">Sans appli</span>:undefined}/>;})}</Liste>
   :<Vide icone={<Users/>} titre={d.clients.length?"Aucun résultat":"Vos clients arrivent ici"} texte={d.clients.length?"Essayez un autre nom ou numéro.":"Partagez votre lien depuis l'accueil, ou ajoutez un client vous-même."}/>}
  </>;
 }
 
-function FicheClient({d,aid,gerant,aller,exec,refresh,mesurer,c}:Ctx&{c:Client}){
- const [panneau,setPanneau]=useState(false),[nouvelle,setNouvelle]=useState(false),[voirPassees,setVoirPassees]=useState(false);
+function FicheClient({d,aid,gerant,aller,exec,refresh,mesurer,c,ouvrirCommande=false}:Ctx&{c:Client;ouvrirCommande?:boolean}){
+ const [panneau,setPanneau]=useState(false),[nouvelle,setNouvelle]=useState(ouvrirCommande),[voirPassees,setVoirPassees]=useState(false);
  const fiches=d.mesures.filter(f=>f.client_id===c.id).sort((a,b)=>b.prise_le.localeCompare(a.prise_le)),derniere=fiches[0];
+ const ouvrirFormulaire=ouvrirCommande&&!!derniere;
+ useEffect(()=>{if(ouvrirFormulaire)document.getElementById("creation-commande")?.scrollIntoView({block:"start",behavior:"auto"});},[ouvrirFormulaire]);
  const cmd=d.commandes.filter(o=>o.client_id===c.id).sort((a,b)=>b.created_at.localeCompare(a.created_at));
  const actives=cmd.filter(o=>!["livree","annulee"].includes(o.statut)),passees=cmd.filter(o=>["livree","annulee"].includes(o.statut));
  const messages=d.messages.filter(m=>m.client_id===c.id),config=d.atelier.mesures_config,lieu=d.atelier.latitude!=null&&d.atelier.longitude!=null;
@@ -146,7 +113,7 @@ function FicheClient({d,aid,gerant,aller,exec,refresh,mesurer,c}:Ctx&{c:Client})
 
   <section className="space-y-3">
    <div className="flex items-center justify-between"><h2 className="font-display text-xl font-bold">Commandes</h2>{derniere&&!nouvelle&&<button className="text-sm font-semibold text-primary" onClick={()=>setNouvelle(true)}><Plus className="inline h-4 w-4"/> Nouvelle</button>}</div>
-   {nouvelle&&<NouvelleCommande d={d} aid={aid} gerant={gerant} c={c} exec={exec} fermer={()=>setNouvelle(false)}/>}
+   {nouvelle&&derniere&&<div id="creation-commande" className="scroll-mt-24"><NouvelleCommande d={d} aid={aid} gerant={gerant} c={c} exec={exec} fermer={()=>setNouvelle(false)}/></div>}
    {actives.map(o=><div key={o.id} className="space-y-4 rounded-[1.75rem] border border-white/10 bg-card p-4">
     <button className="flex w-full items-start justify-between gap-2 text-left" onClick={()=>aller({tab:"commandes",o:o.id})}><div className="min-w-0"><p className="truncate font-bold">{o.personnalisation?.titre??(MODELES[o.modele]?.nom??o.modele)}</p><p className="text-xs text-muted-foreground">{o.numero} · pour le {fdate(o.date_promise)}</p></div><span className="shrink-0 text-xs font-semibold text-primary">Détails</span></button>
     <FeuilleDeRoute o={o}/><ActionsRoute o={o} aid={aid} gerant={gerant} refresh={refresh}/>
@@ -172,8 +139,8 @@ function NouvelleCommande({d,aid,gerant,c,exec,fermer}:{d:Carnet;aid:string;gera
  return <Bloc titre="Nouvelle commande"><select className="field" value={fiche} onChange={e=>setFiche(e.target.value)}>{fiches.map(f=><option key={f.id} value={f.id}>{MODELES[f.modele]?.nom} · mesures du {fdate(f.prise_le)}</option>)}</select><textarea className="field" placeholder="Description de la tenue" value={description} onChange={e=>setDescription(e.target.value)}/><label className="block text-sm text-muted-foreground">Date de livraison<input className="field mt-1" type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>{gerant&&<div className="grid grid-cols-2 gap-2"><label className="text-sm text-muted-foreground">Prix (FCFA)<input className="field mt-1" type="number" min={0} value={prix} onChange={e=>setPrix(e.target.value)}/></label><label className="text-sm text-muted-foreground">Acompte reçu<input className="field mt-1" type="number" min={0} value={acompte} onChange={e=>setAcompte(e.target.value)}/></label></div>}<div className="flex gap-2"><button className="btn-ligne flex-1 py-3" onClick={fermer}>Annuler</button><button className="btn-or flex-1 py-3" disabled={busy||!fiche||!date} onClick={()=>void go()}>Créer</button></div></Bloc>;
 }
 
-function Commandes({d,aller}:Ctx){
- const [g,setG]=useState("traiter"),[planning,setPlanning]=useState(false);
+function Commandes({d,aller,groupeInitial}:Ctx&{groupeInitial?:string|undefined}){
+ const [g,setG]=useState(GROUPES.some(x=>x.cle===groupeInitial)?groupeInitial!:"traiter"),[planning,setPlanning]=useState(false);
  const groupe=GROUPES.find(x=>x.cle===g)!,liste=useMemo(()=>d.commandes.filter(o=>groupe.statuts.includes(o.statut)).sort((a,b)=>Number(!!b.prioritaire)-Number(!!a.prioritaire)||a.date_promise.localeCompare(b.date_promise)),[d.commandes,groupe]);
  if(planning)return <><Titre action={<button className="btn-ligne px-3 py-2 text-sm" onClick={()=>setPlanning(false)}>Liste</button>}>Planning</Titre><Planning d={d} aller={aller}/></>;
  return <>
@@ -231,3 +198,4 @@ function ImportClients({aid,fini}:{aid:string;fini:()=>void}){
   {valides.length>500&&<p className="text-xs text-muted-foreground">Seules les 500 premières lignes seront importées ; relancez pour la suite.</p>}
   <button className="btn-or w-full py-3" disabled={busy||!valides.length} onClick={()=>void go()}>Importer {valides.length?valides.length+" client(s)":""}</button></Bloc>;
 }
+
