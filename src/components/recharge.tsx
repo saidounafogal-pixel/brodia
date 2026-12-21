@@ -21,6 +21,9 @@ export function usePacks() {
 }
 
 /** Liste des packs de crédits. `minimum` met en avant les packs qui suffisent pour un modèle donné. */
+/** Prix de référence d'un crédit (FCFA) : sert à afficher les crédits offerts de chaque pack. */
+const PRIX_CREDIT = 500;
+
 export function ListePacks({ onChoisir, minimum = 0 }: { onChoisir: (p: Pack) => void; minimum?: number }) {
   const { data: packs } = usePacks();
   return (
@@ -30,7 +33,7 @@ export function ListePacks({ onChoisir, minimum = 0 }: { onChoisir: (p: Pack) =>
           className={`flex w-full items-center justify-between rounded-2xl border p-4 text-left transition active:scale-[0.99] disabled:opacity-40 ${k.highlight ? "border-primary/60 bg-primary/10" : "border-white/10 bg-white/[0.03]"}`}>
           <div>
             <p className="flex items-center gap-2 font-display text-lg font-semibold">{k.name}{k.highlight && <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-primary-foreground">Le plus choisi</span>}</p>
-            <p className="text-sm text-muted-foreground">{k.credits} crédits · {Math.round(k.price_xof / k.credits)} FCFA le crédit</p>
+            <p className="text-sm text-muted-foreground">{k.credits} crédits{k.credits - Math.round(k.price_xof / PRIX_CREDIT) > 0 && <b className="text-primary"> dont {k.credits - Math.round(k.price_xof / PRIX_CREDIT)} offerts</b>} · {Math.round(k.price_xof / k.credits)} FCFA le crédit</p>
           </div>
           <p className="font-display text-lg font-bold text-primary">{fcfa(k.price_xof)}</p>
         </button>
