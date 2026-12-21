@@ -27,6 +27,7 @@ import { Route as ApiIaRouteImport } from './routes/api/ia'
 import { Route as ApiInscriptionRouteImport } from './routes/api/inscription'
 import { Route as CatalogueIndexRouteImport } from './routes/catalogue.index'
 import { Route as CatalogueSlugRouteImport } from './routes/catalogue.$slug'
+import { Route as ApiPublicChariowReconcileRouteImport } from './routes/api/public/chariow/reconcile'
 import { Route as ApiPublicChariowWebhookRouteImport } from './routes/api/public/chariow/webhook'
 import { Route as ApiPublicManifestSlugRouteImport } from './routes/api/public/manifest/$slug'
 
@@ -119,6 +120,12 @@ const CatalogueSlugRoute = CatalogueSlugRouteImport.update({
   path: '/catalogue/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicChariowReconcileRoute =
+  ApiPublicChariowReconcileRouteImport.update({
+    id: '/api/public/chariow/reconcile',
+    path: '/api/public/chariow/reconcile',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiPublicChariowWebhookRoute = ApiPublicChariowWebhookRouteImport.update({
   id: '/api/public/chariow/webhook',
   path: '/api/public/chariow/webhook',
@@ -148,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/api/inscription': typeof ApiInscriptionRoute
   '/catalogue/$slug': typeof CatalogueSlugRoute
   '/catalogue/': typeof CatalogueIndexRoute
+  '/api/public/chariow/reconcile': typeof ApiPublicChariowReconcileRoute
   '/api/public/chariow/webhook': typeof ApiPublicChariowWebhookRoute
   '/api/public/manifest/$slug': typeof ApiPublicManifestSlugRoute
 }
@@ -169,6 +177,7 @@ export interface FileRoutesByTo {
   '/api/inscription': typeof ApiInscriptionRoute
   '/catalogue/$slug': typeof CatalogueSlugRoute
   '/catalogue': typeof CatalogueIndexRoute
+  '/api/public/chariow/reconcile': typeof ApiPublicChariowReconcileRoute
   '/api/public/chariow/webhook': typeof ApiPublicChariowWebhookRoute
   '/api/public/manifest/$slug': typeof ApiPublicManifestSlugRoute
 }
@@ -192,6 +201,7 @@ export interface FileRoutesById {
   '/api/inscription': typeof ApiInscriptionRoute
   '/catalogue/$slug': typeof CatalogueSlugRoute
   '/catalogue/': typeof CatalogueIndexRoute
+  '/api/public/chariow/reconcile': typeof ApiPublicChariowReconcileRoute
   '/api/public/chariow/webhook': typeof ApiPublicChariowWebhookRoute
   '/api/public/manifest/$slug': typeof ApiPublicManifestSlugRoute
 }
@@ -215,6 +225,7 @@ export interface FileRouteTypes {
     | '/api/inscription'
     | '/catalogue/$slug'
     | '/catalogue/'
+    | '/api/public/chariow/reconcile'
     | '/api/public/chariow/webhook'
     | '/api/public/manifest/$slug'
   fileRoutesByTo: FileRoutesByTo
@@ -236,6 +247,7 @@ export interface FileRouteTypes {
     | '/api/inscription'
     | '/catalogue/$slug'
     | '/catalogue'
+    | '/api/public/chariow/reconcile'
     | '/api/public/chariow/webhook'
     | '/api/public/manifest/$slug'
   id:
@@ -258,6 +270,7 @@ export interface FileRouteTypes {
     | '/api/inscription'
     | '/catalogue/$slug'
     | '/catalogue/'
+    | '/api/public/chariow/reconcile'
     | '/api/public/chariow/webhook'
     | '/api/public/manifest/$slug'
   fileRoutesById: FileRoutesById
@@ -276,6 +289,7 @@ export interface RootRouteChildren {
   ApiInscriptionRoute: typeof ApiInscriptionRoute
   CatalogueSlugRoute: typeof CatalogueSlugRoute
   CatalogueIndexRoute: typeof CatalogueIndexRoute
+  ApiPublicChariowReconcileRoute: typeof ApiPublicChariowReconcileRoute
   ApiPublicChariowWebhookRoute: typeof ApiPublicChariowWebhookRoute
   ApiPublicManifestSlugRoute: typeof ApiPublicManifestSlugRoute
 }
@@ -408,6 +422,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CatalogueSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/chariow/reconcile': {
+      id: '/api/public/chariow/reconcile'
+      path: '/api/public/chariow/reconcile'
+      fullPath: '/api/public/chariow/reconcile'
+      preLoaderRoute: typeof ApiPublicChariowReconcileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/chariow/webhook': {
       id: '/api/public/chariow/webhook'
       path: '/api/public/chariow/webhook'
@@ -458,6 +479,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiInscriptionRoute: ApiInscriptionRoute,
   CatalogueSlugRoute: CatalogueSlugRoute,
   CatalogueIndexRoute: CatalogueIndexRoute,
+  ApiPublicChariowReconcileRoute: ApiPublicChariowReconcileRoute,
   ApiPublicChariowWebhookRoute: ApiPublicChariowWebhookRoute,
   ApiPublicManifestSlugRoute: ApiPublicManifestSlugRoute,
 }
