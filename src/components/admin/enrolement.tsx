@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import QRCode from "qrcode";
 import { Copy, QrCode, Share2, X } from "lucide-react";
 import { toast } from "sonner";
@@ -16,7 +17,7 @@ export function BoutonEnrolement() {
       className="flex h-10 items-center gap-1.5 rounded-full bg-primary px-3 text-sm font-bold text-primary-foreground shadow-[0_0_22px_-4px_var(--primary)] transition active:scale-95">
       <QrCode className="h-[18px] w-[18px]" /><span className="hidden min-[380px]:inline">Enrôler</span>
     </button>
-    {ouvert && <EcranEnrolement onFermer={() => setOuvert(false)} />}
+    {ouvert && typeof document !== "undefined" && createPortal(<EcranEnrolement onFermer={() => setOuvert(false)} />, document.body)}
   </>;
 }
 
@@ -29,7 +30,7 @@ export function CarteEnrolement() {
       <span className="min-w-0 flex-1"><span className="block font-display text-lg font-bold">Enrôler un atelier</span><span className="block text-sm text-muted-foreground">Montrez le QR code : l’atelier crée son compte en 1 minute, sans rien taper comme adresse.</span></span>
       <span className="hidden rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground sm:block">Afficher</span>
     </button>
-    {ouvert && <EcranEnrolement onFermer={() => setOuvert(false)} />}
+    {ouvert && typeof document !== "undefined" && createPortal(<EcranEnrolement onFermer={() => setOuvert(false)} />, document.body)}
   </>;
 }
 
