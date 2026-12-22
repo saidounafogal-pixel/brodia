@@ -1,7 +1,7 @@
 import { atelierUrl } from "@/lib/site-url";
 import { useState } from "react";
 import { ArrowRight, ArrowUpRight, CalendarDays, CheckCircle2, ClipboardList, Copy, CreditCard, Link2, MessageCircle, PackageCheck, Plus, QrCode, Scissors, Share2, Store, Users, Wallet } from "lucide-react";
-import QRCode from "qrcode";
+import { AfficheInvitation } from "./AfficheInvitation";
 import { toast } from "sonner";
 import type { Carnet, Commande } from "@/lib/atelier/types";
 import { MODELES } from "@/lib/atelier/mesures";
@@ -91,28 +91,27 @@ export function AccueilStudio({ d, aller, gerant }: {d:Carnet; aller:(n:Nav)=>vo
           <p className="mt-3 break-words font-display text-[25px] font-bold leading-tight tabular-nums sm:text-[29px]">{stats.reste.toLocaleString("fr-FR")} <span className="text-base font-semibold">FCFA</span></p>
           <button className="mt-1 flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline" onClick={()=>aller({tab:"finance"})}>Voir les finances<ArrowRight className="size-4"/></button>
         </section>}
-        <InviterClients slug={d.atelier.slug} nom={d.atelier.nom}/>
+        <InviterClients slug={d.atelier.slug} nom={d.atelier.nom} logo={d.atelier.logo_path??null}/>
         {gerant&&<button className={surface+" flex min-h-14 items-center gap-3 px-4 py-3 text-left text-sm font-semibold transition-colors hover:border-primary/45 sm:col-span-2 xl:col-span-1"} onClick={()=>aller({tab:"abonnement"})}><CreditCard className="size-5 shrink-0 text-primary"/><span className="min-w-0 flex-1">Abonnement & visibilité</span><ArrowRight className="size-4 shrink-0 text-muted-foreground"/></button>}
       </div>
     </div>
   </div>;
 }
 
-function InviterClients({slug,nom}:{slug:string;nom:string}){
+function InviterClients({slug,nom,logo}:{slug:string;nom:string;logo:string|null}){
   const lien=atelierUrl(slug);
-  const [qr,setQr]=useState("");
+  const [affiche,setAffiche]=useState(false);
   const message=`Bonjour ! Commandez vos tenues chez ${nom} depuis votre téléphone : choisissez votre modèle, suivez votre commande et écrivez-nous. Installez l'application ici : ${lien}`;
-  async function montrerQr(){try{if(qr){setQr("");return;}setQr(await QRCode.toDataURL(lien,{width:520,margin:2,color:{dark:"#14172a",light:"#ffffff"}}));}catch{toast.error("Impossible de générer le QR code");}}
   async function copier(){try{await navigator.clipboard.writeText(lien);toast.success("Lien copié");}catch{toast.error("Copie indisponible. Retrouvez votre lien ci-dessous.");}}
   const boutonInvitation="flex min-h-[64px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-white/[.13] px-1.5 py-2 text-center text-[11px] font-semibold transition-colors hover:border-primary/60 hover:bg-primary/5";
   return <section className={surface+" space-y-3 p-4 sm:p-5"} aria-label="Votre boutique en ligne">
     <div className="flex items-start gap-3"><Store className="mt-0.5 size-6 shrink-0 text-primary" strokeWidth={1.7}/><div className="min-w-0"><h2 className="font-display text-[17px] font-semibold leading-tight">Votre boutique en ligne</h2><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Invitez vos clients à découvrir vos modèles et passer commande.</p></div></div>
     <div className="grid grid-cols-3 gap-2">
       <a href={"https://wa.me/?text="+encodeURIComponent(message)} target="_blank" rel="noreferrer" className={boutonInvitation}><MessageCircle className="size-5"/>WhatsApp</a>
-      <button type="button" onClick={()=>void montrerQr()} aria-expanded={!!qr} className={boutonInvitation}><QrCode className="size-5"/>{qr?"Masquer":"QR code"}</button>
+      <button type="button" onClick={()=>setAffiche(true)} aria-haspopup="dialog" aria-expanded={affiche} className={boutonInvitation+" border-primary/40 bg-primary/10 text-primary"}><QrCode className="size-5"/>Affiche QR</button>
       <button onClick={()=>void copier()} className={boutonInvitation}><Copy className="size-5"/>Copier le lien</button>
     </div>
     <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"><Link2 className="size-3.5 shrink-0"/><a href={lien} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate hover:text-primary" title={lien}>{lien.replace(/^https?:\/\//,"")}</a>{typeof navigator!=="undefined"&&"share" in navigator&&<button aria-label="Partager votre boutique" onClick={()=>void navigator.share({title:nom,text:message,url:lien}).catch(()=>{})} className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-white/[.07]"><Share2 className="size-4"/></button>}</div>
-    {qr&&<div className="rounded-xl bg-white p-3 text-center text-[#14172a]"><img src={qr} alt={"QR code pour rejoindre "+nom} className="mx-auto h-auto w-full max-w-48"/><p className="mt-2 text-xs font-semibold">Faites scanner ce code à votre client.</p></div>}
+    <AfficheInvitation ouvert={affiche} onFermer={()=>setAffiche(false)} identite={{slug,nom,logo}}/>
   </section>;
 }
