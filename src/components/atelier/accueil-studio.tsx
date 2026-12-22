@@ -91,14 +91,14 @@ export function AccueilStudio({ d, aller, gerant }: {d:Carnet; aller:(n:Nav)=>vo
           <p className="mt-3 break-words font-display text-[25px] font-bold leading-tight tabular-nums sm:text-[29px]">{stats.reste.toLocaleString("fr-FR")} <span className="text-base font-semibold">FCFA</span></p>
           <button className="mt-1 flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline" onClick={()=>aller({tab:"finance"})}>Voir les finances<ArrowRight className="size-4"/></button>
         </section>}
-        <InviterClients slug={d.atelier.slug} nom={d.atelier.nom} logo={d.atelier.logo_path??null}/>
+        <InviterClients slug={d.atelier.slug} nom={d.atelier.nom} logo={d.atelier.logo_path??null} ville={d.atelier.ville??null}/>
         {gerant&&<button className={surface+" flex min-h-14 items-center gap-3 px-4 py-3 text-left text-sm font-semibold transition-colors hover:border-primary/45 sm:col-span-2 xl:col-span-1"} onClick={()=>aller({tab:"abonnement"})}><CreditCard className="size-5 shrink-0 text-primary"/><span className="min-w-0 flex-1">Abonnement & visibilité</span><ArrowRight className="size-4 shrink-0 text-muted-foreground"/></button>}
       </div>
     </div>
   </div>;
 }
 
-function InviterClients({slug,nom,logo}:{slug:string;nom:string;logo:string|null}){
+function InviterClients({slug,nom,logo,ville}:{slug:string;nom:string;logo:string|null;ville:string|null}){
   const lien=atelierUrl(slug);
   const [affiche,setAffiche]=useState(false);
   const message=`Bonjour ! Commandez vos tenues chez ${nom} depuis votre téléphone : choisissez votre modèle, suivez votre commande et écrivez-nous. Installez l'application ici : ${lien}`;
@@ -112,6 +112,6 @@ function InviterClients({slug,nom,logo}:{slug:string;nom:string;logo:string|null
       <button onClick={()=>void copier()} className={boutonInvitation}><Copy className="size-5"/>Copier le lien</button>
     </div>
     <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"><Link2 className="size-3.5 shrink-0"/><a href={lien} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate hover:text-primary" title={lien}>{lien.replace(/^https?:\/\//,"")}</a>{typeof navigator!=="undefined"&&"share" in navigator&&<button aria-label="Partager votre boutique" onClick={()=>void navigator.share({title:nom,text:message,url:lien}).catch(()=>{})} className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-white/[.07]"><Share2 className="size-4"/></button>}</div>
-    <AfficheInvitation ouvert={affiche} onFermer={()=>setAffiche(false)} identite={{slug,nom,logo}}/>
+    <AfficheInvitation ouvert={affiche} onFermer={()=>setAffiche(false)} identite={{slug,nom,logo,ville}}/>
   </section>;
 }

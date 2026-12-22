@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Download, FileImage, FileText, LoaderCircle, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { APERCU_LARGEUR, canvasBlob, chargerLogoAffiche, dessinerAffiche, nomFichierAffiche, pdfA4, telechargerAffiche, type IdentiteAffiche } from "@/lib/atelier/affiche-invitation";
+import { APERCU_LARGEUR, canvasBlob, chargerLogoAffiche, chargerPolicesAffiche, type ThemeAffiche, dessinerAffiche, nomFichierAffiche, pdfA4, telechargerAffiche, type IdentiteAffiche } from "@/lib/atelier/affiche-invitation";
 
 export function AfficheInvitation({ ouvert, onFermer, identite }: { ouvert: boolean; onFermer: () => void; identite: IdentiteAffiche }) {
   const [apercu, setApercu] = useState<string | null>(null);
@@ -10,16 +10,17 @@ export function AfficheInvitation({ ouvert, onFermer, identite }: { ouvert: bool
   const [pret, setPret] = useState(false);
   const [erreur, setErreur] = useState(false);
   const [busy, setBusy] = useState<"pdf" | "png" | null>(null);
-  const {slug,nom,logo:adresseLogo}=identite;
+  const [theme, setTheme] = useState<ThemeAffiche>("nuit");
+  const {slug,nom,logo:adresseLogo,ville}=identite;
   useEffect(() => {
     if (!ouvert) return;
     let annule = false, url: string | null = null;
     setPret(false);setApercu(null);setErreur(false);
     void (async () => {
       try {
-        const img = await chargerLogoAffiche(adresseLogo);
+        const [img] = await Promise.all([chargerLogoAffiche(adresseLogo), chargerPolicesAffiche()]);
         if (annule) return;
-        const cv = dessinerAffiche({slug,nom,logo:adresseLogo}, img, APERCU_LARGEUR);
+        const cv = dessinerAffiche({slug,nom,logo:adresseLogo,ville}, img, APERCU_LARGEUR, theme);
         const b = await canvasBlob(cv,"image/png");
         if (annule) return;
         url = URL.createObjectURL(b);
@@ -27,7 +28,7 @@ export function AfficheInvitation({ ouvert, onFermer, identite }: { ouvert: bool
       } catch { if (!annule) setErreur(true); }
     })();
     return () => { annule=true;if(url)URL.revokeObjectURL(url); };
-  }, [ouvert, slug, nom, adresseLogo]);
+  }, [ouvert, slug, nom, adresseLogo, ville, theme]);
 
   async function exporter(format: "pdf" | "png") {
     if (!pret || busy) return;
@@ -35,7 +36,7 @@ export function AfficheInvitation({ ouvert, onFermer, identite }: { ouvert: bool
     try {
       // Donner au navigateur le temps d'afficher l'état de chargement.
       await new Promise<void>(r => window.setTimeout(r, 25));
-      const cv=dessinerAffiche(identite,logo);
+      const cv=dessinerAffiche(identite,logo,undefined,theme);
       let blob: Blob;
       if (format === "pdf") {
         const jpeg=await canvasBlob(cv,"image/jpeg",0.99);
@@ -60,7 +61,8 @@ export function AfficheInvitation({ ouvert, onFermer, identite }: { ouvert: bool
           {erreur?<p role="alert" className="text-center text-sm text-rose-300">L’aperçu n’a pas pu être généré. Fermez cette fenêtre et réessayez.</p>:apercu?<img src={apercu} alt={"Affiche à imprimer de "+nom+", QR code pour rejoindre son application"} className="max-h-[48dvh] max-w-full object-contain shadow-2xl sm:max-h-[65dvh]"/>:<div className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-5 animate-spin"/>Préparation de l’affiche…</div>}
         </div>
         <div className="space-y-4">
-          <div><h3 className="font-display text-lg font-bold">{nom}</h3><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Votre nom, votre logo et votre lien personnel. Aucune marque BrodIA sur l’affiche.</p></div>
+          <div><h3 className="font-display text-lg font-bold">{nom}</h3><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Votre nom, votre logo et votre lien personnel. Aucune marque BrodIA sur l’affiche : vos clients rejoignent la plateforme de votre atelier.</p></div>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Style de l’affiche">{([["nuit","Nuit","Noir et orangé, premium"],["clair","Clair","Économise l’encre"]] as const).map(([v,t,d])=><button key={v} type="button" role="radio" aria-checked={theme===v} onClick={()=>setTheme(v)} className={"rounded-xl border p-3 text-left transition "+(theme===v?"border-primary bg-primary/10":"border-white/15 hover:bg-white/5")}><p className="text-sm font-bold">{t}</p><p className="text-[11px] text-muted-foreground">{d}</p></button>)}</div>
           {adresseLogo&&pret&&!logo&&<p className="rounded-lg border border-amber-500/25 p-2 text-xs text-amber-200">Le logo n’a pas pu être chargé. Les initiales de l’atelier sont affichées à sa place.</p>}
           <button type="button" disabled={!pret||!!busy} onClick={()=>void exporter("pdf")} className="flex min-h-14 w-full items-center gap-3 rounded-xl bg-primary px-4 text-left text-primary-foreground disabled:opacity-50">
             {busy==="pdf"?<LoaderCircle className="size-5 animate-spin"/>:<FileText className="size-5 shrink-0"/>}

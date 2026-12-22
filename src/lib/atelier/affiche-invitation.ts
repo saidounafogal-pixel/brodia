@@ -7,10 +7,9 @@ export const APERCU_LARGEUR = 740;
 const DESIGN_W = 1000;
 const DESIGN_H = AFFICHE_HAUTEUR / AFFICHE_LARGEUR * DESIGN_W;
 const ENCRE = "#191814";
-const OR = "#9B6538";
 const PAPIER = "#FFFFFF";
 
-export type IdentiteAffiche = { slug: string; nom: string; logo?: string | null | undefined };
+export type IdentiteAffiche = { slug: string; nom: string; logo?: string | null | undefined; ville?: string | null | undefined };
 
 export function donneesQr(slug: string) {
   const url = atelierUrl(slug);
@@ -45,24 +44,30 @@ function texte(ctx: CanvasRenderingContext2D, str: string, x: number, y: number,
   ctx.fillText(str, x, y);
 }
 
-function lignesNom(ctx: CanvasRenderingContext2D, nom: string) {
+export type ThemeAffiche = "nuit" | "clair";
+const THEMES = {
+  nuit: { fond: "#0D0B0A", texte: "#FFFFFF", doux: "#C9BFB6", accent: "#FF7A1A", accent2: "#FFB35C", cadre: "rgba(255,122,26,0.55)", pastille: "#1B1512" },
+  clair: { fond: "#FFFDF9", texte: "#191814", doux: "#5C554D", accent: "#E8600C", accent2: "#F28C28", cadre: "#E9C9A8", pastille: "#FCEBDD" },
+} as const;
+const POLICE = "Sora, 'Segoe UI', Arial, sans-serif";
+
+function lignesNom(ctx: CanvasRenderingContext2D, nom: string, max = 840) {
   const words = nom.trim().replace(/\s+/g, " ").split(" ");
-  for (let size = 74; size >= 30; size -= 2) {
-    ctx.font = "700 " + size + "px Georgia, serif";
+  for (let size = 84; size >= 34; size -= 2) {
+    ctx.font = "800 " + size + "px " + POLICE;
     const lines: string[] = [];
     let line = "";
     for (const word of words) {
       const candidate = line ? line + " " + word : word;
-      if (line && ctx.measureText(candidate).width > 814) { lines.push(line); line = word; }
+      if (line && ctx.measureText(candidate).width > max) { lines.push(line); line = word; }
       else line = candidate;
     }
     if (line) lines.push(line);
-    if (lines.length <= 2 && lines.every(l => ctx.measureText(l).width <= 814)) return { lines, size };
+    if (lines.length <= 2 && lines.every(l => ctx.measureText(l).width <= max)) return { lines, size };
   }
-  // Noms inhabituellement longs : conserver le texte plutôt que couper les caractères.
   const complete = nom.trim().replace(/\s+/g, " ") || "Mon atelier";
-  ctx.font = "700 30px Georgia, serif";
-  return { lines: [complete], size: Math.min(30, Math.floor(30 * 814 / Math.max(1, ctx.measureText(complete).width))) };
+  ctx.font = "800 34px " + POLICE;
+  return { lines: [complete], size: Math.min(34, Math.floor(34 * max / Math.max(1, ctx.measureText(complete).width))) };
 }
 
 function rectArrondi(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -96,8 +101,14 @@ export async function chargerLogoAffiche(url?: string | null): Promise<HTMLImage
   } catch { return null; }
 }
 
-/** Une seule maquette, utilisée pour l'aperçu, le PNG et le PDF. Aucun appel IA. */
-export function dessinerAffiche(identite: IdentiteAffiche, logo: HTMLImageElement | null, largeur = AFFICHE_LARGEUR) {
+/** S'assure que la police de la marque est chargée avant de dessiner (sinon le canvas prend une police de secours). */
+export async function chargerPolicesAffiche() {
+  try { await Promise.all(["800 90px Sora", "700 40px Sora", "500 28px Sora"].map(f => document.fonts.load(f))); } catch { /* police de secours */ }
+}
+
+/** Une seule maquette, utilisée pour l'aperçu, le PNG et le PDF. Aucune mention de BrodIA : c'est la plateforme de l'atelier. */
+export function dessinerAffiche(identite: IdentiteAffiche, logo: HTMLImageElement | null, largeur = AFFICHE_LARGEUR, theme: ThemeAffiche = "nuit") {
+  const T = THEMES[theme];
   const cv = document.createElement("canvas");
   cv.width = largeur;
   cv.height = Math.round(largeur * AFFICHE_HAUTEUR / AFFICHE_LARGEUR);
@@ -105,53 +116,94 @@ export function dessinerAffiche(identite: IdentiteAffiche, logo: HTMLImageElemen
   if (!ctx) throw new Error("Impossible de dessiner l'affiche sur ce navigateur.");
   const k = cv.width / DESIGN_W;
   ctx.scale(k, k);
-  ctx.fillStyle = PAPIER; ctx.fillRect(0,0,DESIGN_W,DESIGN_H);
-  // Cadre discret et marges compatibles avec une imprimante de bureau.
-  ctx.strokeStyle = "#DDD5CB"; ctx.lineWidth = 1.7;
-  rectArrondi(ctx, 36, 36, 928, DESIGN_H-72, 22); ctx.stroke();
-  ctx.fillStyle = OR; ctx.fillRect(430, 37, 140, 5);
+  const W = DESIGN_W, H = DESIGN_H, cx = W / 2;
 
-  if (logo) {
-    const bound = 142, factor = Math.min(bound / logo.naturalWidth, bound / logo.naturalHeight);
-    const w = logo.naturalWidth * factor, h = logo.naturalHeight * factor;
-    ctx.drawImage(logo, 500-w/2, 153-h/2, w,h);
+  // Fond et halos
+  ctx.fillStyle = T.fond; ctx.fillRect(0, 0, W, H);
+  if (theme === "nuit") {
+    for (const [x, y, r, a] of [[cx, -80, 700, 0.4], [cx, H + 120, 820, 0.45], [cx, 820, 620, 0.16]] as const) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, "rgba(255,110,20," + a + ")"); g.addColorStop(1, "rgba(255,110,20,0)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
   } else {
-    ctx.fillStyle = "#F2EADF"; rectArrondi(ctx, 435, 88, 130, 130, 22); ctx.fill();
-    texte(ctx, initiales(identite.nom), 500, 155, 54, "700", ENCRE, "Georgia, serif");
+    const g = ctx.createLinearGradient(0, 0, 0, 260); g.addColorStop(0, "rgba(242,140,40,0.16)"); g.addColorStop(1, "rgba(242,140,40,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, 260);
   }
+  // Double cadre
+  ctx.strokeStyle = T.cadre; ctx.lineWidth = 2.5; rectArrondi(ctx, 34, 34, W - 68, H - 68, 30); ctx.stroke();
+  ctx.strokeStyle = theme === "nuit" ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"; ctx.lineWidth = 1.2; rectArrondi(ctx, 48, 48, W - 96, H - 96, 22); ctx.stroke();
 
-  const name = lignesNom(ctx, identite.nom);
-  const pitch = name.size * 1.1;
-  name.lines.forEach((line, i) => texte(ctx, line, 500, 293 + (i-(name.lines.length-1)/2)*pitch, name.size, "700", ENCRE, "Georgia, serif"));
-
-  ctx.fillStyle = OR; ctx.fillRect(456, 376, 88, 3);
-  texte(ctx, "Rejoignez notre", 500, 438, 55, "700");
-  texte(ctx, "application", 500, 507, 78, "700");
-  texte(ctx, "Découvrez nos modèles et suivez vos commandes", 500, 591, 27, "400", "#514C45");
-  texte(ctx, "directement sur votre téléphone.", 500, 631, 27, "400", "#514C45");
-
-  // Zone QR intégralement blanche, quatre repères extérieurs seulement.
-  const boxX=228, boxY=680, boxS=544;
-  ctx.strokeStyle="#C6B7A5";ctx.lineWidth=2;
-  rectArrondi(ctx,boxX,boxY,boxS,boxS,26);ctx.stroke();
-  ctx.strokeStyle=OR; ctx.lineWidth=5;ctx.lineCap="round";ctx.lineJoin="round";
-  for (const [x,y,dx,dy] of [[boxX,boxY,1,1],[boxX+boxS,boxY,-1,1],[boxX,boxY+boxS,1,-1],[boxX+boxS,boxY+boxS,-1,-1]] as const) {
-    ctx.beginPath(); ctx.moveTo(x,y+dy*47);ctx.lineTo(x,y+dy*16);ctx.quadraticCurveTo(x,y,x+dx*16,y);ctx.lineTo(x+dx*47,y);ctx.stroke();
-  }
-  const { modules } = donneesQr(identite.slug);
-  const qr = cadreQr(modules.size, Math.floor(502*k));
-  // Le QR est rendu dans l'espace pixel réel, sans interpolation.
-  ctx.save();ctx.setTransform(1,0,0,1,0,0);
-  const left = Math.round((500*k)-qr.carre/2), top = Math.round(((boxY+boxS/2)*k)-qr.carre/2);
-  ctx.fillStyle=PAPIER;ctx.fillRect(left,top,qr.carre,qr.carre);
-  ctx.fillStyle="#000000";
-  for (let row=0;row<modules.size;row++) for (let col=0;col<modules.size;col++) {
-    if (modules.get(row,col)) ctx.fillRect(left+qr.silence+col*qr.pas,top+qr.silence+row*qr.pas,qr.pas,qr.pas);
+  // Logo dans un médaillon
+  const ly = 126, lr = 64;
+  ctx.save(); ctx.shadowColor = "rgba(255,110,20,0.7)"; ctx.shadowBlur = theme === "nuit" ? 40 : 0;
+  ctx.beginPath(); ctx.arc(cx, ly, lr + 6, 0, Math.PI * 2); ctx.fillStyle = T.accent; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.arc(cx, ly, lr, 0, Math.PI * 2); ctx.closePath(); ctx.fillStyle = theme === "nuit" ? "#FFFFFF" : "#FFFFFF"; ctx.fill(); ctx.clip();
+  if (logo) {
+    const f = Math.max((lr * 2) / logo.naturalWidth, (lr * 2) / logo.naturalHeight);
+    ctx.drawImage(logo, cx - logo.naturalWidth * f / 2, ly - logo.naturalHeight * f / 2, logo.naturalWidth * f, logo.naturalHeight * f);
+  } else {
+    ctx.fillStyle = T.pastille; ctx.fillRect(cx - lr, ly - lr, lr * 2, lr * 2);
+    texte(ctx, initiales(identite.nom), cx, ly + 4, 60, "800", T.accent, POLICE);
   }
   ctx.restore();
 
-  texte(ctx, "Scannez ici", 500, 1270, 45, "700");
-  texte(ctx, "Ouvrez l'appareil photo de votre téléphone.", 500, 1325, 24, "400", "#514C45");
+  // Sur-titre, nom, ville
+  ctx.save(); (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "6px";
+  texte(ctx, "LA PLATEFORME DE", cx, 236, 23, "700", T.accent, POLICE); ctx.restore();
+  const name = lignesNom(ctx, identite.nom);
+  const pitch = name.size * 1.05;
+  const nomY = 298 + (name.lines.length - 1) * pitch / 2;
+  name.lines.forEach((line, i) => texte(ctx, line, cx, nomY + (i - (name.lines.length - 1) / 2) * pitch, name.size, "800", T.texte, POLICE));
+  let y = nomY + (name.lines.length - 1) * pitch / 2 + name.size * 0.5 + 28;
+  if (identite.ville) { ctx.save(); (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "4px"; texte(ctx, identite.ville.toUpperCase(), cx, y, 21, "600", T.doux, POLICE); ctx.restore(); y += 34; }
+  ctx.fillStyle = T.accent; rectArrondi(ctx, cx - 50, y, 100, 6, 3); ctx.fill();
+
+  // Accroche
+  y += 62;
+  texte(ctx, "Rejoignez-nous", cx, y, 46, "800", T.texte, POLICE);
+  texte(ctx, "en un seul scan", cx, y + 52, 46, "800", T.accent, POLICE);
+  y += 112;
+
+  // Trois avantages
+  const items = ["Choisissez votre modèle brodé", "Suivez votre commande en direct", "Écrivez à votre couturier"];
+  ctx.font = "600 25px " + POLICE;
+  const larg = Math.max(...items.map(t => ctx.measureText(t).width)) + 62;
+  const x0 = cx - larg / 2;
+  items.forEach((t, i) => {
+    const yy = y + i * 44;
+    ctx.beginPath(); ctx.arc(x0 + 16, yy, 16, 0, Math.PI * 2); ctx.fillStyle = T.accent; ctx.fill();
+    ctx.strokeStyle = theme === "nuit" ? "#0D0B0A" : "#FFFFFF"; ctx.lineWidth = 4; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath(); ctx.moveTo(x0 + 9, yy); ctx.lineTo(x0 + 14, yy + 5); ctx.lineTo(x0 + 24, yy - 5); ctx.stroke();
+    ctx.font = "600 25px " + POLICE; ctx.fillStyle = T.texte; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(t, x0 + 46, yy + 1);
+  });
+  y += 2 * 44 + 72;
+
+  // Carte du QR code (toujours sur fond blanc, avec zone de silence)
+  const boxS = Math.min(600, H - y - 150), boxX = cx - boxS / 2, boxY = y;
+  ctx.save(); ctx.shadowColor = theme === "nuit" ? "rgba(255,110,20,0.65)" : "rgba(0,0,0,0.12)"; ctx.shadowBlur = theme === "nuit" ? 60 : 30;
+  ctx.fillStyle = "#FFFFFF"; rectArrondi(ctx, boxX, boxY, boxS, boxS, 32); ctx.fill(); ctx.restore();
+  ctx.strokeStyle = T.accent; ctx.lineWidth = 4; rectArrondi(ctx, boxX - 10, boxY - 10, boxS + 20, boxS + 20, 40); ctx.stroke();
+  // Pastille « Scannez-moi »
+  ctx.font = "800 26px " + POLICE; const pw = ctx.measureText("SCANNEZ-MOI").width + 64;
+  ctx.fillStyle = T.accent; rectArrondi(ctx, cx - pw / 2, boxY - 34, pw, 50, 25); ctx.fill();
+  ctx.save(); (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "3px"; texte(ctx, "SCANNEZ-MOI", cx, boxY - 8, 24, "800", "#FFFFFF", POLICE); ctx.restore();
+
+  const { modules } = donneesQr(identite.slug);
+  const qr = cadreQr(modules.size, Math.floor((boxS - 36) * k));
+  // Le QR est rendu dans l'espace pixel réel, sans interpolation.
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const left = Math.round(cx * k - qr.carre / 2), top = Math.round((boxY + boxS / 2) * k - qr.carre / 2);
+  ctx.fillStyle = PAPIER; ctx.fillRect(left, top, qr.carre, qr.carre);
+  ctx.fillStyle = "#000000";
+  for (let row = 0; row < modules.size; row++) for (let col = 0; col < modules.size; col++) {
+    if (modules.get(row, col)) ctx.fillRect(left + qr.silence + col * qr.pas, top + qr.silence + row * qr.pas, qr.pas, qr.pas);
+  }
+  ctx.restore();
+
+  const by = boxY + boxS + 56;
+  texte(ctx, "Ouvrez l'appareil photo de votre téléphone", cx, by, 25, "500", T.doux, POLICE);
+  texte(ctx, "et visez le code. C'est gratuit.", cx, by + 36, 25, "500", T.doux, POLICE);
   return cv;
 }
 
