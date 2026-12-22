@@ -34,7 +34,7 @@ export function CarteEnrolement() {
   </>;
 }
 
-/** Plein écran pensé pour être montré sur le téléphone : QR très grand sur fond blanc, écran maintenu allumé. */
+/** Carte centrée au milieu de l’écran (fond assombri), fermée par la croix ou en touchant à côté ; écran maintenu allumé. */
 function EcranEnrolement({ onFermer }: { onFermer: () => void }) {
   const [qr, setQr] = useState<string | null>(null);
   useEffect(() => {
@@ -56,22 +56,22 @@ function EcranEnrolement({ onFermer }: { onFermer: () => void }) {
   }
   async function copier() { try { await navigator.clipboard.writeText(LIEN_ENROLEMENT); toast.success("Lien copié"); } catch { toast.error("Copie impossible"); } }
 
-  return <div role="dialog" aria-modal="true" aria-label="QR code d’enrôlement des ateliers" className="fixed inset-0 z-[100] flex flex-col items-center justify-center overflow-y-auto bg-[oklch(0.09_0.006_45)] px-5 py-[max(20px,env(safe-area-inset-top))]">
-    <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(60%_45%_at_50%_0%,oklch(0.66_0.2_45/0.35),transparent_70%),radial-gradient(60%_40%_at_50%_100%,oklch(0.62_0.21_40/0.3),transparent_70%)]" />
-    <button type="button" onClick={onFermer} aria-label="Fermer" className="absolute right-4 top-[max(16px,env(safe-area-inset-top))] grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-white/5"><X className="h-5 w-5" /></button>
-    <div className="relative flex w-full max-w-md flex-col items-center text-center">
-      <p className="text-xs font-bold uppercase tracking-[.25em] text-primary">Espace atelier</p>
-      <h2 className="mt-2 font-display text-[1.9rem] font-extrabold leading-tight">Créez votre atelier<br /><span className="neon-text">en un scan</span></h2>
-      <div className="relative mt-6 w-full max-w-[min(82vw,420px)] rounded-[2rem] bg-white p-3 shadow-[0_0_70px_-10px_var(--primary)] ring-4 ring-primary">
-        <span className="absolute -top-4 left-1/2 -translate-x-1/2 rounded-full bg-primary px-5 py-1.5 text-sm font-extrabold tracking-wider text-primary-foreground">SCANNEZ-MOI</span>
+  return <div role="dialog" aria-modal="true" aria-label="QR code d’enrôlement des ateliers" onClick={onFermer}
+    className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md animate-in fade-in">
+    <div onClick={e => e.stopPropagation()} className="relative max-h-[94dvh] w-full max-w-sm overflow-y-auto rounded-[2rem] border border-primary/40 bg-[oklch(0.13_0.01_45)] p-5 pt-6 text-center shadow-[0_0_70px_-12px_var(--primary)] animate-in zoom-in-95">
+      <button type="button" onClick={onFermer} aria-label="Fermer" className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full border border-white/15 bg-white/5 active:scale-95"><X className="h-5 w-5" /></button>
+      <p className="text-[11px] font-bold uppercase tracking-[.25em] text-primary">Espace atelier</p>
+      <h2 className="mt-1 font-display text-2xl font-extrabold leading-tight">Créez votre atelier<br /><span className="neon-text">en un scan</span></h2>
+      <div className="relative mx-auto mt-6 w-full max-w-[280px] rounded-[1.6rem] bg-white p-2.5 ring-4 ring-primary">
+        <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-primary px-4 py-1 text-xs font-extrabold tracking-wider text-primary-foreground">SCANNEZ-MOI</span>
         {qr ? <img src={qr} alt={"QR code vers " + LIEN_AFFICHE} className="block aspect-square w-full [image-rendering:pixelated]" /> : <div className="aspect-square w-full animate-pulse rounded-2xl bg-black/10" />}
       </div>
-      <p className="mt-5 text-base font-semibold">Appareil photo → visez le code</p>
-      <p className="mt-1 text-sm text-muted-foreground">Un seul formulaire, 1 minute · 3 crédits offerts</p>
-      <p className="mt-3 rounded-full border border-white/15 px-4 py-1.5 font-mono text-sm text-white/80">{LIEN_AFFICHE}</p>
-      <div className="mt-5 grid w-full grid-cols-2 gap-2">
-        <button type="button" onClick={() => void partager()} className="btn-or py-3 text-sm"><Share2 className="h-4 w-4" />Envoyer le lien</button>
-        <button type="button" onClick={() => void copier()} className="btn-ligne py-3 text-sm"><Copy className="h-4 w-4" />Copier</button>
+      <p className="mt-4 text-sm font-semibold">Appareil photo → visez le code</p>
+      <p className="mt-0.5 text-xs text-muted-foreground">Un seul formulaire, 1 minute · 3 crédits offerts</p>
+      <p className="mx-auto mt-3 w-fit rounded-full border border-white/15 px-3 py-1 font-mono text-xs text-white/80">{LIEN_AFFICHE}</p>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => void partager()} className="btn-or py-2.5 text-sm"><Share2 className="h-4 w-4" />Envoyer</button>
+        <button type="button" onClick={() => void copier()} className="btn-ligne py-2.5 text-sm"><Copy className="h-4 w-4" />Copier</button>
       </div>
     </div>
   </div>;
