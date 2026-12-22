@@ -1,3 +1,4 @@
+import { BRODIA_ORIGIN } from "@/lib/site-url";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Outlet, Link, createRootRouteWithContext, HeadContent, Scripts, type ErrorComponentProps } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
@@ -43,6 +44,23 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "mobile-web-app-capable", content: "yes" },
       { name: "apple-mobile-web-app-title", content: "BrodIA" },
       { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
+      // Aperçu des liens partagés (WhatsApp, Facebook, Telegram, X…).
+      { property: "og:type", content: "website" },
+      { property: "og:site_name", content: "BrodIA" },
+      { property: "og:locale", content: "fr_FR" },
+      { property: "og:url", content: BRODIA_ORIGIN + "/" },
+      { property: "og:title", content: "BrodIA · La couture africaine, à portée de main" },
+      { property: "og:description", content: "Modèles brodés, ateliers près de chez vous et suivi de vos commandes. Ateliers : clients, mesures, commandes et finances dans une seule application." },
+      { property: "og:image", content: BRODIA_ORIGIN + "/og-brodia.jpg" },
+      { property: "og:image:secure_url", content: BRODIA_ORIGIN + "/og-brodia.jpg" },
+      { property: "og:image:type", content: "image/jpeg" },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: "BrodIA, la couture africaine à portée de main" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:title", content: "BrodIA · La couture africaine, à portée de main" },
+      { name: "twitter:description", content: "Modèles brodés, ateliers près de chez vous et suivi de vos commandes." },
+      { name: "twitter:image", content: BRODIA_ORIGIN + "/og-brodia.jpg" },
     ],
     links: [
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
