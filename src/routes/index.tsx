@@ -1,3 +1,4 @@
+import { InstallPrompt } from "@/components/InstallPrompt";
 import {memoriserCampagne} from "@/lib/atelier/campagne";
 import {createFileRoute,Link,useNavigate} from "@tanstack/react-router";
 import {createContext,useContext,useEffect,useLayoutEffect,useRef,useState,type ReactNode} from "react";
@@ -48,6 +49,7 @@ function Accueil(){
   <Pied/>
   </div></Echelle.Provider>
   {choix&&<ChoixProfil onFermer={()=>setChoix(false)}/>}
+  {!choix && <InstallPrompt />}
  </div>;
 }
 

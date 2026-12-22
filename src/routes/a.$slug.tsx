@@ -1,3 +1,4 @@
+import { InstallPrompt } from "@/components/InstallPrompt";
 import {TelNiger} from "@/components/tel-niger";
 import {campagneCourante} from "@/lib/atelier/campagne";
 import {createFileRoute,Link} from "@tanstack/react-router";
@@ -24,7 +25,7 @@ function Bienvenue(){
  // Infos déjà données à l'inscription : on pré-remplit (modifiables), sans écraser ce que la personne a tapé.
  useEffect(()=>{if(!profil)return;const [p0="",...r]=(profil.full_name??"").trim().split(/\s+/);setF(x=>({...x,prenom:x.prenom||profil.first_name||p0,nom:x.nom||profil.last_name||r.join(" "),telephone:x.telephone||(profil.phone??"")}));},[profil]);
  // L'application installée depuis cette page porte le nom de l'atelier.
- useEffect(()=>{if(!a)return;const l=document.querySelector<HTMLLinkElement>('link[rel="manifest"]');if(!l)return;const avant=l.href;l.href="/api/public/manifest/"+encodeURIComponent(slug);return()=>{l.href=avant;};},[a,slug]);
+ useEffect(()=>{if(!a)return;const l=document.querySelector<HTMLLinkElement>('link[rel="manifest"]');if(!l)return;const avant=l.getAttribute("href")||"/manifest.webmanifest";l.href="/api/public/manifest/"+encodeURIComponent(slug);const touch=document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');const oldTouch=touch?.getAttribute("href");if(touch&&a.logo)touch.href=a.logo;const title=document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]');const oldTitle=title?.content;if(title)title.content=a.nom;return()=>{l.href=avant;if(touch&&oldTouch)touch.href=oldTouch;if(title&&oldTitle)title.content=oldTitle;};},[a,slug]);
  useEffect(()=>{if(session&&profil?.monAtelier?.slug===slug)window.location.replace("/atelier"+(modele?"?tab=catalogue&m="+modele:""));},[session,profil,slug,modele]);
  const retour="/a/"+slug+(invite?"?invite="+invite:origine==="brodia"?"?origine=brodia"+(modele?"&modele="+modele:""):"");
  async function rejoindre(){setBusy(true);setErreur("");try{
@@ -37,6 +38,7 @@ function Bienvenue(){
  if(session&&(profil===undefined||profil?.monAtelier?.slug===slug))return <main className="grid min-h-screen place-items-center"><Loader2 className="h-8 w-8 animate-spin text-primary"/></main>;
  const autreAtelier=!!profil?.monAtelier&&profil.monAtelier.slug!==slug&&profil.monAtelier.role!=="client";
  return <main className="min-h-screen px-5 pb-10 pt-[max(2.5rem,env(safe-area-inset-top))]"><div className="mx-auto max-w-sm space-y-7">
+  {!invite&&<InstallPrompt name={a.nom} logo={a.logo} manifest={"/api/public/manifest/"+encodeURIComponent(slug)}/>}
   <div className="space-y-4 text-center"><div className="flex justify-center"><LogoAtelier nom={a.nom} logo={a.logo} couleur={a.couleur} taille={96}/></div><div><p className="text-sm text-muted-foreground">Bienvenue chez</p><h1 className="font-display text-[32px] font-bold leading-tight">{a.nom}</h1>{a.ville&&<p className="text-sm text-muted-foreground">{a.ville}</p>}</div></div>
   {!invite&&<ul className="space-y-3">{[[Shirt,"Choisissez votre modèle","Des centaines de modèles brodés, portés ou en détail."],[ClipboardList,"Suivez votre commande","De la prise de mesures jusqu'à la livraison."],[MessageCircle,"Écrivez à votre couturier","Vos instructions arrivent directement à l'atelier."]].map(([I,t,s])=>{const Icone=I as typeof Shirt;return <li key={t as string} className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/15 text-primary"><Icone className="h-5 w-5"/></span><div><p className="font-semibold">{t as string}</p><p className="text-sm text-muted-foreground">{s as string}</p></div></li>;})}</ul>}
   {invite&&inv.data===null&&<p className="rounded-2xl bg-rose-400/10 p-3 text-sm text-rose-300">Cette invitation a expiré ou a déjà été utilisée.</p>}

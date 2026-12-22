@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { installPlatform } from "./pwa-install";
+import { atelierUrl, campaignUrl, canonicalNavigation, LEGACY_BRODIA_HOST } from "./site-url";
+
+describe("plateformes d'installation PWA", () => {
+  it("distingue les navigateurs natifs et intégrés", () => {
+    expect(installPlatform("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari")).toBe("ios");
+    expect(installPlatform("Mozilla/5.0 (Macintosh; Intel Mac OS X) Safari", 5)).toBe("ios");
+    expect(installPlatform("Mozilla/5.0 (Linux; Android 14) Chrome/123.0")).toBe("android");
+    expect(installPlatform("Mozilla/5.0 (Windows NT 10.0) Chrome/123.0")).toBe("desktop");
+    expect(installPlatform("Mozilla/5.0 (iPhone) Instagram")).toBe("inapp");
+    expect(installPlatform("Mozilla/5.0 (Linux; Android 14; wv)")).toBe("inapp");
+  });
+});
+describe("domaine canonique", () => {
+  it("génère les liens d'atelier et de campagne sans dépendre de l'hôte", () => {
+    expect(atelierUrl("atelier-test")).toBe("https://brodia.site/a/atelier-test");
+    expect(atelierUrl("atelier-test", "test&123")).toBe("https://brodia.site/a/atelier-test?invite=test%26123");
+    expect(campaignUrl("niamey terrain")).toBe("https://brodia.site/catalogue?utm_campaign=niamey+terrain");
+  });
+  it("redirige la navigation historique en préservant les paramètres", () => {
+    expect(canonicalNavigation(new Request("https://"+LEGACY_BRODIA_HOST+"/a/atelier-test?invite=123", {headers:{accept:"text/html"}}))?.href).toBe("https://brodia.site/a/atelier-test?invite=123");
+  });
+  it("n'interrompt ni les webhooks historiques, ni les assets, ni les POST", () => {
+    for(const path of ["/api/public/chariow/webhook", "/sw.js", "/manifest.webmanifest", "/assets/index.js"]) {
+      expect(canonicalNavigation(new Request("https://"+LEGACY_BRODIA_HOST+path,{headers:{accept:"text/html"}}))).toBeNull();
+    }
+    expect(canonicalNavigation(new Request("https://"+LEGACY_BRODIA_HOST+"/auth",{method:"POST",headers:{accept:"text/html"}}))).toBeNull();
+    expect(canonicalNavigation(new Request("https://brodia.site/",{headers:{accept:"text/html"}}))).toBeNull();
+  });
+});

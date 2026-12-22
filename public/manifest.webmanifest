@@ -4,7 +4,7 @@
   "short_name": "BrodIA",
   "description": "Découvrez des tenues, choisissez un atelier et suivez vos commandes.",
   "lang": "fr",
-  "start_url": "/catalogue",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",

@@ -3,6 +3,7 @@ import { Outlet, Link, createRootRouteWithContext, HeadContent, Scripts, type Er
 import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
+import { InstallProvider } from "@/components/InstallPrompt";
 import { registerPwa } from "@/lib/pwa-register";
 
 function NotFoundComponent() {
@@ -76,7 +77,7 @@ function RootComponent() {
   useEffect(() => { void registerPwa(); }, []);
   return (
     <QueryClientProvider client={queryClient}>
-      <Outlet />
+      <InstallProvider><Outlet /></InstallProvider>
       <Toaster position="top-center" />
     </QueryClientProvider>
   );

@@ -1,3 +1,4 @@
+import { atelierUrl } from "@/lib/site-url";
 import {TelNiger} from "@/components/tel-niger";
 import {ReglagesMesures,ReglagesLocalisation} from "./reglages-terrain";
 import {useEffect,useRef,useState} from "react";
@@ -31,7 +32,7 @@ export function ReglagesAtelier({aid,atelier,exec}:{aid:string;atelier:Atelier;e
   await Promise.all([qc.invalidateQueries({queryKey:["profil"]}),qc.invalidateQueries({queryKey:["vitrine",aid]})]);toast.success("Atelier mis à jour");
  }catch{/* déjà signalé */}finally{setBusy("");}}
  async function envoyerLogo(file:File){setBusy("logo");try{await logoAtelier({data:{atelier:aid,image:await imageCarreeWebp(file)}});await qc.invalidateQueries({queryKey:["profil"]});toast.success("Logo enregistré");}catch(e){toast.error(e instanceof Error?e.message:"Logo impossible");}finally{setBusy("");}}
- async function inviterEmploye(){setBusy("equipe");try{const x=await exec({action:"inviter",atelier:aid,type:"employe"});if(x.code)setLienEquipe(window.location.origin+"/a/"+atelier.slug+"?invite="+x.code);}catch{/* déjà signalé */}finally{setBusy("");}}
+ async function inviterEmploye(){setBusy("equipe");try{const x=await exec({action:"inviter",atelier:aid,type:"employe"});if(x.code)setLienEquipe(atelierUrl(atelier.slug,x.code));}catch{/* déjà signalé */}finally{setBusy("");}}
  const ch=(k:keyof typeof f)=>(e:{target:{value:string}})=>setF({...f,[k]:e.target.value});
  return <>
   <Titre>Réglages de l'atelier</Titre>

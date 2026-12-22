@@ -1,3 +1,4 @@
+import { atelierUrl } from "@/lib/site-url";
 import { useState } from "react";
 import { ArrowRight, ArrowUpRight, CalendarDays, CheckCircle2, ClipboardList, Copy, CreditCard, Link2, MessageCircle, PackageCheck, Plus, QrCode, Scissors, Share2, Store, Users, Wallet } from "lucide-react";
 import QRCode from "qrcode";
@@ -98,7 +99,7 @@ export function AccueilStudio({ d, aller, gerant }: {d:Carnet; aller:(n:Nav)=>vo
 }
 
 function InviterClients({slug,nom}:{slug:string;nom:string}){
-  const lien=(typeof window!=="undefined"?window.location.origin:"")+"/a/"+slug;
+  const lien=atelierUrl(slug);
   const [qr,setQr]=useState("");
   const message=`Bonjour ! Commandez vos tenues chez ${nom} depuis votre téléphone : choisissez votre modèle, suivez votre commande et écrivez-nous. Installez l'application ici : ${lien}`;
   async function montrerQr(){try{if(qr){setQr("");return;}setQr(await QRCode.toDataURL(lien,{width:520,margin:2,color:{dark:"#14172a",light:"#ffffff"}}));}catch{toast.error("Impossible de générer le QR code");}}

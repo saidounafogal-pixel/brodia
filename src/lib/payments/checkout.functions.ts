@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { getRequest } from "@tanstack/react-start/server";
+import { BRODIA_ORIGIN } from "@/lib/site-url";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { isPlausiblePhone, normalizePhoneNumber } from "./phone";
@@ -30,7 +30,7 @@ export const initiateCheckout = createServerFn({ method: "POST" })
       .select("id").single();
     if (error || !order) return { ok: false as const, message: "Impossible de créer la commande." };
 
-    const origin = new URL(getRequest().url).origin;
+    const origin = BRODIA_ORIGIN;
     const res = await createCheckout({
       product_id: pack.chariow_product_id, email, first_name: first || "Client", last_name: rest.join(" ") || "BrodIA",
       phone: { country_code: data.countryCode, number: data.phone },

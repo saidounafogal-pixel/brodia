@@ -1,3 +1,4 @@
+import { BRODIA_ORIGIN } from "@/lib/site-url";
 import {monEspace,type MonEspace} from "@/lib/atelier/espace";
 import {RegionVille} from "@/components/atelier/inscription-choix";
 import {ChoixProfil} from "@/components/choix-profil";
@@ -20,7 +21,7 @@ export const Route = createFileRoute("/auth")({
 export async function continuerAvecGoogle() {
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: `${window.location.origin}/bienvenue`, queryParams: { prompt: "select_account" } },
+    options: { redirectTo: `${BRODIA_ORIGIN}/bienvenue`, queryParams: { prompt: "select_account" } },
   });
   if (error) toast.error("Connexion Google indisponible pour le moment. Utilisez votre e-mail.");
 }
