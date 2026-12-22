@@ -16,7 +16,10 @@ export const Route = createFileRoute("/api/public/manifest/$slug")({
           id: "/a/" + encodeURIComponent(slug), name: data.nom, short_name: court, description: "Vos commandes, vos mesures et le catalogue de " + data.nom + ".",
           lang: "fr", start_url: "/a/" + encodeURIComponent(slug), scope: "/", display: "standalone", orientation: "portrait",
           background_color: "#0d0b0a", theme_color: "#0d0b0a",
-          icons: logo ? [{ src: logo, sizes: "512x512", type: "image/webp", purpose: "any" }] : [
+          icons: logo ? [
+            { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+            { src: logo, sizes: "512x512", type: "image/webp", purpose: "any" },
+          ] : [
             { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
             { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
             { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },

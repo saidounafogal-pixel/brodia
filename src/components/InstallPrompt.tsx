@@ -46,7 +46,7 @@ export function InstallPrompt({ name = "BrodIA", logo, manifest = "/manifest.web
   useEffect(() => {
     if (standalone()) return;
     setPlatform(installPlatform(navigator.userAgent, navigator.maxTouchPoints));
-    try { if (sessionStorage.getItem(key) === "1") return; } catch { /* navigateur privé */ }
+    try { if (sessionStorage.getItem(key) === "1") { setClosed(true); return; } } catch { /* navigateur privé */ }
     const timer = window.setTimeout(() => setOpen(true), 900);
     return () => window.clearTimeout(timer);
   }, [key]);
@@ -95,7 +95,7 @@ export function InstallPrompt({ name = "BrodIA", logo, manifest = "/manifest.web
           </ol> : <p className="flex gap-2"><Download className="mt-0.5 size-4 shrink-0 text-orange-400" /><span>Dans Chrome ou Edge, utilisez l'icône d'installation de la barre d'adresse ou le menu Applications. Sur Safari Mac, choisissez Fichier → Ajouter au Dock.</span></p>}
         </div>}
         <div className="mt-4 flex gap-2">
-          {(!guided || available) && <button type="button" onClick={() => void install()} disabled={busy} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#ff9a49] to-[#f46b23] px-3 py-2.5 text-sm font-bold text-[#160e08] disabled:opacity-60"><Download className="size-4" />{busy ? "Installation…" : available ? "Installer" : "Comment installer"}</button>}
+          {(!guided || available) && <button type="button" onClick={() => void install()} disabled={busy} className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#ff9a49] to-[#f46b23] px-3 py-2.5 text-sm font-bold text-[#160e08] disabled:opacity-60"><Download className="size-4" />{busy ? "Installation…" : available ? "Installer" : "Installer l’application"}</button>}
           <button type="button" onClick={dismiss} className="min-h-11 grow rounded-xl border border-white/10 px-4 py-2.5 text-xs font-semibold text-[#d9d0c8]">{guided && !available ? "Compris" : "Plus tard"}</button>
         </div>
       </div>
