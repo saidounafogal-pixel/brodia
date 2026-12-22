@@ -1,4 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { BoutonEnrolement } from "@/components/admin/enrolement";
 import { Store, ScanLine, FolderDown, UserRound, Scissors, Home, Users, ClipboardList, Ruler, MessageCircle, Wallet, CreditCard, Settings } from "lucide-react";
 import { useCouleurAtelier, LogoAtelier } from "./atelier/marque";
 import { useEffect, type ReactNode } from "react";
@@ -93,6 +94,7 @@ export function AppShell({ children, large = false }: { children: ReactNode; lar
             <Link to="/auth" search={{ mode: "login" }} className="btn-or px-4 py-2 text-sm">Se connecter</Link>
           ) : session ? (
             <div className="flex items-center gap-1.5">
+              {profil?.admin && <BoutonEnrolement />}
               {pro && <PastilleCredits />}
               <Cloche userId={session.user.id} />
               <MenuProfil />

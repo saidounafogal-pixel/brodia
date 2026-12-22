@@ -1,4 +1,5 @@
 import {AdminSaaS} from "@/components/atelier/saas-gestion";
+import { BoutonEnrolement, CarteEnrolement } from "@/components/admin/enrolement";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
@@ -102,6 +103,7 @@ function Admin() {
               <h1 className="font-display text-2xl font-bold sm:text-3xl">{sec.label}</h1>
             </div>
           </div>
+          <BoutonEnrolement/>
           {sec.periode && (
             <div className="flex items-center gap-2">
               <div className="flex rounded-xl bg-secondary p-1">
@@ -113,6 +115,7 @@ function Admin() {
             </div>
           )}
         </header>
+        {k===SECTIONS[0]!.k&&<div className="mb-5"><CarteEnrolement/></div>}
 
         <AvecStats besoin={!!sec.periode && k !== "pilotage"} stats={stats.data} erreur={!!stats.error}>
           {(s) => (<>

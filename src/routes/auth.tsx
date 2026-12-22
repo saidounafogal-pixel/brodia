@@ -2,7 +2,7 @@ import { BRODIA_ORIGIN } from "@/lib/site-url";
 import {monEspace,type MonEspace} from "@/lib/atelier/espace";
 import {RegionVille} from "@/components/atelier/inscription-choix";
 import {ChoixProfil} from "@/components/choix-profil";
-import {creerAtelierInscription} from "@/lib/atelier/inscription-atelier";
+import {creerAtelierInscription,CLE_SOURCE} from "@/lib/atelier/inscription-atelier";
 import {profilSaaS} from "@/lib/atelier/saas";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -13,7 +13,7 @@ import { Logo } from "@/components/Logo";
 import { AuthCadre, AsideMarque, Champ, ChampMotDePasse, ChampWhatsApp, BoutonGoogle, Separateur, BoutonPrincipal, whatsappComplet, useGoogleActif } from "@/components/auth-ui";
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (s: Record<string, unknown>): {mode:"signup"|"login";type?:"client"|"atelier"|undefined;retour?:string|undefined} => ({ mode: s["mode"] === "signup" ? ("signup" as const) : ("login" as const), type: s["type"]==="client"||s["type"]==="atelier" ? s["type"] : undefined, retour: typeof s["retour"]==="string" && /^\/a\/[a-z0-9-]+(\?(invite=[0-9a-f-]{36}|origine=brodia(&modele=[0-9a-f-]{36})?))?$/i.test(s["retour"]) ? s["retour"] : undefined }),
+  validateSearch: (s: Record<string, unknown>): {mode:"signup"|"login";type?:"client"|"atelier"|undefined;retour?:string|undefined;src?:"terrain"|undefined} => ({ src: s["src"]==="terrain" ? "terrain" as const : undefined, mode: s["mode"] === "signup" ? ("signup" as const) : ("login" as const), type: s["type"]==="client"||s["type"]==="atelier" ? s["type"] : undefined, retour: typeof s["retour"]==="string" && /^\/a\/[a-z0-9-]+(\?(invite=[0-9a-f-]{36}|origine=brodia(&modele=[0-9a-f-]{36})?))?$/i.test(s["retour"]) ? s["retour"] : undefined }),
   head: () => ({ meta: [{ title: "Connexion · BrodIA" }] }),
   component: Auth,
 });
@@ -27,7 +27,9 @@ export async function continuerAvecGoogle() {
 }
 
 function Auth() {
-  const { mode, retour, type: typeChoisi } = Route.useSearch();
+  const { mode, retour, type: typeChoisi, src } = Route.useSearch();
+  const terrain=src==="terrain"&&typeChoisi==="atelier";
+  useEffect(()=>{if(terrain)try{sessionStorage.setItem(CLE_SOURCE,"terrain");}catch{/* stockage indisponible */}},[terrain]);
   const inscription = mode === "signup";
   const nav = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -90,14 +92,15 @@ function Auth() {
       <Link to="/" className="lg:hidden"><Logo /></Link>
 
       <div className="mt-8 animate-float-in lg:mt-0">
-        {inscription && !retour && <Link to="/auth" search={{ mode: "signup" }} className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary">{type === "atelier" ? <Scissors className="h-3.5 w-3.5" /> : <ShoppingBag className="h-3.5 w-3.5" />}{type === "atelier" ? "Compte atelier" : "Compte client"}<span className="text-muted-foreground">· changer</span></Link>}
+        {terrain && inscription && <div className="mb-4 flex items-center gap-3 rounded-2xl border border-primary/35 bg-primary/10 p-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><Scissors className="h-5 w-5"/></span><div><p className="text-sm font-bold">Invitation de l’équipe BrodIA</p><p className="text-xs text-muted-foreground">Un seul formulaire, 1 minute. 3 crédits offerts pour démarrer.</p></div></div>}
+        {inscription && !retour && !terrain && <Link to="/auth" search={{ mode: "signup" }} className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary">{type === "atelier" ? <Scissors className="h-3.5 w-3.5" /> : <ShoppingBag className="h-3.5 w-3.5" />}{type === "atelier" ? "Compte atelier" : "Compte client"}<span className="text-muted-foreground">· changer</span></Link>}
         <h1 className="font-display text-[2rem] font-bold leading-tight">{retour ? (inscription ? "Créez votre compte" : "Connectez-vous") : inscription ? (type === "atelier" ? "Créez votre atelier" : "Créez votre compte") : "Bon retour parmi nous"}</h1>
         <p className="mt-2 text-muted-foreground">{inscription ? (type === "atelier" ? "Un seul formulaire : votre compte et votre atelier sont créés ensemble." : "Gratuit. Choisissez votre tenue et suivez sa confection.") : "Retrouvez votre espace et vos commandes."}</p>
       </div>
 
       <div className="mt-6 grid grid-cols-2 rounded-2xl bg-secondary p-1" role="tablist">
         {(["login", "signup"] as const).map((m) => (
-          <Link key={m} to="/auth" search={{ mode: m, retour }} replace role="tab" aria-selected={mode === m}
+          <Link key={m} to="/auth" search={{ mode: m, retour, type: typeChoisi, src }} replace role="tab" aria-selected={mode === m}
             className={`rounded-xl py-2.5 text-center text-sm font-bold transition ${mode === m ? "bg-background text-foreground shadow" : "text-muted-foreground"}`}>
             {m === "login" ? "Connexion" : "Inscription"}
           </Link>

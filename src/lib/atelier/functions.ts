@@ -9,7 +9,7 @@ const txtMsg=(n:string)=>z.string().trim().min(1,`${n} obligatoire.`).max(100);
 const a={atelier:id};
 const schema=z.discriminatedUnion("action",[
  z.object({action:z.literal("liste")}),
- z.object({action:z.literal("creer"),nom:txt.min(2),region:z.string().regex(/^NE-[1-8]$/),ville:z.string().trim().min(2).max(100),whatsapp:tel.or(z.literal(""))}),
+ z.object({action:z.literal("creer"),nom:txt.min(2),region:z.string().regex(/^NE-[1-8]$/),ville:z.string().trim().min(2).max(100),whatsapp:tel.or(z.literal("")),source:z.literal("terrain").optional()}),
  z.object({action:z.literal("ouvrir"),...a}),
  z.object({action:z.literal("client"),...a,nom:txtMsg("Nom"),prenom:txtMsg("Prénom"),telephone:tel,sexe:z.enum(["homme","femme"])}),
  z.object({action:z.literal("mesure"),...a,client:id,requete:id,modele:z.string().refine(v=>Object.hasOwn(MODELES,v)),mesures:z.record(z.number()).refine(m=>Object.keys(m).length>0&&Object.entries(m).every(([k,v])=>Object.hasOwn(MESURES,k)?valeurValide(k as Cle,v):CLE_PERSO.test(k)&&Number.isFinite(v)&&v>0&&v<=250&&Number.isInteger(v*2)),"Une mesure est hors des limites habituelles.")}),

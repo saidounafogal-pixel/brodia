@@ -15,6 +15,7 @@ import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AtelierRouteImport } from './routes/atelier'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as BienvenueRouteImport } from './routes/bienvenue'
+import { Route as ProRouteImport } from './routes/pro'
 import { Route as VisionneuseRouteImport } from './routes/visionneuse'
 import { Route as AuthenticatedCompteRouteImport } from './routes/_authenticated/compte'
 import { Route as AuthenticatedFichiersRouteImport } from './routes/_authenticated/fichiers'
@@ -58,6 +59,11 @@ const AuthRoute = AuthRouteImport.update({
 const BienvenueRoute = BienvenueRouteImport.update({
   id: '/bienvenue',
   path: '/bienvenue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProRoute = ProRouteImport.update({
+  id: '/pro',
+  path: '/pro',
   getParentRoute: () => rootRouteImport,
 } as any)
 const VisionneuseRoute = VisionneuseRouteImport.update({
@@ -143,6 +149,7 @@ export interface FileRoutesByFullPath {
   '/atelier': typeof AtelierRoute
   '/auth': typeof AuthRoute
   '/bienvenue': typeof BienvenueRoute
+  '/pro': typeof ProRoute
   '/visionneuse': typeof VisionneuseRoute
   '/compte': typeof AuthenticatedCompteRoute
   '/fichiers': typeof AuthenticatedFichiersRoute
@@ -165,6 +172,7 @@ export interface FileRoutesByTo {
   '/atelier': typeof AtelierRoute
   '/auth': typeof AuthRoute
   '/bienvenue': typeof BienvenueRoute
+  '/pro': typeof ProRoute
   '/visionneuse': typeof VisionneuseRoute
   '/compte': typeof AuthenticatedCompteRoute
   '/fichiers': typeof AuthenticatedFichiersRoute
@@ -189,6 +197,7 @@ export interface FileRoutesById {
   '/atelier': typeof AtelierRoute
   '/auth': typeof AuthRoute
   '/bienvenue': typeof BienvenueRoute
+  '/pro': typeof ProRoute
   '/visionneuse': typeof VisionneuseRoute
   '/_authenticated/compte': typeof AuthenticatedCompteRoute
   '/_authenticated/fichiers': typeof AuthenticatedFichiersRoute
@@ -213,6 +222,7 @@ export interface FileRouteTypes {
     | '/atelier'
     | '/auth'
     | '/bienvenue'
+    | '/pro'
     | '/visionneuse'
     | '/compte'
     | '/fichiers'
@@ -235,6 +245,7 @@ export interface FileRouteTypes {
     | '/atelier'
     | '/auth'
     | '/bienvenue'
+    | '/pro'
     | '/visionneuse'
     | '/compte'
     | '/fichiers'
@@ -258,6 +269,7 @@ export interface FileRouteTypes {
     | '/atelier'
     | '/auth'
     | '/bienvenue'
+    | '/pro'
     | '/visionneuse'
     | '/_authenticated/compte'
     | '/_authenticated/fichiers'
@@ -282,6 +294,7 @@ export interface RootRouteChildren {
   AtelierRoute: typeof AtelierRoute
   AuthRoute: typeof AuthRoute
   BienvenueRoute: typeof BienvenueRoute
+  ProRoute: typeof ProRoute
   VisionneuseRoute: typeof VisionneuseRoute
   ASlugRoute: typeof ASlugRoute
   ApiBroderieRoute: typeof ApiBroderieRoute
@@ -336,6 +349,13 @@ declare module '@tanstack/react-router' {
       path: '/bienvenue'
       fullPath: '/bienvenue'
       preLoaderRoute: typeof BienvenueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pro': {
+      id: '/pro'
+      path: '/pro'
+      fullPath: '/pro'
+      preLoaderRoute: typeof ProRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/visionneuse': {
@@ -472,6 +492,7 @@ const rootRouteChildren: RootRouteChildren = {
   AtelierRoute: AtelierRoute,
   AuthRoute: AuthRoute,
   BienvenueRoute: BienvenueRoute,
+  ProRoute: ProRoute,
   VisionneuseRoute: VisionneuseRoute,
   ASlugRoute: ASlugRoute,
   ApiBroderieRoute: ApiBroderieRoute,
