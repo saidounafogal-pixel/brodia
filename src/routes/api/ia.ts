@@ -69,7 +69,7 @@ async function claude(system: string, images: Img[], consigne: string, maxTokens
 /** Appel Atelier plafonné ; aucun fallback vers le modèle historique. */
 async function appelAtelier(kind:"localiser"|"inventaire"|"geometrie"|"controle",system:string,images:Img[],consigne:string,reprise=false){
   const p=politiqueAtelier(kind,reprise);
-  return claude(system,images,consigne,p.maxTokens,p.model,kind==="geometrie"?170_000:80_000,p.provider);
+  return claude(system,images,consigne,p.maxTokens,p.model,kind==="geometrie"||kind==="inventaire"?170_000:80_000,p.provider);
 }
 
 /** Toutes les tâches vont à Claude ; Gemini ne sert qu'en secours si Claude est indisponible (clé absente, crédits épuisés, panne). */
