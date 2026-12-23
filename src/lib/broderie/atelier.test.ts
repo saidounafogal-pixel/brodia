@@ -23,3 +23,18 @@ describe("lecture du plan atelier", () => {
     expect(() => lirePlanAtelier(plan([trait([[1, 1], [9, 9]]), ...hors]), 100, 100)).toThrow("Trajet hors de la photo.");
   });
 });
+
+import { developperGeometrie } from "./geometrie-adaptative";
+describe("raccords des trajets composés", () => {
+  it("soude un petit écart de calcul entre deux segments", () => {
+    const p = developperGeometrie({ type: "compose", segments: [
+      { type: "segment", de: [0, 0], a: [10, 0] },
+      { type: "segment", de: [10.5, 0], a: [10.5, 10] }] }, 0.2);
+    expect(p.at(-1)).toEqual([10.5, 10]);
+  });
+  it("refuse un vrai trou", () => {
+    expect(() => developperGeometrie({ type: "compose", segments: [
+      { type: "segment", de: [0, 0], a: [10, 0] },
+      { type: "segment", de: [30, 0], a: [30, 10] }] }, 0.2)).toThrow(/discontinu/);
+  });
+});

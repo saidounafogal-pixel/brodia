@@ -71,6 +71,8 @@ export function toleranceAtelier(mmParPixel:number,pose=1):number{
   if(!Number.isFinite(mmParPixel)||mmParPixel<=0||!Number.isFinite(pose)||pose<=0)throw Error("Échelle géométrique invalide.");
   return Math.min(.2,.1/mmParPixel)/pose;
 }
+/** écart de raccord soudé, en multiples de la tolérance (≈ 1,5 mm à l'échelle habituelle) */
+export const RACCORD_MAX=15;
 export function developperGeometrie(raw:unknown,tol:number):Pt[]{
   if(!Number.isFinite(tol)||tol<=0)throw Error("Tolérance invalide.");
   const g=objet(raw);
@@ -82,7 +84,10 @@ export function developperGeometrie(raw:unknown,tol:number):Pt[]{
     const p=primitive(s,tol);
     if(out.length){
       // Tolérance de raccord bornée à la précision de la courbe ; ne crée pas de liaison visible.
-      if(dist(out.at(-1)!,p[0]!)>tol)throw Error("Raccord géométrique discontinu.");
+      // Les extrémités calculées à la main par l'IA ne tombent jamais exactement au même point :
+      // un petit écart est soudé (le point suivant rejoint le précédent), un vrai trou reste refusé.
+      const ecart=dist(out.at(-1)!,p[0]!);
+      if(ecart>tol*RACCORD_MAX)throw Error("Raccord géométrique discontinu.");
       for(const q of p.slice(1))ajout(out,q);
     }else for(const q of p)ajout(out,q);
   }
