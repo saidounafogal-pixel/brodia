@@ -48,7 +48,37 @@ export function extractJson(text: string): unknown {
   try { return JSON.parse(text.trim()); } catch { /* texte autour du JSON */ }
   const m = text.match(/```(?:json)?\s*(\{[\s\S]*\})\s*```/);
   const raw = m ? m[1]! : text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-  return JSON.parse(raw);
+  try { return JSON.parse(raw); } catch (e) {
+    // Erreur fréquente des longs plans : une accolade ou un crochet en trop ou en moins. On répare la structure, jamais le contenu.
+    const r = reparerCrochets(raw);
+    if (r !== raw) try { return JSON.parse(r); } catch { /* irréparable */ }
+    throw e;
+  }
+}
+
+/** Répare une structure JSON abîmée (accolade ou crochet en trop ou en moins), guidé par la position de l'erreur.
+ *  À chaque erreur, on essaie : retirer la dernière fermeture avant l'erreur, retirer le caractère fautif,
+ *  ou insérer une fermeture ; on garde la retouche qui fait avancer le plus loin la lecture. Le contenu n'est jamais inventé. */
+export function reparerCrochets(t: string): string {
+  const erreurA = (x: string): number => {
+    try { JSON.parse(x); return Infinity; } catch (e) {
+      const m = /position (\d+)/.exec(String((e as Error).message));
+      return m ? Number(m[1]) : x.length;
+    }
+  };
+  let cur = t, pos = erreurA(cur);
+  for (let tour = 0; tour < 12 && pos !== Infinity; tour++) {
+    const essais: string[] = [];
+    const avant = Math.max(cur.lastIndexOf("}", pos - 1), cur.lastIndexOf("]", pos - 1));
+    if (avant >= 0) essais.push(cur.slice(0, avant) + cur.slice(avant + 1));
+    if (pos < cur.length) essais.push(cur.slice(0, pos) + cur.slice(pos + 1));
+    essais.push(cur.slice(0, pos) + "}" + cur.slice(pos), cur.slice(0, pos) + "]" + cur.slice(pos));
+    let mieux = cur, mieuxPos = pos;
+    for (const e of essais) { const p = erreurA(e); if (p > mieuxPos) { mieux = e; mieuxPos = p; } }
+    if (mieux === cur) break;
+    cur = mieux; pos = mieuxPos;
+  }
+  return pos === Infinity ? cur : t;
 }
 
 /** Tracé direct : l'IA ne dessine rien, elle attribue seulement un fil à chaque groupe de couleur détecté. */

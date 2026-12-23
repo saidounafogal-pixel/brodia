@@ -142,6 +142,7 @@ function EnCours({ etape }: { etape: Etape }) {
     if (avant.message !== etape.message) {
       if (avant.message && !/^Préparation/.test(avant.message)) setFaites((f) => [...f.filter((m) => m !== avant.message), avant.message].slice(-4));
       setDepuis(Date.now());
+      setMaintenant(Date.now());
     }
     precedente.current = etape;
     setAff((a) => Math.max(a, etape.progression));
@@ -159,7 +160,7 @@ function EnCours({ etape }: { etape: Etape }) {
     return () => window.clearInterval(t);
   }, [etape.progression]);
   const pct = Math.min(100, Math.floor(aff * 100));
-  const secondes = Math.floor((maintenant - depuis) / 1000);
+  const secondes = Math.max(0, Math.floor((maintenant - depuis) / 1000));
   return (
     <div className="flex min-h-[70vh] flex-col items-center justify-center text-center animate-float-in" role="status" aria-live="polite">
       <div className="relative h-40 w-40">
