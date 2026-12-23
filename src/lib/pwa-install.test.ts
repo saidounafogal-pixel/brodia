@@ -14,18 +14,19 @@ describe("plateformes d'installation PWA", () => {
 });
 describe("domaine canonique", () => {
   it("génère les liens d'atelier et de campagne sans dépendre de l'hôte", () => {
-    expect(atelierUrl("atelier-test")).toBe("https://brodia.site/a/atelier-test");
-    expect(atelierUrl("atelier-test", "test&123")).toBe("https://brodia.site/a/atelier-test?invite=test%26123");
-    expect(campaignUrl("niamey terrain")).toBe("https://brodia.site/catalogue?utm_campaign=niamey+terrain");
+    expect(atelierUrl("atelier-test")).toBe("https://brodiaapp.com/a/atelier-test");
+    expect(atelierUrl("atelier-test", "test&123")).toBe("https://brodiaapp.com/a/atelier-test?invite=test%26123");
+    expect(campaignUrl("niamey terrain")).toBe("https://brodiaapp.com/catalogue?utm_campaign=niamey+terrain");
   });
   it("redirige la navigation historique en préservant les paramètres", () => {
-    expect(canonicalNavigation(new Request("https://"+LEGACY_BRODIA_HOST+"/a/atelier-test?invite=123", {headers:{accept:"text/html"}}))?.href).toBe("https://brodia.site/a/atelier-test?invite=123");
+    expect(canonicalNavigation(new Request("https://"+LEGACY_BRODIA_HOST+"/a/atelier-test?invite=123", {headers:{accept:"text/html"}}))?.href).toBe("https://brodiaapp.com/a/atelier-test?invite=123");
   });
   it("n'interrompt ni les webhooks historiques, ni les assets, ni les POST", () => {
     for(const path of ["/api/public/chariow/webhook", "/sw.js", "/manifest.webmanifest", "/assets/index.js"]) {
       expect(canonicalNavigation(new Request("https://"+LEGACY_BRODIA_HOST+path,{headers:{accept:"text/html"}}))).toBeNull();
     }
     expect(canonicalNavigation(new Request("https://"+LEGACY_BRODIA_HOST+"/auth",{method:"POST",headers:{accept:"text/html"}}))).toBeNull();
-    expect(canonicalNavigation(new Request("https://brodia.site/",{headers:{accept:"text/html"}}))).toBeNull();
+    expect(canonicalNavigation(new Request("https://brodiaapp.com/",{headers:{accept:"text/html"}}))).toBeNull();
+    expect(canonicalNavigation(new Request("https://brodia.site/a/x?invite=1",{headers:{accept:"text/html"}}))?.href).toBe("https://brodiaapp.com/a/x?invite=1");
   });
 });

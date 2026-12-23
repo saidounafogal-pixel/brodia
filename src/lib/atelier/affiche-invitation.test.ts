@@ -4,7 +4,7 @@ import { cadreQr, donneesQr, nomFichierAffiche, pdfA4 } from "./affiche-invitati
 describe("affiche d'invitation", () => {
   it("encode exactement le lien public de l'atelier avec correction renforcée", () => {
     const qr = donneesQr("atelier-test-brodia-ddb2d821");
-    expect(qr.url).toBe("https://brodia.site/a/atelier-test-brodia-ddb2d821");
+    expect(qr.url).toBe("https://brodiaapp.com/a/atelier-test-brodia-ddb2d821");
     expect(qr.modules.size).toBeGreaterThan(20);
     expect(qr.modules.get(0,0)).toBe(1);
   });
