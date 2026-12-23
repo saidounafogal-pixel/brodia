@@ -76,11 +76,15 @@ export class Design {
     for (let j = 0; j < n; j++)
       for (let i = 0; i < j; i++) {
         if (this.ops[i]!.color === this.ops[j]!.color) continue;
+        // Deux traits fins qui se croisent (échelons, maillons) : l'ordre ne se voit qu'au croisement, il ne justifie pas un changement de fil.
+        if (!this.ops[i]!.poly && !this.ops[j]!.poly) continue;
         const [a, b] = cells[i]!.size < cells[j]!.size ? [cells[i]!, cells[j]!] : [cells[j]!, cells[i]!];
         // Un simple contact (bouts de maillons qui se touchent) ne fixe pas l'ordre : seul un vrai recouvrement compte.
         const seuil = Math.max(3, Math.ceil(a.size * 0.12));
         let communs = 0;
-        for (const c of a) if (b.has(c) && ++communs >= seuil) { preds[j]!.add(i); break; }
+        // Un remplissage ne recouvre jamais un contour fin d'une autre couleur : le remplissage passe dessous.
+        const dessous = this.ops[j]!.poly && !this.ops[i]!.poly ? [j, i] : [i, j];
+        for (const c of a) if (b.has(c) && ++communs >= seuil) { preds[dessous[1]!]!.add(dessous[0]!); break; }
       }
     const done = new Set<number>();
     const seq: number[] = [];
@@ -89,6 +93,12 @@ export class Design {
     while (seq.length < n) {
       const avail: number[] = [];
       for (let k = 0; k < n; k++) if (!done.has(k) && [...preds[k]!].every((p) => done.has(p))) avail.push(k);
+      // sécurité : en cas de contraintes circulaires, on débloque l'élément le moins contraint
+      if (!avail.length) {
+        let m = -1, mv = Infinity;
+        for (let k = 0; k < n; k++) if (!done.has(k)) { const v = [...preds[k]!].filter((p) => !done.has(p)).length; if (v < mv) { mv = v; m = k; } }
+        preds[m]!.clear(); avail.push(m);
+      }
       // même fil : on prend l'objet dont le départ est le plus proche de l'endroit où l'aiguille s'est arrêtée (moins de sauts et de coupes)
       const memes = avail.filter((a) => this.ops[a]!.color === cur);
       let k: number | undefined;
@@ -106,10 +116,23 @@ export class Design {
       // repères de découpage (morceaux d'un grand motif) : brodés en tout premier pour caler le cadre
       if (k === undefined) k = avail.find((a) => this.ops[a]!.color === "#e5484d");
       if (k === undefined) {
-        const cnt = new Map<string, number>();
-        for (const a of avail) cnt.set(this.ops[a]!.color, (cnt.get(this.ops[a]!.color) ?? 0) + 1);
-        const best = Math.max(...cnt.values());
-        k = avail.find((a) => cnt.get(this.ops[a]!.color) === best)!;
+        // Changement de fil : on choisit le fil qu'on peut broder le plus complètement d'une traite
+        // (simulation : tous ses éléments dont les dessous sont déjà faits, en cascade). Moins de retours au même fil.
+        const reste = new Map<string, number>();
+        for (let x = 0; x < n; x++) if (!done.has(x)) reste.set(this.ops[x]!.color, (reste.get(this.ops[x]!.color) ?? 0) + 1);
+        let bestC: string | null = null, bestScore = -1;
+        for (const c of new Set(avail.map((a) => this.ops[a]!.color))) {
+          const fait = new Set(done);
+          let nb = 0, progres = true;
+          while (progres) {
+            progres = false;
+            for (let x = 0; x < n; x++)
+              if (!fait.has(x) && this.ops[x]!.color === c && [...preds[x]!].every((q) => fait.has(q))) { fait.add(x); nb++; progres = true; }
+          }
+          const score = nb / reste.get(c)! + nb / (n * 10);
+          if (score > bestScore) { bestScore = score; bestC = c; }
+        }
+        k = avail.find((a) => this.ops[a]!.color === bestC)!;
       }
       seq.push(k); done.add(k); cur = this.ops[k]!.color;
       const bl = this.ops[k]!.blocks; const lb = bl[bl.length - 1]; fin = lb && lb.length ? lb[lb.length - 1]! : fin;

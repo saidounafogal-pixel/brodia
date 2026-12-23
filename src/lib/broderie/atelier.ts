@@ -38,7 +38,10 @@ export function largeurAtelier(profil: number[], t: number): number {
 export function satinAtelier(path:Pt[], profil:number[], avance=0.23):Pt[]{
   if(!profil.length||profil.some(v=>!Number.isFinite(v)||v<=0))throw Error("Profil satin invalide.");
   const aller=echantillonnerAtelier(path,2.1);
-  const q=echantillonnerAtelier([...path].reverse(),avance);
+  // Auto Spacing (Wilcom) : une colonne étroite se tasse d'elle-même, on espace donc ses points ;
+  // facteur 1,7 sous 0,8 mm de large, 1 à partir de 2 mm.
+  const wMax=Math.max(...profil), facteur=wMax>=2?1:wMax<=0.8?1.7:1.7-0.7*(wMax-0.8)/1.2;
+  const q=echantillonnerAtelier([...path].reverse(),avance*facteur);
   if(q.length<2)return [];
   const out:Pt[]=[];
   const add=(p:Pt)=>{if(!out.length||distance(p,out.at(-1)!)>0.08)out.push(p);};
