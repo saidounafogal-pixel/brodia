@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Camera, Sparkles, Download, RotateCcw, Ruler, Wand2, ShieldCheck } from "lucide-react";
+import { Camera, Check, Sparkles, Download, RotateCcw, Ruler, Wand2, ShieldCheck } from "lucide-react";
 import { Recadrage } from "@/components/Recadrage";
 import { Visionneuse } from "@/components/Visionneuse";
 import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
@@ -128,20 +128,57 @@ function Numeriser() {
   );
 }
 
+/** Écran d'attente : pourcentage qui avance en continu, étape en cours et étapes déjà faites.
+ *  Pendant les longs appels à l'IA (1 à 2 min), l'avancement progresse doucement vers l'étape suivante
+ *  sans jamais l'atteindre : la personne voit que le travail continue, et 100 % veut dire « terminé ». */
 function EnCours({ etape }: { etape: Etape }) {
+  const [aff, setAff] = useState(etape.progression);
+  const [depuis, setDepuis] = useState(() => Date.now());
+  const [maintenant, setMaintenant] = useState(() => Date.now());
+  const [faites, setFaites] = useState<string[]>([]);
+  const precedente = useRef(etape);
+  useEffect(() => {
+    const avant = precedente.current;
+    if (avant.message !== etape.message) {
+      if (avant.message && !/^Préparation/.test(avant.message)) setFaites((f) => [...f.filter((m) => m !== avant.message), avant.message].slice(-4));
+      setDepuis(Date.now());
+    }
+    precedente.current = etape;
+    setAff((a) => Math.max(a, etape.progression));
+  }, [etape]);
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      setMaintenant(Date.now());
+      // plafond : à mi-chemin vers 0,97, jamais au-delà ; approche douce (constante de 45 s)
+      setAff((a) => {
+        if (etape.progression >= 1) return 1;
+        const plafond = Math.min(0.97, etape.progression + Math.max(0.06, (0.97 - etape.progression) * 0.5));
+        return Math.max(a, a + (plafond - a) * (1 - Math.exp(-0.5 / 45)));
+      });
+    }, 500);
+    return () => window.clearInterval(t);
+  }, [etape.progression]);
+  const pct = Math.min(100, Math.floor(aff * 100));
+  const secondes = Math.floor((maintenant - depuis) / 1000);
   return (
-    <div className="flex min-h-[70vh] flex-col items-center justify-center text-center animate-float-in">
-      <div className="relative h-36 w-36">
+    <div className="flex min-h-[70vh] flex-col items-center justify-center text-center animate-float-in" role="status" aria-live="polite">
+      <div className="relative h-40 w-40">
         <div className="absolute inset-0 rounded-full border-4 border-primary/15" />
-        <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90">
-          <circle cx="50" cy="50" r="46" fill="none" stroke="var(--gold)" strokeWidth="4" strokeLinecap="round" strokeDasharray="3 5"
-            pathLength={100} strokeDashoffset={0} style={{ strokeDasharray: `${etape.progression * 100} 100`, transition: "stroke-dasharray .6s ease" }} />
+        <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden>
+          <circle cx="50" cy="50" r="46" fill="none" stroke="var(--gold)" strokeWidth="4" strokeLinecap="round"
+            pathLength={100} style={{ strokeDasharray: `${aff * 100} 100`, transition: "stroke-dasharray .5s linear" }} />
         </svg>
-        <div className="absolute inset-0 grid place-items-center"><Sparkles className="h-10 w-10 text-primary" style={{ animation: "spin-slow 6s linear infinite" }} /></div>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <Sparkles className="mb-1 h-5 w-5 text-primary" style={{ animation: "spin-slow 6s linear infinite" }} aria-hidden />
+          <span className="font-display text-4xl font-bold tabular-nums">{pct}<span className="text-xl text-muted-foreground">%</span></span>
+        </div>
       </div>
-      <p className="mt-8 font-display text-2xl font-semibold">{etape.message}</p>
-      <p className="mt-2 max-w-xs text-sm text-muted-foreground">Comptez moins d'une minute. Les contours de la photo sont suivis fidèlement, l'IA choisit les fils.</p>
-      <div className="stitch-line stitch-run mt-8 w-48 rounded-full" />
+      <p className="mt-7 font-display text-xl font-semibold">{etape.message}</p>
+      <p className="mt-1 text-xs tabular-nums text-muted-foreground">en cours depuis {secondes < 60 ? `${secondes} s` : `${Math.floor(secondes / 60)} min ${String(secondes % 60).padStart(2, "0")} s`}</p>
+      {faites.length > 0 && <ul className="mt-5 w-full max-w-xs space-y-1.5 text-left text-sm text-muted-foreground">
+        {faites.map((m) => <li key={m} className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" aria-hidden /><span>{m.replace(/…$/, "")}</span></li>)}
+      </ul>}
+      <p className="mt-6 max-w-xs text-sm text-muted-foreground">Comptez 2 à 4 minutes : l'IA analyse le motif, le redessine puis vérifie chaque détail. Gardez l'écran allumé.</p>
     </div>
   );
 }

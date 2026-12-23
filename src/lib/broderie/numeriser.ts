@@ -652,7 +652,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     const images=vuesAtelier(e.cv);
     let indications="";
     for (let essai = 0; essai < 2; essai++) {
-      onEtape({message: essai?"Affinage des détails de la broderie…":"Reconstruction précise des motifs…", progression});
+      onEtape({message: essai?"L'IA affine les détails de la broderie…":"L'IA analyse et redessine chaque motif…", progression: progression + (essai ? 0.2 : 0) * 0.58 / emplacements.length});
       let j:{atelier?:unknown;erreur?:string;reprendre?:boolean};
       try{
         const r=await fetch("/api/ia",{
