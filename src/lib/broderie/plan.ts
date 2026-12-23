@@ -96,9 +96,10 @@ export function buildDesign(plan: Plan, widthMm: number, name = "BrodIA", tissu?
   const T = (q: Pt): Pt => [(q[0] - x0) * k, (q[1] - y0) * k];
   const d = new Design(name, plan.fabric ?? "#eeeeee", tissuPar(tissu));
   d.ordreAtelier = plan.moteur === "atelier";
+  const fil = fusionnerFils(plan.elements.map((e) => e.color.toLowerCase()));
   let fi = 0;
   for (const el of plan.elements) {
-    const color = el.color.toLowerCase();
+    const color = fil(el.color.toLowerCase());
     const style = "style" in el && el.style ? el.style : (el.type === "circle" || el.type === "ellipse" || el.type === "polygon") ? "fill" : "line";
     const wMm = Math.max(0.7, Math.min(7, ("width" in el && el.width ? el.width : 1.5) * k));
     if (el.type === "text") {
@@ -125,6 +126,24 @@ export function buildDesign(plan: Plan, widthMm: number, name = "BrodIA", tissu?
     }
   }
   return d;
+}
+
+/** Écart perçu approximatif entre deux couleurs (RGB pondéré, 0 à ~765). */
+export function ecartCouleur(a: string, b: string): number {
+  const c = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [r1, g1, b1] = c(a), [r2, g2, b2] = c(b);
+  const rm = (r1! + r2!) / 2;
+  return Math.sqrt((2 + rm / 256) * (r1! - r2!) ** 2 + 4 * (g1! - g2!) ** 2 + (2 + (255 - rm) / 256) * (b1! - b2!) ** 2);
+}
+/** Fusionne les fils presque identiques (même bobine en atelier) : la couleur la plus utilisée représente le groupe.
+ *  Seuil prudent : deux bruns à peine différents fusionnent, un brun et un or restent séparés. */
+export function fusionnerFils(couleurs: string[], seuil = 40): (c: string) => string {
+  const compte = new Map<string, number>();
+  for (const c of couleurs) if (/^#[0-9a-f]{6}$/.test(c)) compte.set(c, (compte.get(c) ?? 0) + 1);
+  const tri = [...compte.keys()].sort((a, b) => compte.get(b)! - compte.get(a)!);
+  const rep = new Map<string, string>(), refs: string[] = [];
+  for (const c of tri) { const r = refs.find((x) => ecartCouleur(x, c) < seuil); if (r) rep.set(c, r); else { refs.push(c); rep.set(c, c); } }
+  return (c: string) => rep.get(c) ?? c;
 }
 
 /** Polices à charger avant de construire le plan. */

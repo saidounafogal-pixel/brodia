@@ -61,7 +61,8 @@ export class Design {
   /** Regroupe les couleurs sans casser la superposition : un élément ne peut passer avant
    *  un élément d'une autre couleur qu'il chevauche (grille d'occupation de 1 mm). */
   order() {
-    if (this.ordreAtelier) return; // l’ordre explicite du numériseur préserve les superpositions
+    // Atelier compris : le graphe de chevauchement ci-dessous garantit qu'un élément ne passe jamais avant
+    // un élément d'une autre couleur qu'il recouvre. On regroupe donc les fils sans casser les superpositions.
     const cells = this.ops.map((op) => {
       const s = new Set<string>();
       for (const b of op.blocks) for (const p of resample(b, 0.8)) s.add(`${Math.floor(p[0])},${Math.floor(p[1])}`);
