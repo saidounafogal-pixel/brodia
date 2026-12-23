@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { installPlatform } from "./pwa-install";
-import { atelierUrl, campaignUrl, canonicalNavigation, LEGACY_BRODIA_HOST } from "./site-url";
+import { atelierUrl, campaignUrl, canonicalNavigation, estLienEnrolement, LEGACY_BRODIA_HOST } from "./site-url";
 
 describe("plateformes d'installation PWA", () => {
   it("distingue les navigateurs natifs et intégrés", () => {
@@ -28,5 +28,12 @@ describe("domaine canonique", () => {
     expect(canonicalNavigation(new Request("https://"+LEGACY_BRODIA_HOST+"/auth",{method:"POST",headers:{accept:"text/html"}}))).toBeNull();
     expect(canonicalNavigation(new Request("https://brodiaapp.com/",{headers:{accept:"text/html"}}))).toBeNull();
     expect(canonicalNavigation(new Request("https://brodia.site/a/x?invite=1",{headers:{accept:"text/html"}}))?.href).toBe("https://brodiaapp.com/a/x?invite=1");
+  });
+  it("reconnaît uniquement le QR d'enrôlement BrodIA", () => {
+    expect(estLienEnrolement("https://brodiaapp.com/pro")).toBe(true);
+    expect(estLienEnrolement("https://brodia.site/pro/")).toBe(true);
+    expect(estLienEnrolement("https://brodiaapp.com/a/atelier-x")).toBe(false);
+    expect(estLienEnrolement("https://faux-site.com/pro")).toBe(false);
+    expect(estLienEnrolement("bonjour")).toBe(false);
   });
 });

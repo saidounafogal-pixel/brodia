@@ -26,3 +26,14 @@ export function canonicalNavigation(request: Request): URL | null {
       !request.headers.get("accept")?.includes("text/html")) return null;
   return new URL(BRODIA_ORIGIN + url.pathname + url.search);
 }
+
+/** Vrai si le texte lu est le QR d'enrôlement de l'équipe BrodIA (brodiaapp.com/pro ou une ancienne adresse). */
+export function estLienEnrolement(texte: string): boolean {
+  try {
+    const url = new URL(texte.trim());
+    const hotes = [new URL(BRODIA_ORIGIN).hostname, ...LEGACY_BRODIA_HOSTS];
+    return url.protocol === "https:" && hotes.includes(url.hostname) && url.pathname.replace(/\/+$/, "") === "/pro";
+  } catch {
+    return false;
+  }
+}

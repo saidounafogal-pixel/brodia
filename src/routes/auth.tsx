@@ -1,4 +1,4 @@
-import { BRODIA_ORIGIN } from "@/lib/site-url";
+import { BRODIA_ORIGIN, estLienEnrolement } from "@/lib/site-url";
 import {monEspace,type MonEspace} from "@/lib/atelier/espace";
 import {RegionVille} from "@/components/atelier/inscription-choix";
 import {ChoixProfil} from "@/components/choix-profil";
@@ -7,7 +7,8 @@ import {profilSaaS} from "@/lib/atelier/saas";
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Mail, Lock, User, Store, ImagePlus, ArrowLeft, ShoppingBag, Scissors, X } from "lucide-react";
+import { Mail, Lock, User, Store, ImagePlus, ArrowLeft, ShoppingBag, Scissors, X, ScanLine } from "lucide-react";
+import { ScannerQR } from "@/components/scanner-qr";
 import { supabase } from "@/integrations/supabase/client";
 import { Logo } from "@/components/Logo";
 import { AuthCadre, AsideMarque, Champ, ChampMotDePasse, ChampWhatsApp, BoutonGoogle, Separateur, BoutonPrincipal, whatsappComplet, useGoogleActif } from "@/components/auth-ui";
@@ -32,6 +33,7 @@ function Auth() {
   useEffect(()=>{if(terrain)try{sessionStorage.setItem(CLE_SOURCE,"terrain");}catch{/* stockage indisponible */}},[terrain]);
   const inscription = mode === "signup";
   const nav = useNavigate();
+  const [scan, setScan] = useState(false);
   const [busy, setBusy] = useState(false);
   const googleActif = useGoogleActif();
   const [f, setF] = useState({ full_name: "", atelier: "", email: "", password: "" });
@@ -113,6 +115,20 @@ function Auth() {
           <Separateur />
         </>)}
 
+        {inscription && type === "atelier" && !terrain && !retour && (<>
+          <button type="button" onClick={() => setScan(true)} className="flex w-full items-center gap-3 rounded-2xl border border-primary/45 bg-primary/10 p-3.5 text-left transition hover:bg-primary/15">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><ScanLine className="h-5 w-5" /></span>
+            <span className="min-w-0 flex-1"><span className="block text-sm font-bold">Scanner le QR de l'équipe BrodIA</span><span className="block text-xs text-muted-foreground">Un agent BrodIA est avec vous ? Scannez son code pour être enrôlé directement.</span></span>
+          </button>
+          <Separateur />
+        </>)}
+        {scan && <ScannerQR titre="Scannez le QR de l'équipe BrodIA" texte="Visez le code affiché sur le téléphone de l'agent." onFermer={() => setScan(false)} onLu={(v) => {
+          setScan(false);
+          if (!estLienEnrolement(v)) { toast.error("Ce QR code n'est pas celui de l'équipe BrodIA."); return; }
+          try { sessionStorage.setItem(CLE_SOURCE, "terrain"); } catch { /* stockage indisponible */ }
+          toast.success("QR reconnu : enrôlement par l'équipe BrodIA");
+          void nav({ to: "/auth", search: { mode: "signup", type: "atelier", src: "terrain" }, replace: true });
+        }} />}
         <form onSubmit={submit} className="space-y-4">
           {inscription && (<>
             {type === "atelier" && (<>
