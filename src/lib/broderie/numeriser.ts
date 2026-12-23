@@ -658,7 +658,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     try{
       const ri=await fetch("/api/ia",{method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${await token()}`},
         body:JSON.stringify({kind:"inventaire",moteur:"atelier",designId,W,H,widthCm:mmParPx*e.cadrePx/10,images})});
-      if(ri.ok){const x=await ri.json() as {inventaire?:unknown};if(x.inventaire)inventaire=JSON.stringify(x.inventaire).slice(0,6000);}
+      if(ri.ok){const x=JSON.parse((await ri.text()).trim()) as {inventaire?:unknown};if(x.inventaire)inventaire=JSON.stringify(x.inventaire).slice(0,6000);}
     }catch{/* inventaire facultatif */}
     for (let essai = 0; essai < 2; essai++) {
       onEtape({message: essai?"L'IA affine les détails de la broderie…":"L'IA analyse et redessine chaque motif…", progression: progression + (essai ? 0.25 : 0.06) * 0.58 / emplacements.length});

@@ -131,12 +131,24 @@ export const Route = createFileRoute("/api/ia")({
           const designId = String(body.designId ?? "");
           const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,status").eq("id", designId).maybeSingle();
           if (!d || d.user_id !== user.userId || d.status !== "analyse") return Response.json({ error: "Broderie introuvable." }, { status: 404 });
+          // Peut dépasser 100 s (limite du proxy Cloudflare) : connexion gardée ouverte par des espaces, puis le JSON.
+          const travail = (async () => {
           const t0 = Date.now();
           const g = await appelAtelier("inventaire", INVENTAIRE_ATELIER, images, `Photo de ${Number(body.W) || 0} × ${Number(body.H) || 0} pixels, largeur réelle ${Number(body.widthCm) || 15} cm. Fais l'inventaire complet.`);
           let inventaire: unknown = null;
           if (!g.erreur) try { inventaire = extractJson(g.texte); } catch { /* illisible : on dessine sans inventaire */ }
           await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "inventaire", model: g.model, input_tokens: g.tin, output_tokens: g.tout, cost_usd: g.cout ?? null, ok: !!inventaire, error: g.erreur ?? (inventaire ? null : "Inventaire illisible"), duration_ms: Date.now() - t0, ...(inventaire ? {} : { reponse: (g.texte || "").slice(0, 200000) }) } as never);
-          return Response.json({ inventaire });
+          return { inventaire };
+          })();
+          const enc = new TextEncoder();
+          return new Response(new ReadableStream({
+            async start(c) {
+              const tic = setInterval(() => c.enqueue(enc.encode(" ")), 8000);
+              try { c.enqueue(enc.encode(JSON.stringify(await travail))); }
+              catch { c.enqueue(enc.encode(JSON.stringify({ inventaire: null }))); }
+              finally { clearInterval(tic); try { c.close(); } catch { /* flux fermé */ } }
+            },
+          }), { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
         }
 
         // Repérage de la broderie sur la photo entière (avant toute numérisation, sans crédit)
