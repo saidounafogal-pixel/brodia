@@ -38,3 +38,12 @@ describe("raccords des trajets composés", () => {
       { type: "segment", de: [30, 0], a: [30, 10] }] }, 0.2)).toThrow(/discontinu/);
   });
 });
+
+import { couleurHex } from "./atelier";
+describe("couleurs tolérantes", () => {
+  it("accepte une couleur sans dièse ou abrégée", () => {
+    expect(couleurHex("edddcf")).toBe("#edddcf");
+    expect(couleurHex("#EDC")).toBe("#eeddcc");
+    expect(couleurHex("rouge")).toBeNull();
+  });
+});

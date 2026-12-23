@@ -10,7 +10,13 @@ export type AtelierTrait = { mode: "satin" | "droit"; groupe: string; largeurs?:
 const distance = (a: Pt, b: Pt) => Math.hypot(b[0]-a[0], b[1]-a[1]);
 const lerp = (a: number,b: number,t: number) => a+(b-a)*t;
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-const hex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+/** Couleur tolérante : « edddcf », « #EDC » ou « #edddcf » donnent « #edddcf » ; tout le reste est refusé. */
+export function couleurHex(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  let c = v.trim().toLowerCase().replace(/^#/, "");
+  if (/^[0-9a-f]{3}$/.test(c)) c = c.split("").map((x) => x + x).join("");
+  return /^[0-9a-f]{6}$/.test(c) ? "#" + c : null;
+}
 function obj(v: unknown): Record<string,unknown> { if (!v || typeof v !== "object" || Array.isArray(v)) throw Error("Objet atelier invalide."); return v as Record<string,unknown>; }
 function pt(v: unknown): Pt { if (!Array.isArray(v) || v.length !== 2 || !finite(v[0]) || !finite(v[1])) throw Error("Coordonnée atelier invalide."); return [v[0],v[1]]; }
 function pts(v: unknown,n=2): Pt[] { if (!Array.isArray(v) || v.length<n || v.length>1000) throw Error("Trajet atelier invalide."); return v.map(pt); }
@@ -62,8 +68,9 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number,mmParPixel=0.5):Pl
   const root=obj(raw);
   if(root["suffisant"]===false)throw Error("Aucun motif identifiable dans cette analyse.");
   if(!finite(W)||!finite(H)||W<=0||H<=0)throw Error("Dimensions photo invalides.");
-  if(!hex(root["fabric"]))throw Error("Couleur du tissu absente.");
-  const fabric=root["fabric"], elements:El[]=[];
+  const fabric=couleurHex(root["fabric"]);
+  if(!fabric)throw Error("Couleur du tissu absente.");
+  const elements:El[]=[];
   const motifs=new Map<string,unknown[]>();
   for(const v of list(root["motifs"]??[],100)){
     const m=obj(v); if(typeof m["nom"]!=="string"||motifs.has(m["nom"]))throw Error("Motif invalide.");
@@ -81,9 +88,9 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number,mmParPixel=0.5):Pl
     return [Math.min(W,Math.max(0,p[0])),Math.min(H,Math.max(0,p[1]))];
   };
   function ajouter(v:unknown,T:T,scale:number,angle:number,miroir:boolean,repetition=false){
-    const g=obj(v), color=g["couleur"];
-    if(!hex(color))throw Error("Couleur de fil invalide.");
-    const fil:string=color;
+    const g=obj(v), lu=couleurHex(g["couleur"]);
+    if(!lu)throw Error("Couleur de fil invalide.");
+    const fil:string=lu;
     const id=String(groupe++);
     for(const u of list(g["trajets"],1000)){
       trajets++;
