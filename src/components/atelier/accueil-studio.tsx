@@ -1,6 +1,6 @@
 import { atelierUrl } from "@/lib/site-url";
 import { useState } from "react";
-import { ArrowRight, ArrowUpRight, CalendarDays, CheckCircle2, ClipboardList, Copy, CreditCard, Link2, MessageCircle, PackageCheck, Plus, QrCode, Scissors, Share2, Store, Users, Wallet } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarDays, CheckCircle2, ClipboardList, Copy, CreditCard, Link2, MessageCircle, PackageCheck, Plus, QrCode, Scissors, Share2, Shirt, Store, Users, Wallet } from "lucide-react";
 import { AfficheInvitation } from "./AfficheInvitation";
 import { toast } from "sonner";
 import type { Carnet, Commande } from "@/lib/atelier/types";
@@ -91,6 +91,7 @@ export function AccueilStudio({ d, aller, gerant }: {d:Carnet; aller:(n:Nav)=>vo
           <p className="mt-3 break-words font-display text-[25px] font-bold leading-tight tabular-nums sm:text-[29px]">{stats.reste.toLocaleString("fr-FR")} <span className="text-base font-semibold">FCFA</span></p>
           <button className="mt-1 flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline" onClick={()=>aller({tab:"finance"})}>Voir les finances<ArrowRight className="size-4"/></button>
         </section>}
+        <button className={surface+" flex min-h-14 items-center gap-3 px-4 py-3 text-left text-sm font-semibold transition-colors hover:border-primary/45"} onClick={()=>aller({tab:"mon_catalogue"})}><Shirt className="size-5 shrink-0 text-primary"/><span className="min-w-0 flex-1">Mon catalogue<span className="block text-xs font-normal text-muted-foreground">Ajoutez vos modèles, choisissez ce que voient vos clients</span></span><ArrowRight className="size-4 shrink-0 text-muted-foreground"/></button>
         <InviterClients slug={d.atelier.slug} nom={d.atelier.nom} logo={d.atelier.logo_path??null} ville={d.atelier.ville??null}/>
         {gerant&&<button className={surface+" flex min-h-14 items-center gap-3 px-4 py-3 text-left text-sm font-semibold transition-colors hover:border-primary/45 sm:col-span-2 xl:col-span-1"} onClick={()=>aller({tab:"abonnement"})}><CreditCard className="size-5 shrink-0 text-primary"/><span className="min-w-0 flex-1">Abonnement & visibilité</span><ArrowRight className="size-4 shrink-0 text-muted-foreground"/></button>}
       </div>

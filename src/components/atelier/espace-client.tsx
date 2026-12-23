@@ -1,6 +1,8 @@
 import {GalerieModele,type Vue} from "@/components/galerie-modele";
 import {agirSaaS} from "@/lib/atelier/saas";
-import {CarteModele} from "@/components/carte-modele";
+import {CarteModele,Pastille} from "@/components/carte-modele";
+import {useVitrine} from "@/components/atelier/mon-catalogue";
+import type {ModeleAtelier} from "@/lib/atelier/vitrine";
 import {useMemo,useState} from "react";
 import {useQuery,useQueryClient} from "@tanstack/react-query";
 import {toast} from "sonner";
@@ -43,22 +45,27 @@ export function ApercuClient({atelier,m,aller}:{atelier:MonAtelier;m?:string|und
  return <><div className="rounded-2xl bg-primary/12 px-4 py-3 text-sm text-primary">Aperçu : voici ce que voient vos clients. Les commandes sont désactivées ici.</div><Catalogue atelier={atelier} m={m} aller={n=>aller({...n,tab:"apercu"})} apresCommande={()=>{}} apercu/></>;
 }
 function Catalogue({atelier,d,m,aller,apresCommande,apercu=false}:{atelier:MonAtelier;d?:Carnet|undefined;m?:string|undefined;aller:(n:Nav&{m?:string|undefined})=>void;apresCommande:()=>void;apercu?:boolean}){
- const cat=useCatalogue(),tenues=useTenues();
+ const cat=useCatalogue(),tenues=useTenues(),vit=useVitrine(atelier.id);
  const [recherche,setRecherche]=useState(""),[vue,setVue]=useState<"tenue"|"broderie">(atelier.mode==="broderies"?"broderie":"tenue");
  const cartes=useMemo<Carte[]>(()=>{const photo=new Map((tenues.data??[]).map(t=>[t.broderie.id,t.photo] as const));
-  const toutes=(cat.data??[]).map(x=>({m:x,tenue:photo.get(x.id)}));
+  const masques=new Set(vit.data?.masques??[]);
+  const toutes=(cat.data??[]).filter(x=>!masques.has(x.id)).map(x=>({m:x,tenue:photo.get(x.id)}));
   // Les modèles avec une tenue portée passent en premier quand l'atelier montre les tenues.
-  return atelier.mode==="broderies"?toutes:[...toutes.filter(c=>c.tenue),...toutes.filter(c=>!c.tenue)];},[cat.data,tenues.data,atelier.mode]);
+  return atelier.mode==="broderies"?toutes:[...toutes.filter(c=>c.tenue),...toutes.filter(c=>!c.tenue)];},[cat.data,tenues.data,atelier.mode,vit.data]);
+ const miens=useMemo(()=>(vit.data?.modeles??[]).filter(x=>x.actif),[vit.data]);
+ const mien=m?miens.find(x=>x.id===m):undefined;
  const choix=m?cartes.find(c=>c.m.id===m):undefined;
+ if(mien)return <FicheModeleAtelier modele={mien} atelier={atelier} d={d} aller={aller} retour={()=>aller({tab:"catalogue"})} apresCommande={apresCommande} apercu={apercu}/>;
  if(choix)return <FicheModele carte={choix} atelier={atelier} d={d} aller={aller} vueInitiale={vue} retour={()=>aller({tab:"catalogue"})} apresCommande={apresCommande} apercu={apercu}/>;
  const liste=cartes.filter(c=>(c.m.title+" "+(c.m.tags??[]).join(" ")).toLowerCase().includes(recherche.toLowerCase()));
+ const miensFiltres=miens.filter(x=>(x.titre+" "+x.description).toLowerCase().includes(recherche.toLowerCase()));
  const image=(c:Carte)=>vue==="tenue"&&c.tenue?c.tenue:c.m.preview_path??"";
  return <>
   <div className="flex items-center gap-3"><LogoAtelier nom={atelier.nom} logo={atelier.logo} couleur={atelier.couleur} taille={48}/><div><p className="text-sm text-muted-foreground">Bienvenue chez</p><h1 className="font-display text-2xl font-bold leading-tight">{atelier.nom}</h1></div></div>
   <p className="text-[15px] text-muted-foreground">Choisissez un modèle, indiquez vos couleurs et envoyez votre commande à votre atelier.</p>
   <label className="relative block"><Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><input className="field !rounded-full pl-11" placeholder="Rechercher un modèle" value={recherche} onChange={e=>setRecherche(e.target.value)}/></label>
   {atelier.mode==="les_deux"&&<Segments valeur={vue} options={[{v:"tenue",l:"Tenues portées"},{v:"broderie",l:"Broderies"}]} onChange={setVue}/>}
-  {cat.isLoading?<Chargement/>:<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{liste.map(c=><button key={c.m.id} onClick={()=>aller({tab:"catalogue",m:c.m.id})} className="group block text-left transition active:scale-[.98]"><CarteModele titre={c.m.title} tenue={vue==="tenue"?c.tenue:undefined} broderie={c.m.preview_path}/></button>)}</div>}
+  {cat.isLoading||vit.isLoading?<Chargement/>:<div className="grid grid-cols-2 gap-3 sm:grid-cols-3">{miensFiltres.map(x=><button key={x.id} onClick={()=>aller({tab:"catalogue",m:x.id})} className="group block text-left transition active:scale-[.98]"><CarteModele titre={x.titre} tenue={x.photos[0]} haut={<Pastille>{atelier.nom.length>18?"Création maison":atelier.nom}</Pastille>}/></button>)}{liste.map(c=><button key={c.m.id} onClick={()=>aller({tab:"catalogue",m:c.m.id})} className="group block text-left transition active:scale-[.98]"><CarteModele titre={c.m.title} tenue={vue==="tenue"?c.tenue:undefined} broderie={c.m.preview_path}/></button>)}</div>}
  </>;
 }
 
@@ -69,10 +76,7 @@ function FicheModele({carte,atelier,d,aller,vueInitiale,retour,apresCommande,ape
  const fils=[...new Set([...(m.threads??[]).map(x=>String(x).toLowerCase()),...FILS.map(f=>f.hex)])].slice(0,7);
  async function commander(){setBusy(true);try{const r=JSON.parse(await commanderModele({data:{modele:m.id,atelier:atelier.id,requete,tissu,couleur,fil:/^#[0-9a-f]{6}$/i.test(fil)?fil:FILS[0].hex,note}})) as {numero:string};setEnvoye(r.numero);void qc.invalidateQueries({queryKey:["carnet"]});}catch(e){toast.error(e instanceof Error?e.message:"Commande impossible");}finally{setBusy(false);}}
  const sansMesures=!!d&&d.mesures.length===0;
- if(envoye)return <div className="space-y-5 py-6"><div className="text-center"><div className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_0_40px_-6px_var(--primary)]"><Check className="h-10 w-10"/></div><h1 className="mt-4 font-display text-2xl font-bold">Commande envoyée</h1><p className="mt-1 text-muted-foreground">{atelier.nom} a bien reçu votre commande {envoye}.</p></div>
-  <ol className="space-y-2 rounded-3xl border border-white/10 bg-card p-4 text-sm">{[[true,"Commande envoyée à "+atelier.nom],...(sansMesures?[[false,"Passez à l'atelier pour la prise de vos mesures"]]:[]),[false,atelier.nom+" vous propose un prix et une date"],[false,"Confection, puis vous êtes prévenu quand c'est prêt"]].map(([ok,t],i)=><li key={i} className="flex items-center gap-3"><span className={"grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold "+(ok?"bg-primary text-primary-foreground":"bg-white/[.06] text-muted-foreground")}>{ok?<Check className="h-4 w-4"/>:i+1}</span><span className={ok?"font-semibold":""}>{t as string}</span></li>)}</ol>
-  {sansMesures&&<AvisMesures atelier={atelier} aller={aller} lieu={d?.atelier.latitude!=null} apres/>}
-  <button className="btn-or w-full py-3.5" onClick={apresCommande}>Suivre ma commande</button><button className="btn-ligne w-full py-3" onClick={retour}>Voir d'autres modèles</button></div>;
+ if(envoye)return <CommandeEnvoyee numero={envoye} atelier={atelier} d={d} aller={aller} retour={retour} apresCommande={apresCommande}/>;
  const tenueVue:Vue[]=tenue?[{src:tenue,label:"Tenue portée",couvrir:true}]:[],brodVue:Vue[]=m.preview_path?[{src:m.preview_path,label:"Broderie seule",couvrir:false}]:[];
  const vues=vueInitiale==="tenue"?[...tenueVue,...brodVue]:[...brodVue,...tenueVue];
  return <>
@@ -91,6 +95,37 @@ function FicheModele({carte,atelier,d,aller,vueInitiale,retour,apresCommande,ape
   <p className="text-center text-xs text-muted-foreground">Le prix et la date vous seront proposés par {atelier.nom}. Aucun paiement dans l'application.</p>
  </>;
 }
+function CommandeEnvoyee({numero,atelier,d,aller,retour,apresCommande}:{numero:string;atelier:MonAtelier;d?:Carnet|undefined;aller:(n:Nav&{m?:string|undefined})=>void;retour:()=>void;apresCommande:()=>void}){
+ const sansMesures=!!d&&d.mesures.length===0;
+ return <div className="space-y-5 py-6"><div className="text-center"><div className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-primary text-primary-foreground shadow-[0_0_40px_-6px_var(--primary)]"><Check className="h-10 w-10"/></div><h1 className="mt-4 font-display text-2xl font-bold">Commande envoyée</h1><p className="mt-1 text-muted-foreground">{atelier.nom} a bien reçu votre commande {numero}.</p></div>
+  <ol className="space-y-2 rounded-3xl border border-white/10 bg-card p-4 text-sm">{[[true,"Commande envoyée à "+atelier.nom],...(sansMesures?[[false,"Passez à l'atelier pour la prise de vos mesures"]]:[]),[false,atelier.nom+" vous propose un prix et une date"],[false,"Confection, puis vous êtes prévenu quand c'est prêt"]].map(([ok,t],i)=><li key={i} className="flex items-center gap-3"><span className={"grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold "+(ok?"bg-primary text-primary-foreground":"bg-white/[.06] text-muted-foreground")}>{ok?<Check className="h-4 w-4"/>:i+1}</span><span className={ok?"font-semibold":""}>{t as string}</span></li>)}</ol>
+  {sansMesures&&<AvisMesures atelier={atelier} aller={aller} lieu={d?.atelier.latitude!=null} apres/>}
+  <button className="btn-or w-full py-3.5" onClick={apresCommande}>Suivre ma commande</button><button className="btn-ligne w-full py-3" onClick={retour}>Voir d'autres modèles</button></div>;
+}
+
+/** Modèle ajouté par l'atelier lui-même (photos, sans fichier de broderie). */
+function FicheModeleAtelier({modele,atelier,d,aller,retour,apresCommande,apercu}:{modele:ModeleAtelier;atelier:MonAtelier;d?:Carnet|undefined;aller:(n:Nav&{m?:string|undefined})=>void;retour:()=>void;apresCommande:()=>void;apercu:boolean}){
+ const qc=useQueryClient();
+ const [tissu,setTissu]=useState<string>(TISSUS[0]),[couleur,setCouleur]=useState<string>(COULEURS[0].hex),[note,setNote]=useState("");
+ const [requete]=useState(()=>crypto.randomUUID()),[busy,setBusy]=useState(false),[envoye,setEnvoye]=useState("");
+ async function commander(){setBusy(true);try{const r=JSON.parse(await commanderModele({data:{modele_atelier:modele.id,atelier:atelier.id,requete,tissu,couleur,fil:"",note}})) as {numero:string};setEnvoye(r.numero);void qc.invalidateQueries({queryKey:["carnet"]});}catch(e){toast.error(e instanceof Error?e.message:"Commande impossible");}finally{setBusy(false);}}
+ const sansMesures=!!d&&d.mesures.length===0;
+ if(envoye)return <CommandeEnvoyee numero={envoye} atelier={atelier} d={d} aller={aller} retour={retour} apresCommande={apresCommande}/>;
+ return <>
+  <Retour onClick={retour} label="Modèles"/>
+  <GalerieModele vues={modele.photos.map((src,i)=>({src,label:i===0?modele.titre:"Photo "+(i+1),couvrir:true}))}/>
+  <div><p className="text-xs font-bold uppercase tracking-[.14em] text-primary">Création {atelier.nom}</p><h1 className="font-display text-[26px] font-bold leading-tight">{modele.titre}</h1>{modele.description&&<p className="mt-1 whitespace-pre-line text-[15px] text-muted-foreground">{modele.description}</p>}</div>
+  <Bloc titre="Votre tenue">
+   <div className="space-y-2"><p className="text-sm font-semibold">Tissu</p><div className="flex flex-wrap gap-2">{TISSUS.map(t=><button key={t} onClick={()=>setTissu(t)} aria-pressed={tissu===t} className={"rounded-full px-3.5 py-2 text-[13px] font-semibold transition "+(tissu===t?"bg-primary text-primary-foreground":"bg-white/[.05] text-muted-foreground")}>{t}</button>)}</div></div>
+   <Pastilles titre="Couleur du tissu" valeur={couleur} options={COULEURS.map(c=>({hex:c.hex,nom:c.nom}))} onChange={setCouleur}/>
+   <div className="space-y-2"><p className="text-sm font-semibold">Message pour votre couturier</p><textarea className="field" maxLength={1000} rows={3} placeholder="Ex. couleur de broderie souhaitée, manches plus longues, livraison avant vendredi" value={note} onChange={e=>setNote(e.target.value)}/></div>
+  </Bloc>
+  {sansMesures&&!apercu&&<AvisMesures atelier={atelier} aller={aller} lieu={d?.atelier.latitude!=null}/>}
+  <button className="btn-or w-full py-4 text-base" disabled={busy||apercu} onClick={()=>void commander()}>{busy?<Loader2 className="h-5 w-5 animate-spin"/>:<Send className="h-5 w-5"/>} Envoyer ma commande</button>
+  <p className="text-center text-xs text-muted-foreground">Le prix et la date vous seront proposés par {atelier.nom}. Aucun paiement dans l'application.</p>
+ </>;
+}
+
 /** Le client n'a pas encore de mesures dans cet atelier : on l'invite à passer, avec l'itinéraire. */
 function AvisMesures({atelier,aller,lieu,apres=false}:{atelier:MonAtelier;aller:(n:Nav&{m?:string|undefined})=>void;lieu:boolean;apres?:boolean}){
  return <div className="space-y-3 rounded-3xl border border-amber-300/25 bg-amber-300/[.06] p-4"><div className="flex items-start gap-3"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-amber-300/15 text-amber-200"><Ruler className="h-5 w-5"/></span><div><p className="font-semibold">{atelier.nom} n'a pas encore vos mesures</p><p className="text-sm text-muted-foreground">{apres?"Passez à l'atelier pour qu'on prenne vos mesures : la confection pourra ensuite commencer.":"Vous pouvez envoyer votre commande maintenant. Passez ensuite à l'atelier pour qu'on prenne vos mesures."}</p></div></div><button className="btn-ligne w-full py-3 text-sm" onClick={()=>aller({tab:"atelier"})}>{lieu?<><MapPin className="h-4 w-4 text-primary"/>Localiser l'atelier</>:<><MessageCircle className="h-4 w-4 text-primary"/>Contacter l'atelier</>}</button></div>;

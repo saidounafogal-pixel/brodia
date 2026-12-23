@@ -22,6 +22,7 @@ import {FichierBroderie} from "@/components/atelier/fichier-broderie";
 import {Avatar} from "@/components/atelier/marque";
 import {ReglagesAtelier} from "@/components/atelier/reglages";
 import {ApercuClient} from "@/components/atelier/espace-client";
+import {MonCatalogue} from "@/components/atelier/mon-catalogue";
 import {useProfile} from "@/lib/profile";
 import {BadgeStatut,Bloc,ChoixClient,Discussion,GROUPES,Ligne,Liste,Mensurations,Retour,Segments,Titre,Vide,fcfa,fdate,wa} from "@/components/atelier/ui";
 
@@ -44,6 +45,7 @@ export function EspaceAtelier({aid,nav,aller}:{aid:string;nav:Nav;aller:(n:Nav)=
   :client?<FicheClient key={client.id+":"+(nav.action??"")} {...ctx} c={client} ouvrirCommande={nav.action==="commande"}/>
   :nav.tab==="clients"?<Clients key={nav.action??"liste"} {...ctx} raccourci={nav.action}/>
   :nav.tab==="commandes"?<Commandes key={nav.g??"traiter"} {...ctx} groupeInitial={nav.g}/>
+  :nav.tab==="mon_catalogue"?<MonCatalogue aid={aid} gerant={gerant} aller={aller}/>
   :nav.tab==="apercu"&&monAtelier?<ApercuClient atelier={monAtelier} m={nav.m} aller={aller}/>
   :nav.tab==="finance"&&gerant?<FinanceAtelier aid={aid}/>
   :nav.tab==="abonnement"&&gerant?<AbonnementAtelier aid={aid}/>

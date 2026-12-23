@@ -34,7 +34,7 @@ export const rejoindreAtelier=createServerFn({method:"POST"}).middleware([requir
  return JSON.stringify(r.data);
 });
 
-export const commanderModele=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(valider(z.object({modele:z.string().uuid(),atelier:z.string().uuid().optional(),requete:z.string().uuid(),tissu:z.string().max(60),couleur:z.string().regex(/^#[0-9a-f]{6}$/i),fil:z.string().regex(/^#[0-9a-f]{6}$/i),note:z.string().max(1000)}))).handler(async({data,context})=>{
+export const commanderModele=createServerFn({method:"POST"}).middleware([requireSupabaseAuth]).inputValidator(valider(z.object({modele:z.string().uuid().optional(),modele_atelier:z.string().uuid().optional(),atelier:z.string().uuid().optional(),requete:z.string().uuid(),tissu:z.string().max(60),couleur:z.string().regex(/^#[0-9a-f]{6}$/i),fil:z.string().regex(/^#[0-9a-f]{6}$/i).or(z.literal("")),note:z.string().max(1000)}).refine(v=>!!v.modele!==!!v.modele_atelier,"Modèle manquant."))).handler(async({data,context})=>{
  const r=await (await rpc())("client_commander",{p_user:context.userId,p:data});
  if(r.error)throw Error(/nouvelles commandes/.test(r.error.message)?"Votre atelier est complet pour le moment et ne prend pas de nouvelles commandes. Réessayez plus tard ou contactez-le.":/Modèle indisponible/.test(r.error.message)?"Ce modèle n'est plus disponible.":"Commande impossible. Réessayez.");
  return JSON.stringify(r.data);
