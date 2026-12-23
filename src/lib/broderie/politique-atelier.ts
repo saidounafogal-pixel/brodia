@@ -6,9 +6,9 @@ export const ATELIER_MODELES = {
   reprise: { model:"openai/gpt-6-sol", prompt:2, completion:10 },
 } as const;
 export const ATELIER_MAX_APPELS_DESIGN=19; // jusqu'à 6 emplacements, deux reconstructions + un audit chacun, plus contrôle final
-export function politiqueAtelier(kind:"localiser"|"geometrie"|"controle", reprise=false){
-  const t=kind==="geometrie"?(reprise?ATELIER_MODELES.reprise:ATELIER_MODELES.principal):kind==="localiser"&&reprise?ATELIER_MODELES.principal:ATELIER_MODELES.leger;
-  const maxTokens=kind==="geometrie"?(reprise?16000:12000):kind==="localiser"?2400:1800;
+export function politiqueAtelier(kind:"localiser"|"inventaire"|"geometrie"|"controle", reprise=false){
+  const t=kind==="geometrie"?(reprise?ATELIER_MODELES.reprise:ATELIER_MODELES.principal):kind==="inventaire"||(kind==="localiser"&&reprise)?ATELIER_MODELES.principal:ATELIER_MODELES.leger;
+  const maxTokens=kind==="geometrie"?(reprise?16000:12000):kind==="inventaire"?5000:kind==="localiser"?2400:1800;
   return {...t,maxTokens,provider:{max_price:{prompt:t.prompt,completion:t.completion}}};
 }
 export function correctionUtile(note:unknown, photoSuffisante:unknown):boolean{

@@ -651,13 +651,22 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     let plan: Plan | null = null;
     const images=vuesAtelier(e.cv);
     let indications="";
+    // Étape « comprendre avant de dessiner » : inventaire écrit des éléments, transmis ensuite au dessin.
+    // Facultatif : en cas d'échec, le dessin se fait sans inventaire, comme avant.
+    onEtape({message:"L'IA fait l'inventaire des éléments du motif…",progression});
+    let inventaire="";
+    try{
+      const ri=await fetch("/api/ia",{method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${await token()}`},
+        body:JSON.stringify({kind:"inventaire",moteur:"atelier",designId,W,H,widthCm:mmParPx*e.cadrePx/10,images})});
+      if(ri.ok){const x=await ri.json() as {inventaire?:unknown};if(x.inventaire)inventaire=JSON.stringify(x.inventaire).slice(0,6000);}
+    }catch{/* inventaire facultatif */}
     for (let essai = 0; essai < 2; essai++) {
-      onEtape({message: essai?"L'IA affine les détails de la broderie…":"L'IA analyse et redessine chaque motif…", progression: progression + (essai ? 0.2 : 0) * 0.58 / emplacements.length});
+      onEtape({message: essai?"L'IA affine les détails de la broderie…":"L'IA analyse et redessine chaque motif…", progression: progression + (essai ? 0.25 : 0.06) * 0.58 / emplacements.length});
       let j:{atelier?:unknown;erreur?:string;reprendre?:boolean};
       try{
         const r=await fetch("/api/ia",{
           method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${await token()}`},
-          body:JSON.stringify({kind:"geometrie",moteur:"atelier",designId,W,H,widthCm:mmParPx*e.cadrePx/10,...(essai?{formes:[],consigne:indications}:{}),images})
+          body:JSON.stringify({kind:"geometrie",moteur:"atelier",designId,W,H,widthCm:mmParPx*e.cadrePx/10,...(essai?{formes:[],consigne:indications}:{}),...(inventaire?{inventaire}:{}),images})
         });
         const raw=await r.text();
         if(!r.ok){let msg="Reconstruction temporairement indisponible ("+r.status+").";try{msg=JSON.parse(raw).error??msg;}catch{/* réponse non JSON */}throw Error(msg);}

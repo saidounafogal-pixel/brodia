@@ -10,7 +10,7 @@ export function moteurDepuisAdresse(_search:string):MoteurNumerisation {
 export function requeteAtelierAutorisee(body:unknown):boolean {
   if(!body || typeof body!=="object")return false;
   const b=body as {moteur?:unknown;kind?:unknown};
-  return b.moteur==="atelier" && ["localiser","fils","geometrie","controle"].includes(String(b.kind));
+  return b.moteur==="atelier" && ["localiser","fils","inventaire","geometrie","controle"].includes(String(b.kind));
 }
 export function lireReferenceBase64(value:string):Blob {
   const s=value.trim();

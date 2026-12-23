@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { SYSTEM, analysePrompt, CORRECTION_PROMPT, FILS_SYSTEM, filsPrompt, extractJson, CONTROLE_SYSTEM, LOCALISER_SYSTEM, VECTORISER_REGLES, RECONSTITUER_LOIS, FICHE_SYSTEM, GEOMETRIE_SYSTEM, GEOMETRIE_CORRECTION } from "@/lib/broderie/prompts";
 
-import { ATELIER_SYSTEM, AUDIT_DESSIN_ATELIER } from "@/lib/broderie/atelier-prompt";
+import { ATELIER_SYSTEM, AUDIT_DESSIN_ATELIER, INVENTAIRE_ATELIER } from "@/lib/broderie/atelier-prompt";
 import { requeteAtelierAutorisee } from "@/lib/broderie/import-test";
 import { ATELIER_MODELES, ATELIER_MAX_APPELS_DESIGN, politiqueAtelier, messageAtelier } from "@/lib/broderie/politique-atelier";
 import { lirePlanAtelier } from "@/lib/broderie/atelier";
@@ -9,7 +9,7 @@ import { reprisePossible } from "@/lib/broderie/photo-adaptative";
 const modeleAtelier = () => ATELIER_MODELES.principal.model;
 
 type Img = { label: string; data: string };
-type Body = { moteur?: "atelier"; kind: "analyse" | "correction" | "fils" | "controle" | "localiser" | "vectoriser" | "reconstituer" | "fiche" | "geometrie"; consigne?: string; modeleFiche?: "gpt" | "claude"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown; formes?: unknown[] };
+type Body = { moteur?: "atelier"; kind: "analyse" | "correction" | "fils" | "controle" | "inventaire" | "localiser" | "vectoriser" | "reconstituer" | "fiche" | "geometrie"; consigne?: string; modeleFiche?: "gpt" | "claude"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; inventaire?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown; formes?: unknown[] };
 
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 
@@ -67,7 +67,7 @@ async function claude(system: string, images: Img[], consigne: string, maxTokens
 }
 
 /** Appel Atelier plafonné ; aucun fallback vers le modèle historique. */
-async function appelAtelier(kind:"localiser"|"geometrie"|"controle",system:string,images:Img[],consigne:string,reprise=false){
+async function appelAtelier(kind:"localiser"|"inventaire"|"geometrie"|"controle",system:string,images:Img[],consigne:string,reprise=false){
   const p=politiqueAtelier(kind,reprise);
   return claude(system,images,consigne,p.maxTokens,p.model,kind==="geometrie"?170_000:80_000,p.provider);
 }
@@ -125,6 +125,19 @@ export const Route = createFileRoute("/api/ia")({
         if (!process.env["OPENROUTER_API_KEY"]) return Response.json({error:"Le service Atelier est temporairement indisponible."},{status:503});
         const images = (Array.isArray(body.images)?body.images:[]).filter((i) => typeof i?.data === "string" && i.data.length > 100).slice(0, 4);
         if (!images.length) return Response.json({ error: "Image manquante." }, { status: 400 });
+
+        // Inventaire avant dessin (cahier des charges, étape 3) : la broderie doit exister et appartenir à l'utilisateur.
+        if (body.kind === "inventaire") {
+          const designId = String(body.designId ?? "");
+          const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,status").eq("id", designId).maybeSingle();
+          if (!d || d.user_id !== user.userId || d.status !== "analyse") return Response.json({ error: "Broderie introuvable." }, { status: 404 });
+          const t0 = Date.now();
+          const g = await appelAtelier("inventaire", INVENTAIRE_ATELIER, images, `Photo de ${Number(body.W) || 0} × ${Number(body.H) || 0} pixels, largeur réelle ${Number(body.widthCm) || 15} cm. Fais l'inventaire complet.`);
+          let inventaire: unknown = null;
+          if (!g.erreur) try { inventaire = extractJson(g.texte); } catch { /* illisible : on dessine sans inventaire */ }
+          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "inventaire", model: g.model, input_tokens: g.tin, output_tokens: g.tout, cost_usd: g.cout ?? null, ok: !!inventaire, error: g.erreur ?? (inventaire ? null : "Inventaire illisible"), duration_ms: Date.now() - t0, ...(inventaire ? {} : { reponse: (g.texte || "").slice(0, 200000) }) } as never);
+          return Response.json({ inventaire });
+        }
 
         // Repérage de la broderie sur la photo entière (avant toute numérisation, sans crédit)
         if (body.kind === "localiser") {
@@ -252,7 +265,7 @@ export const Route = createFileRoute("/api/ia")({
             if (body.moteur === "atelier") {
               const W=Number(body.W),H=Number(body.H);
               if(!Number.isFinite(W)||!Number.isFinite(H)||W<1||H<1||W>1600||H>1600)return {atelier:null,erreur:"Dimensions de photo invalides."};
-              const g=await appelAtelier("geometrie",ATELIER_SYSTEM,images,`Photo de ${W} × ${H} pixels. Largeur du recadrage : ${Number(body.widthCm)||15} cm. ${correction?"Seconde analyse : exploite la vue de contraste, les zooms et les motifs répétés. Ne rejette pas pour un simple flou. Contrôle les proportions, les détails et les espaces vides. Observations du premier essai : "+String(body.consigne??"").slice(0,800):""}`,correction);
+              const g=await appelAtelier("geometrie",ATELIER_SYSTEM,images,`Photo de ${W} × ${H} pixels. Largeur du recadrage : ${Number(body.widthCm)||15} cm. ${correction?"Seconde analyse : exploite la vue de contraste, les zooms et les motifs répétés. Ne rejette pas pour un simple flou. Contrôle les proportions, les détails et les espaces vides. Observations du premier essai : "+String(body.consigne??"").slice(0,800):""}${body.inventaire?`\nINVENTAIRE ÉTABLI AVANT LE DESSIN, à respecter élément par élément (nombre d'exemplaires, structure interne, détails fins ; ne simplifie aucun élément listé) :\n${String(body.inventaire).slice(0,6000)}`:""}`,correction);
               let atelier:unknown=null, invalide:string|null=null, insuffisant=false;
               if(!g.erreur)try{
                 const raw=extractJson(g.texte) as Record<string,unknown>;

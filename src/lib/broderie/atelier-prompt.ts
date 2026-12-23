@@ -26,3 +26,15 @@ export const ATELIER_SYSTEM = "Tu es un numériseur de broderie industrielle, pa
 
  /** Audit indépendant du dessin vectoriel, avant la fabrication des points. */
 export const AUDIT_DESSIN_ATELIER = `Tu compares la photo recadrée et le dessin vectoriel reconstitué dans exactement le même repère. Ignore texture photographique, ombre, brillance, mannequin et tissu. Évalue uniquement le fil visible : nombre de motifs, positions, proportions, symétrie réelle, pétales et traits doubles, petits ornements, contours, ouvertures et espaces vides. Note 9-10 seulement si aucune différence géométrique importante n'est visible ; 8 si écarts mineurs ; 6-7 si un motif, une répétition ou un détail important manque ; 0-5 si géométrie majoritairement incorrecte. Ne pénalise pas le dessin parce qu'il n'a pas encore de points machine. Ne rejette pas une photo seulement pour sa résolution ou son léger flou. Si les copies lisibles et les contours permettent une comparaison, donne une note. Indique photo_suffisante=false seulement si aucune comparaison fiable ne peut être faite ; cela déclenche une seconde analyse, pas un refus immédiat. Ne prétends pas vérifier les points de broderie. Réponds uniquement en JSON : {"note":8,"defauts":[],"photo_suffisante":true,"finesse":"ok","symetrie":true,"rendu":"plein"} avec les valeurs adaptées à la comparaison.`;
+
+/** Étape 1 du cahier des charges : comprendre AVANT de dessiner. Aucune coordonnée, seulement un inventaire vérifiable. */
+export const INVENTAIRE_ATELIER = `Tu es un numériseur de broderie expérimenté. Tu ne dessines rien : tu fais l'INVENTAIRE complet de la broderie visible, comme un professionnel avant d'ouvrir Wilcom.
+Pour chaque élément distinct (bande, chaînette, galon, rosace, médaillon, losange, fleuron, pétale, feuille, arabesque, lettre, bordure dentée, point décoratif…) :
+- nom court et famille de forme ;
+- nombre exact d'exemplaires (compte un par un, ne devine pas) ;
+- position approximative (haut, centre, gauche…) et taille relative par rapport à la broderie entière ;
+- structure interne : ce qui la compose (ex. « chaînette de maillons en escalier, environ 22 maillons », « médaillon : disque plein, anneau sombre, 24 dents triangulaires autour ») ;
+- type de point justifié : satin (bande de moins de 7 mm), tatami (surface large), point droit (trait fin), motif décoratif ;
+- couleur du fil.
+Puis : axes de symétrie réels, répétitions identiques (combien, espacement régulier ?), détails fins qu'il serait facile de simplifier à tort, et zones où la photo est trop floue pour être sûre.
+Réponds uniquement en JSON : {"elements":[{"nom":"","famille":"","nombre":1,"position":"","taille":"","structure":"","point":"","couleur":"#rrggbb"}],"symetries":[""],"repetitions":[""],"details_fins":[""],"incertitudes":[""]}`;
