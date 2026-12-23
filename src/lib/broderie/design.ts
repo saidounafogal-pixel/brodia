@@ -77,7 +77,10 @@ export class Design {
       for (let i = 0; i < j; i++) {
         if (this.ops[i]!.color === this.ops[j]!.color) continue;
         const [a, b] = cells[i]!.size < cells[j]!.size ? [cells[i]!, cells[j]!] : [cells[j]!, cells[i]!];
-        for (const c of a) if (b.has(c)) { preds[j]!.add(i); break; }
+        // Un simple contact (bouts de maillons qui se touchent) ne fixe pas l'ordre : seul un vrai recouvrement compte.
+        const seuil = Math.max(3, Math.ceil(a.size * 0.12));
+        let communs = 0;
+        for (const c of a) if (b.has(c) && ++communs >= seuil) { preds[j]!.add(i); break; }
       }
     const done = new Set<number>();
     const seq: number[] = [];
