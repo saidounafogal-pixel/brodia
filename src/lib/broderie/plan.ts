@@ -14,7 +14,7 @@ export type El =
   | { type: "arc"; cx: number; cy: number; r: number; start: number; end: number; color: string; width?: number }
   | { type: "cross"; points: Pt[]; color: string; cell?: number };
 
-export type Plan = { fabric?: string; elements: El[]; moteur?: "atelier" };
+export type Plan = { fabric?: string; elements: El[]; moteur?: "atelier"; /** trajets hors cadre écartés à la lecture */ ecartes?: number };
 
 const FILL_ANGLES = [45, 135, 0, 90, 30, 120];
 const HEX = /^#[0-9a-fA-F]{6}$/;

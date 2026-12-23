@@ -68,12 +68,25 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number,mmParPixel=0.5):Pl
   }
   let groupe=0, total=0;
   type T=(p:Pt)=>Pt;
-  const check=(p:Pt):Pt=>{if(!p.every(Number.isFinite)||p[0]<-W*.02||p[0]>W*1.02||p[1]<-H*.02||p[1]>H*1.02)throw Error("Trajet hors de la photo.");return p;};
+  // Un trajet qui déborde légèrement (≤ 10 %) est ramené dans la photo ; un trajet franchement hors cadre est écarté.
+  // Le plan n'est rejeté que si plus d'un trajet sur dix est écarté : une seule erreur de l'IA ne fait plus échouer toute la numérisation.
+  let trajets=0, ecartes=0;
+  class HorsCadre extends Error {}
+  const check=(p:Pt):Pt=>{
+    if(!p.every(Number.isFinite))throw Error("Coordonnée atelier invalide.");
+    if(p[0]<-W*.1||p[0]>W*1.1||p[1]<-H*.1||p[1]>H*1.1)throw new HorsCadre("Trajet hors de la photo.");
+    return [Math.min(W,Math.max(0,p[0])),Math.min(H,Math.max(0,p[1]))];
+  };
   function ajouter(v:unknown,T:T,scale:number,angle:number,miroir:boolean,repetition=false){
     const g=obj(v), color=g["couleur"];
     if(!hex(color))throw Error("Couleur de fil invalide.");
+    const fil:string=color;
     const id=String(groupe++);
     for(const u of list(g["trajets"],1000)){
+      trajets++;
+      try{ajouterTrajet(u);}catch(e){if(e instanceof HorsCadre){ecartes++;continue;}throw e;}
+    }
+    function ajouterTrajet(u:unknown){
       const t=obj(u), type=t["type"], analytique=t["geometrie"]!==undefined;
       if(analytique&&t["points"]!==undefined)throw Error("Deux descriptions du même trajet.");
       const tol=toleranceAtelier(mmParPixel,scale);
@@ -86,13 +99,13 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number,mmParPixel=0.5):Pl
         total += holes.reduce((n,h)=>n+h.length,0);
         if(total>30000)throw Error("Motif trop complexe : recadrez une zone.");
         const a=finite(t["angle"])?t["angle"]:45;
-        elements.push({type:"polygon",points,color,holes,angle:(miroir?180-a:a)+angle,...(analytique||list(t["trous"]??[],50).some(h=>!Array.isArray(h))?{analytique:true}:{}),...(repetition?{repetition:true}:{})});
+        elements.push({type:"polygon",points,color:fil,holes,angle:(miroir?180-a:a)+angle,...(analytique||list(t["trous"]??[],50).some(h=>!Array.isArray(h))?{analytique:true}:{}),...(repetition?{repetition:true}:{})});
       }else if(type==="satin"||type==="droit"){
         const w=positive(t["largeur"])*scale;
         if(w>Math.max(W,H)*.1)throw Error("Trait trop large : utiliser un remplissage.");
         const profil=t["largeurs"]===undefined?undefined:list(t["largeurs"],32).map(n=>positive(n)*scale);
         if(profil&&(!profil.length||profil.some(n=>n>Math.max(W,H)*.1)))throw Error("Profil invalide.");
-        elements.push({type:"polyline",points,color,width:w,atelier:{mode:type,groupe:id,...(profil?{largeurs:profil}:{}),...(analytique?{analytique:true}:{}),...(repetition?{repetition:true}:{})}});
+        elements.push({type:"polyline",points,color:fil,width:w,atelier:{mode:type,groupe:id,...(profil?{largeurs:profil}:{}),...(analytique?{analytique:true}:{}),...(repetition?{repetition:true}:{})}});
       }else throw Error("Type de point inconnu.");
     }
   }
@@ -108,9 +121,10 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number,mmParPixel=0.5):Pl
       for(const g of m)ajouter(g,T,scale,a,mir,true);
     }else throw Error("Élément atelier inconnu.");
   }
+  if(ecartes>Math.max(1,trajets*.1))throw Error("Trajet hors de la photo.");
   if(!elements.length)throw Error("Aucune broderie reconnue.");
   if(elements.every(e=>e.color.toLowerCase()===fabric.toLowerCase()))throw Error("La couleur du fil ne se distingue pas du tissu.");
-  return {fabric,elements,moteur:"atelier"};
+  return {fabric,elements,moteur:"atelier",...(ecartes?{ecartes}:{})};
 }
 
 /** Dessin de validation sans fabriquer de points : les mêmes vecteurs que le futur fichier. */

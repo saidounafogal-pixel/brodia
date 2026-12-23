@@ -260,7 +260,7 @@ export const Route = createFileRoute("/api/ia")({
                 lirePlanAtelier(raw,W,H,Math.max(.001,(Number(body.widthCm)||15)*10/W));
                 atelier=raw;
               }catch(e){invalide=e instanceof Error?e.message:"Plan illisible";}
-              await supabaseAdmin.from("ai_calls").insert({user_id:user.userId,design_id:designId,kind:"geometrie",model:g.model,input_tokens:g.tin,output_tokens:g.tout,cost_usd:g.cout??null,ok:!!atelier,error:g.erreur??invalide,duration_ms:Date.now()-t0} as never);
+              await supabaseAdmin.from("ai_calls").insert({user_id:user.userId,design_id:designId,kind:"geometrie",model:g.model,input_tokens:g.tin,output_tokens:g.tout,cost_usd:g.cout??null,ok:!!atelier,error:g.erreur??invalide,duration_ms:Date.now()-t0,...(atelier?{}:{reponse:(g.texte||"").slice(0,200000)})} as never);
               if(atelier)return {atelier,erreur:null};
               // Une seule reprise plus forte, y compris si le premier modèle déclare la photo insuffisante. Jamais sur 402 ou erreur de clé.
               if(!correction&&reprisePossible(g.erreur))return {atelier:null,reprendre:true,erreur:"Seconde analyse nécessaire."};
