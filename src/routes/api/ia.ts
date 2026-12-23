@@ -9,7 +9,7 @@ import { reprisePossible } from "@/lib/broderie/photo-adaptative";
 const modeleAtelier = () => ATELIER_MODELES.principal.model;
 
 type Img = { label: string; data: string };
-type Body = { moteur?: "atelier"; kind: "analyse" | "correction" | "fils" | "controle" | "inventaire" | "localiser" | "vectoriser" | "reconstituer" | "fiche" | "geometrie"; consigne?: string; modeleFiche?: "gpt" | "claude"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; inventaire?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown; formes?: unknown[] };
+type Body = { moteur?: "atelier"; kind: "analyse" | "correction" | "fils" | "controle" | "inventaire" | "localiser" | "vectoriser" | "reconstituer" | "fiche" | "geometrie" | "echec"; erreur?: string; consigne?: string; modeleFiche?: "gpt" | "claude"; groupes?: { i: number; couleur: string; part: number }[]; proposition?: Record<number, string>; designId?: string; inventaire?: string; title?: string; widthCm?: number; W?: number; H?: number; images: Img[]; plan?: unknown; formes?: unknown[] };
 
 const MAX_PAYLOAD = 8 * 1024 * 1024;
 
@@ -123,6 +123,15 @@ export const Route = createFileRoute("/api/ia")({
         // Garder les anciens handlers dans le dépôt ne les rend pas accessibles.
         if (!requeteAtelierAutorisee(body)) return Response.json({ error: "Ce parcours de numérisation est désactivé. Actualisez la page pour utiliser Atelier." }, { status: 409 });
         if (!process.env["OPENROUTER_API_KEY"]) return Response.json({error:"Le service Atelier est temporairement indisponible."},{status:503});
+        // Échec après validation du dessin (fabrication des points, contrôle machine) : journalisé avec le dessin validé
+        // pour pouvoir le reproduire. Aucun appel au fournisseur, aucun crédit.
+        if (body.kind === "echec") {
+          const designId = String(body.designId ?? "");
+          const { data: d } = await supabaseAdmin.from("designs").select("id,user_id").eq("id", designId).maybeSingle();
+          if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });
+          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "echec", model: "client", input_tokens: 0, output_tokens: 0, ok: false, error: String(body.erreur ?? "").slice(0, 500), reponse: JSON.stringify(body.plan ?? null).slice(0, 400000) } as never);
+          return Response.json({ ok: true });
+        }
         const images = (Array.isArray(body.images)?body.images:[]).filter((i) => typeof i?.data === "string" && i.data.length > 100).slice(0, 4);
         if (!images.length) return Response.json({ error: "Image manquante." }, { status: 400 });
 

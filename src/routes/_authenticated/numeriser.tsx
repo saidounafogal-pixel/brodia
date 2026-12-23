@@ -28,6 +28,7 @@ function Numeriser() {
   useEffect(()=>()=>{if(src?.startsWith("blob:"))URL.revokeObjectURL(src);},[src]);
   const [largeur, setLargeur] = useState(15);
   const [titre, setTitre] = useState("");
+  const [erreur, setErreur] = useState<string | null>(null);
   const [tissu, setTissu] = useState(tissuMemorise);
   const [etape, setEtape] = useState<Etape | null>(null);
   const [res, setRes] = useState<Resultat | null>(null);
@@ -50,6 +51,7 @@ function Numeriser() {
     if (profile?.test && !profile.admin && (profile.test.numerisations_restantes ?? 0) <= 0) { toast.error("Phase de test : limite de numérisations atteinte pour aujourd'hui. Revenez demain."); return; }
     const photo = toCanvas(getCanvas.current(), 1600);
     setEtape({ message: "Préparation…", progression: 0.03 });
+    setErreur(null);
     try {
       const nomAuto = `Broderie du ${new Date().toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
       if (!titre.trim()) setTitre(nomAuto);
@@ -58,7 +60,9 @@ function Numeriser() {
       toast.success("Votre fichier est prêt !");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
-      toast.error(e instanceof Error && !/^(failed|failed to fetch|load failed|networkerror|network error)$/i.test(e.message.trim()) ? e.message : "La connexion a été interrompue. Vérifiez vos fichiers et vos crédits avant de réessayer.");
+      const msg = e instanceof Error && !/^(failed|failed to fetch|load failed|networkerror|network error)$/i.test(e.message.trim()) ? e.message : "La connexion a été interrompue. Vérifiez vos fichiers et vos crédits avant de réessayer.";
+      toast.error(msg);
+      setErreur(msg);
     } finally {
       setEtape(null);
       void qc.invalidateQueries({ queryKey: ["profil"] });
@@ -106,6 +110,7 @@ function Numeriser() {
         <ChoixTissu valeur={tissu} onChange={setTissu} />
       </div>
 
+      {erreur && <p role="alert" className="rounded-2xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">Le fichier n'a pas pu être créé : {erreur}</p>}
       <button disabled={!src} onClick={lancer} className="btn-or w-full py-4 text-lg">
         <Wand2 className="h-5 w-5" /> Numériser · {profile?.admin ? "illimité (admin)" : profile?.test ? `gratuit (${profile.test.numerisations_restantes} restante${(profile.test.numerisations_restantes??0)>1?"s":""} aujourd'hui)` : "1 crédit"}
       </button>

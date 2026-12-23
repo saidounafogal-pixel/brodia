@@ -697,9 +697,18 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     if(!plan) throw Error("Le dessin n'a pas été validé. Aucun fichier fabriqué.");
     onEtape({message:"Calcul du satin, des remplissages et des points d'arrêt…",progression:progression+0.03});
     await pause();
-    const f = await fabriquer(plan,largeurMm/10,titre,tissu);
-    const d = diagnostiquer(f.pattern);
-    if(!d.points || d.pointMaxMm > 7.5 || d.pointsTropLongs || d.pointsFlottants || d.empilements > 20) throw Error("Contrôle machine : motif trop dense ou points trop longs. Recadrez ou changez la taille.");
+    const valide=plan;
+    let f:Awaited<ReturnType<typeof fabriquer>>;
+    try{
+      f = await fabriquer(valide,largeurMm/10,titre,tissu);
+      const d = diagnostiquer(f.pattern);
+      if(!d.points || d.pointMaxMm > 7.5 || d.pointsTropLongs || d.pointsFlottants || d.empilements > 20) throw Error(`Contrôle machine : motif trop dense ou points trop longs (point max ${d.pointMaxMm} mm, ${d.pointsTropLongs} trop longs, ${d.pointsFlottants} flottants, ${d.empilements} empilements). Recadrez ou changez la taille.`);
+    }catch(err){
+      // Dessin validé mais fichier impossible : journalisé avec le dessin pour être reproduit et corrigé.
+      const erreur=err instanceof Error?(err.message+"\n"+(err.stack??"")).slice(0,500):String(err);
+      void fetch("/api/ia",{method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${await token()}`},body:JSON.stringify({moteur:"atelier",kind:"echec",designId,erreur,plan:valide,images:[]})}).catch(()=>{});
+      throw err;
+    }
     // Ne jamais confondre l'audit du dessin avec le contrôle du fichier machine.
     if(i===0){
       const v=await controler(designId,e.cv,f.cv,true);
