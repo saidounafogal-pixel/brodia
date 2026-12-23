@@ -8,13 +8,15 @@ import { texteEnPolygones, policeValide, type Police } from "./fonts";
 export type El =
   | { type: "circle"; cx: number; cy: number; r: number; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
   | { type: "ellipse"; cx: number; cy: number; rx: number; ry: number; angle?: number; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
-  | { type: "polygon"; points: Pt[]; holes?: Pt[][]; smooth?: boolean; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number; angle?: number; analytique?: boolean; repetition?: boolean }
-  | { type: "polyline"; points: Pt[]; smooth?: boolean; color: string; width?: number; style?: "perles"; ferme?: boolean; atelier?: AtelierTrait }
+  | { type: "polygon"; points: Pt[]; holes?: Pt[][]; smooth?: boolean; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number; angle?: number; analytique?: boolean; repetition?: boolean; piece?: number }
+  | { type: "polyline"; points: Pt[]; smooth?: boolean; color: string; width?: number; style?: "perles"; ferme?: boolean; atelier?: AtelierTrait; piece?: number }
   | { type: "text"; text: string; box: [number, number, number, number]; font?: Police; color: string; outline?: string; outline_width?: number }
   | { type: "arc"; cx: number; cy: number; r: number; start: number; end: number; color: string; width?: number }
   | { type: "cross"; points: Pt[]; color: string; cell?: number };
 
-export type Plan = { fabric?: string; elements: El[]; moteur?: "atelier"; /** trajets hors cadre écartés à la lecture */ ecartes?: number };
+export type Plan = { fabric?: string; elements: El[]; moteur?: "atelier"; /** trajets hors cadre écartés à la lecture */ ecartes?: number;
+  /** Retouche « Alléger » : 1 = densité normale, 0,6 = points espacés (environ 40 % de points en moins sur les surfaces) */
+  densite?: number };
 
 const FILL_ANGLES = [45, 135, 0, 90, 30, 120];
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -94,7 +96,11 @@ export function buildDesign(plan: Plan, widthMm: number, name = "BrodIA", tissu?
   const [x0, y0, x1] = planBounds(plan);
   const k = widthMm / Math.max(1e-6, x1 - x0);
   const T = (q: Pt): Pt => [(q[0] - x0) * k, (q[1] - y0) * k];
-  const d = new Design(name, plan.fabric ?? "#eeeeee", tissuPar(tissu));
+  const t0 = tissuPar(tissu), dens = Math.min(1, Math.max(0.5, plan.densite ?? 1));
+  // Alléger (Wilcom « Process Stitches ») : rangs et passages plus espacés, sans toucher au dessin
+  const t = dens === 1 ? t0 : { ...t0, espacement: Math.min(0.9, t0.espacement / dens), densiteSatin: Math.min(0.9, t0.densiteSatin / dens) };
+  const d = new Design(name, plan.fabric ?? "#eeeeee", t);
+  d.allege = dens;
   d.ordreAtelier = plan.moteur === "atelier";
   const fil = fusionnerFils(plan.elements.map((e) => e.color.toLowerCase()));
   let fi = 0;

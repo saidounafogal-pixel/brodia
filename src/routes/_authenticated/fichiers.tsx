@@ -3,7 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { NOMS_EMPLACEMENTS } from "@/lib/broderie/numeriser";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Download, Store, ScanLine, Loader2, Pencil, Ruler } from "lucide-react";
+import { Download, Store, ScanLine, Loader2, Pencil, Ruler, SlidersHorizontal } from "lucide-react";
+import { Retouche } from "@/components/Retouche";
+import { tissuMemorise } from "@/components/ChoixTissu";
+import type { Plan } from "@/lib/broderie/plan";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PageTitle, Vide, nomFichier } from "@/components/ui-brodia";
@@ -53,6 +56,18 @@ function Achats() {
 
 function Numerisations() {
   const [busy, setBusy] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const [aRetoucher, setARetoucher] = useState<{ id: string; titre: string; plan: Plan; largeurMm: number } | null>(null);
+  const ouvrirRetouche = async (id: string, titre: string) => {
+    setBusy(id + "retouche");
+    try {
+      const { data: d, error } = await supabase.from("designs").select("plan,width_mm").eq("id", id).maybeSingle();
+      const plan = d?.plan as Plan | null;
+      if (error || !plan || !Array.isArray(plan.elements) || !plan.elements.length) throw Error("Ce fichier ne peut pas être retouché.");
+      setARetoucher({ id, titre, plan, largeurMm: Number(d!.width_mm) || 150 });
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Retouche indisponible."); }
+    finally { setBusy(null); }
+  };
   const { data, isLoading } = useQuery({
     queryKey: ["broderies"],
     queryFn: async () => {
@@ -72,6 +87,7 @@ function Numerisations() {
     } catch (e) { toast.error(e instanceof Error ? e.message : "Fichier indisponible."); }
     finally { setBusy(null); }
   };
+  if (aRetoucher) return <Retouche designId={aRetoucher.id} plan={aRetoucher.plan} largeurMm={aRetoucher.largeurMm} titre={aRetoucher.titre} tissu={tissuMemorise()} onAnnuler={() => setARetoucher(null)} onFin={() => { setARetoucher(null); void qc.invalidateQueries({ queryKey: ["broderies"] }); }} />;
   if (isLoading) return <Grille />;
   if (!data?.length) return <Vide icon={<ScanLine className="h-7 w-7" />} titre="Aucune numérisation" texte="Une broderie vous plaît ? Prenez-la en photo, l'IA en fait un fichier machine." action={{ to: "/numeriser", label: "Numériser une broderie" }} />;
   return (
@@ -87,6 +103,9 @@ function Numerisations() {
             {((d.stats as { emplacements?: { nom: string; dst?: string }[] } | null)?.emplacements ?? []).slice(1).map((e, i) => e.dst && (
               <button key={i} onClick={() => dl(d.id, "dst", i + 1)} className="btn-ligne mt-1.5 w-full py-1.5 text-xs">DST {NOMS_EMPLACEMENTS[e.nom] ?? e.nom}</button>
             ))}
+            {!((d.stats as { emplacements?: unknown[] } | null)?.emplacements?.length) && (
+              <button onClick={() => ouvrirRetouche(d.id, d.title)} className="btn-ligne mt-1.5 flex w-full items-center justify-center gap-1.5 py-1.5 text-xs">{busy === d.id + "retouche" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <SlidersHorizontal className="h-3.5 w-3.5" />}Retoucher</button>
+            )}
             <Retour designId={d.id} />
           </div>
         </div>

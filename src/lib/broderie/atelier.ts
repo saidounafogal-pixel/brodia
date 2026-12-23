@@ -87,6 +87,7 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number,mmParPixel=0.5):Pl
     if(p[0]<-W*.1||p[0]>W*1.1||p[1]<-H*.1||p[1]>H*1.1)throw new HorsCadre("Trajet hors de la photo.");
     return [Math.min(W,Math.max(0,p[0])),Math.min(H,Math.max(0,p[1]))];
   };
+  let piece=0;
   function ajouter(v:unknown,T:T,scale:number,angle:number,miroir:boolean,repetition=false){
     const g=obj(v), lu=couleurHex(g["couleur"]);
     if(!lu)throw Error("Couleur de fil invalide.");
@@ -109,18 +110,19 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number,mmParPixel=0.5):Pl
         total += holes.reduce((n,h)=>n+h.length,0);
         if(total>30000)throw Error("Motif trop complexe : recadrez une zone.");
         const a=finite(t["angle"])?t["angle"]:45;
-        elements.push({type:"polygon",points,color:fil,holes,angle:(miroir?180-a:a)+angle,...(analytique||list(t["trous"]??[],50).some(h=>!Array.isArray(h))?{analytique:true}:{}),...(repetition?{repetition:true}:{})});
+        elements.push({type:"polygon",points,color:fil,holes,angle:(miroir?180-a:a)+angle,...(analytique||list(t["trous"]??[],50).some(h=>!Array.isArray(h))?{analytique:true}:{}),...(repetition?{repetition:true}:{}),piece});
       }else if(type==="satin"||type==="droit"){
         const w=positive(t["largeur"])*scale;
         if(w>Math.max(W,H)*.1)throw Error("Trait trop large : utiliser un remplissage.");
         const profil=t["largeurs"]===undefined?undefined:list(t["largeurs"],32).map(n=>positive(n)*scale);
         if(profil&&(!profil.length||profil.some(n=>n>Math.max(W,H)*.1)))throw Error("Profil invalide.");
-        elements.push({type:"polyline",points,color:fil,width:w,atelier:{mode:type,groupe:id,...(profil?{largeurs:profil}:{}),...(analytique?{analytique:true}:{}),...(repetition?{repetition:true}:{})}});
+        elements.push({type:"polyline",points,color:fil,width:w,atelier:{mode:type,groupe:id,...(profil?{largeurs:profil}:{}),...(analytique?{analytique:true}:{}),...(repetition?{repetition:true}:{})},piece});
       }else throw Error("Type de point inconnu.");
     }
   }
   for(const v of list(root["elements"],1800)){
     const item=obj(v);
+    piece++; // une pièce = un élément de premier niveau (groupe ou motif posé) : c'est l'unité qu'on touche pour la retoucher
     if(item["type"]==="groupe")ajouter(item,p=>p,1,0,false);
     else if(item["type"]==="pose"){
       const nom=item["motif"],m=typeof nom==="string"?motifs.get(nom):undefined;

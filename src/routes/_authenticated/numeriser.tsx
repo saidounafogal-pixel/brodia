@@ -2,9 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Camera, Check, Sparkles, Download, RotateCcw, Ruler, Wand2, ShieldCheck } from "lucide-react";
+import { Camera, Check, Sparkles, Download, RotateCcw, Ruler, Wand2, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { Recadrage } from "@/components/Recadrage";
 import { Visionneuse } from "@/components/Visionneuse";
+import { Retouche } from "@/components/Retouche";
 import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { useProfile } from "@/lib/profile";
 import { numeriser, telecharger, NOMS_EMPLACEMENTS, type Resultat, type Etape, type Validation } from "@/lib/broderie/numeriser";
@@ -72,7 +73,7 @@ function Numeriser() {
 
   if (aValider) return <ValiderDessin {...aValider} moteur={moteur} />;
   if (etape) return <EnCours etape={etape} />;
-  if (res) return <ResultatVue res={res} moteur={moteur} titre={titre || "broderie"} tissu={tissu} onAutre={() => { setRes(null); setSrc(null); setTitre(""); }} />;
+  if (res) return <ResultatVue res={res} moteur={moteur} titre={titre || "broderie"} tissu={tissu} onAutre={() => { setRes(null); setSrc(null); setTitre(""); }} onRetouche={(r) => setRes((x) => x ? { ...x, ...r } : x)} />;
 
   return (
     <div className="space-y-4 animate-float-in">
@@ -189,13 +190,14 @@ function EnCours({ etape }: { etape: Etape }) {
   );
 }
 
-function ResultatVue({ res, titre, tissu, onAutre, moteur }: { res: Resultat; titre: string; tissu: string; onAutre: () => void; moteur: MoteurNumerisation }) {
-  const s = res.stats;
+function ResultatVue({ res, titre, tissu, onAutre, onRetouche }: { res: Resultat; titre: string; tissu: string; onAutre: () => void; moteur: MoteurNumerisation; onRetouche: (r: Partial<Resultat>) => void }) {
+  const [retouche, setRetouche] = useState(false);
   // un fichier par emplacement du vêtement (devant, manches…), chacun pour son propre cadre de machine
   const fichiers = [{ nom: res.emplacement, pattern: res.pattern, dst: res.dst, exp: res.exp, plan: res.plan, largeurMm: res.largeurMm, stats: res.stats }, ...res.autres.map((a) => ({ nom: a.nom, pattern: a.pattern, dst: a.dst, exp: a.exp, plan: a.plan, largeurMm: a.largeurMm, stats: a.stats }))];
   const [sel, setSel] = useState(0);
   const f = fichiers[sel] ?? fichiers[0]!;
   const nom = nomFichier(titre) + (fichiers.length > 1 ? `_${f.nom}` : "");
+  if (retouche) return <Retouche designId={res.designId} plan={res.plan} largeurMm={res.largeurMm} titre={titre} tissu={tissu} onAnnuler={() => setRetouche(false)} onFin={(r) => { onRetouche(r); setRetouche(false); window.scrollTo({ top: 0 }); }} />;
   return (
     <div className="space-y-4 animate-float-in">
       <div>
@@ -231,6 +233,12 @@ function ResultatVue({ res, titre, tissu, onAutre, moteur }: { res: Resultat; ti
             <p className="mt-3 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3 text-sm text-amber-200">Photo trop éloignée : le dessin fin de cette broderie n'est pas lisible, le fichier ne peut pas être fidèle. Prenez un gros plan de la broderie seule, bien de face (le crédit de cette numérisation vous sera rendu sur demande).</p>
           ) : res.controle.note < 7 && <p className="mt-2 text-xs text-muted-foreground">Pour un meilleur résultat : une photo plus nette, prise de près et bien de face.</p>}
         </div>
+      )}
+      {fichiers.length === 1 && (
+        <button onClick={() => setRetouche(true)} className="card-atelier flex w-full items-center gap-3 p-4 text-left transition active:scale-[0.99]">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary"><SlidersHorizontal className="h-5 w-5" /></span>
+          <span><span className="block font-semibold">Retoucher le fichier</span><span className="block text-xs text-muted-foreground">Supprimer un élément, alléger les points, changer la taille. Gratuit.</span></span>
+        </button>
       )}
       <CadreMachine f={f} titre={titre} tissu={tissu} nom={nom} />
       <button onClick={() => telecharger(f.dst, `${nom}.dst`)} className="btn-or w-full py-4 text-lg">

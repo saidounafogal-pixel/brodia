@@ -16,6 +16,8 @@ type Op = { color: string; label: string; groupe?: string; blocks: Pt[][]; poly?
 export class Design {
   ops: Op[] = [];
   ordreAtelier = false;
+  /** Alléger : 1 = densité normale, < 1 = passages plus espacés (le plancher de densité s'écarte aussi) */
+  allege = 1;
   constructor(public name: string, public fabric: string, public tissu: Tissu = tissuPar(TISSU_DEFAUT)) {}
 
   private add(op: Op) {
@@ -42,7 +44,7 @@ export class Design {
 
   /** Colonne directe : sous-couche à l’aller, satin au retour. */
   ligneAtelier(color: string, path: Pt[], profil: number[], mode: "satin" | "droit", groupe: string) {
-    const densite = Math.max(0.23, this.tissu.densiteSatin / 2);
+    const densite = Math.max(0.23 / this.allege, this.tissu.densiteSatin / 2);
     const faire = (p: Pt[], pr: number[]) => mode === "satin" ? satinAtelier(p, pr, densite) : echantillonnerAtelier(p, 2.1);
     const bloc = faire(path, profil), inv = faire([...path].reverse(), [...profil].reverse());
     const w = Math.max(...profil);

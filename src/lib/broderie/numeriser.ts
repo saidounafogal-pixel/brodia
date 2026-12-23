@@ -44,7 +44,7 @@ async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTML
   } catch { return null; }
 }
 
-async function token() {
+export async function token() {
   const { data } = await supabase.auth.getSession();
   return data.session?.access_token ?? "";
 }
@@ -74,14 +74,14 @@ async function appelIA(body: object, onText?: (n: number) => void): Promise<{ te
   return { text, designId };
 }
 
-async function fabriquer(plan: Plan, largeurCm: number, titre: string, tissu?: string) {
+export async function fabriquer(plan: Plan, largeurCm: number, titre: string, tissu?: string) {
   await chargerPolices(policesDuPlan(plan));
   const pattern = buildDesign(plan, largeurCm * 10, titre, tissu).build();
   const cv = renderPattern(pattern, 4);
   return { pattern, cv };
 }
 
-const blob = (cv: HTMLCanvasElement, type = "image/png", q?: number) =>
+export const blob = (cv: HTMLCanvasElement, type = "image/png", q?: number) =>
   new Promise<Blob>((r) => cv.toBlob((b) => r(b!), type, q));
 
 /** Carte des fils proposée, en image (blanc = tissu) : sert de contrôle à l'IA. */
@@ -756,4 +756,23 @@ export async function tracerModele(a: Analyse, choix: Choix, largeurCm: number, 
   if (!plan.elements.length) throw new Error("Aucune zone brodée : vérifiez les couleurs marquées « tissu ».");
   const { pattern, cv } = await fabriquer(plan, largeurCm, titre, tissu);
   return { plan, pattern, stats: stats(pattern), cv };
+}
+
+// ---------------------------------------------------------------- Retouches après numérisation (sans IA, sans crédit)
+/** Refabrique le fichier d'un plan retouché, vérifie qu'il reste brodable et remplace les fichiers enregistrés. */
+export async function enregistrerRetouche(designId: string, plan: Plan, largeurMm: number, titre: string, tissu?: string) {
+  const f = await fabriquer(plan, largeurMm / 10, titre, tissu);
+  const d = diagnostiquer(f.pattern);
+  if (!d.points || d.pointMaxMm > 7.5 || d.pointsTropLongs || d.pointsFlottants || d.empilements > 20) throw Error("Contrôle machine : après retouche, le motif a des points trop longs ou empilés. Essayez une autre taille ou moins d'allègement.");
+  const st = stats(f.pattern);
+  const dst = new Blob([writeDST(f.pattern) as BlobPart], { type: "application/octet-stream" });
+  const exp = new Blob([writeEXP(f.pattern) as BlobPart], { type: "application/octet-stream" });
+  const apercu = await blob(f.cv);
+  const fd = new FormData();
+  fd.append("designId", designId); fd.append("retouche", "1");
+  fd.append("dst", dst, "broderie.dst"); fd.append("exp", exp, "broderie.exp"); fd.append("preview", apercu, "apercu.png");
+  fd.append("stats", JSON.stringify(st)); fd.append("plan", JSON.stringify(plan));
+  const res = await fetch("/api/broderie", { method: "POST", headers: { authorization: `Bearer ${await token()}` }, body: fd });
+  if (!res.ok) throw Error((await res.json().catch(() => ({}))).error ?? "Enregistrement impossible.");
+  return { plan, pattern: f.pattern, stats: st, dst, exp, apercu, apercuUrl: URL.createObjectURL(apercu), largeurMm };
 }

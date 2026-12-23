@@ -15,6 +15,34 @@ export const Route = createFileRoute("/api/broderie")({
         const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,status").eq("id", id).maybeSingle();
         if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });
 
+        // Retouche (supprimer, alléger, taille) d'une broderie déjà prête : fichiers remplacés, sans IA ni crédit.
+        if (form.get("retouche") === "1") {
+          if (d.status !== "pret") return Response.json({ error: "Broderie pas encore terminée." }, { status: 409 });
+          const maj: Record<string, string> = {};
+          for (const [champ, nom, type] of [["dst", "broderie.dst", "application/octet-stream"], ["exp", "broderie.exp", "application/octet-stream"], ["preview", "apercu.png", "image/png"]] as const) {
+            const f = form.get(champ);
+            if (!(f instanceof File) || f.size === 0 || f.size > 12 * 1024 * 1024) return Response.json({ error: "Fichier retouché manquant." }, { status: 400 });
+            const path = `${user.userId}/${id}/${nom}`;
+            const { error } = await supabaseAdmin.storage.from("designs").upload(path, f, { contentType: type, upsert: true });
+            if (error) return Response.json({ error: "Enregistrement impossible." }, { status: 500 });
+            maj[champ] = path;
+          }
+          const { data: avant } = await supabaseAdmin.from("designs").select("stats").eq("id", id).maybeSingle();
+          let stats: any = {}, plan: any = null;
+          try { stats = JSON.parse(String(form.get("stats") ?? "{}")); } catch { /* ignoré */ }
+          try { plan = JSON.parse(String(form.get("plan") ?? "null")); } catch { /* ignoré */ }
+          const ancien = (avant?.stats ?? {}) as Record<string, unknown>;
+          if (ancien["controle"]) stats.controle = ancien["controle"];
+          if (ancien["emplacements"]) stats.emplacements = ancien["emplacements"];
+          stats.retouche = new Date().toISOString();
+          await supabaseAdmin.from("designs").update({
+            dst_path: maj["dst"] ?? null, exp_path: maj["exp"] ?? null, preview_path: maj["preview"] ?? null,
+            width_mm: Number(stats.largeur_mm) || null, height_mm: Number(stats.hauteur_mm) || null,
+            points: Number(stats.points) || null, threads: stats.ordre_aiguilles ?? null, stats, ...(plan ? { plan } : {}),
+            updated_at: new Date().toISOString(),
+          }).eq("id", id).eq("user_id", user.userId);
+          return Response.json({ ok: true });
+        }
         if (d.status !== "analyse") return Response.json({ error: "Broderie déjà enregistrée." }, { status: 409 });
 
         const files: Record<string, [string, string]> = {
