@@ -9,7 +9,9 @@ export type Cmd = typeof STITCH | typeof JUMP | typeof TRIM | typeof COLOR_CHANG
 export type Stitch = [number, number, Cmd]; // x, y en 0,1 mm
 export type Pattern = { stitches: Stitch[]; threads: string[]; name: string; fabric: string };
 
-type Op = { color: string; label: string; groupe?: string; blocks: Pt[][]; poly?: Poly; ulCount: number; trait?: { path: Pt[]; r: number } };
+type Op = { color: string; label: string; groupe?: string; blocks: Pt[][]; poly?: Poly; ulCount: number; trait?: { path: Pt[]; r: number };
+  /** même trait brodé dans l'autre sens (point d'entrée à l'autre bout) : choisi s'il rapproche l'aiguille, comme le « Closest Join » de Wilcom */
+  inverse?: Pt[][] };
 
 export class Design {
   ops: Op[] = [];
@@ -41,9 +43,10 @@ export class Design {
   /** Colonne directe : sous-couche à l’aller, satin au retour. */
   ligneAtelier(color: string, path: Pt[], profil: number[], mode: "satin" | "droit", groupe: string) {
     const densite = Math.max(0.23, this.tissu.densiteSatin / 2);
-    const bloc = mode === "satin" ? satinAtelier(path, profil, densite) : echantillonnerAtelier(path, 2.1);
+    const faire = (p: Pt[], pr: number[]) => mode === "satin" ? satinAtelier(p, pr, densite) : echantillonnerAtelier(p, 2.1);
+    const bloc = faire(path, profil), inv = faire([...path].reverse(), [...profil].reverse());
     const w = Math.max(...profil);
-    this.add({color, label: "atelier", groupe, blocks: [bloc], ulCount: 0, trait: {path, r: Math.max(0.5, Math.min(4,w)/2)}});
+    this.add({color, label: "atelier", groupe, blocks: [bloc], ulCount: 0, trait: {path, r: Math.max(0.5, Math.min(4,w)/2)}, ...(inv.length > 1 ? { inverse: [inv] } : {})});
   }
 
   /** Rangée de perles le long d'un tracé (contour ou rang intérieur d'une zone perlée). */
@@ -88,7 +91,14 @@ export class Design {
       let k: number | undefined;
       if (memes.length && fin) {
         let bd = Infinity;
-        for (const a of memes) { const b0 = this.ops[a]!.blocks[0]; const d = b0 && b0[0] ? dist(fin, b0[0]) : Infinity; if (d < bd) { bd = d; k = a; } }
+        let inv = false;
+        for (const a of memes) {
+          const o = this.ops[a]!, b0 = o.blocks[0], i0 = o.inverse?.[0];
+          const d = b0 && b0[0] ? dist(fin, b0[0]) : Infinity, di = i0 && i0[0] ? dist(fin, i0[0]) : Infinity;
+          if (d < bd) { bd = d; k = a; inv = false; }
+          if (di < bd) { bd = di; k = a; inv = true; }
+        }
+        if (k !== undefined && inv) { const o = this.ops[k]!; [o.blocks, o.inverse] = [o.inverse!, o.blocks]; }
       } else k = memes[0];
       // repères de découpage (morceaux d'un grand motif) : brodés en tout premier pour caler le cadre
       if (k === undefined) k = avail.find((a) => this.ops[a]!.color === "#e5484d");
@@ -167,7 +177,8 @@ export class Design {
             resample([last, p0], 0.5).every((p) => couverts.some((q) => inPoly(p, q)) || traits.some((t) => procheTrait(p, t)));
           const hidden = d > 0.2 && d < 25 && (sousRemplissage || surBrode);
           const chemin = !hidden && d > 2 && op.poly && bi > 0 && d < 80 ? cheminDans(op.poly, last, p0) : null;
-          if (d <= (this.ordreAtelier ? 0.4 : 2)) tie = false;
+          // Wilcom : un raccord de moins de 3 mm reste généralement invisible ; on garde 2 mm, prudent pour les fils contrastés.
+          if (d <= 2) tie = false;
           else if (chemin) { for (const p of echantillonner(chemin, 3, (nVoyages++ * 0.37) % 1)) Sc(p); tie = false; }
           else if (hidden) { for (const p of resample([last, p0], 3).slice(1, -1)) Sc(p); tie = false; }
           else { lock(last, prev ?? last); st.push([last[0] * 10, last[1] * 10, TRIM]); S(p0, JUMP); }
