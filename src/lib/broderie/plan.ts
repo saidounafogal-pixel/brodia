@@ -16,7 +16,9 @@ export type El =
 
 export type Plan = { fabric?: string; elements: El[]; moteur?: "atelier"; /** trajets hors cadre écartés à la lecture */ ecartes?: number;
   /** Retouche « Alléger » : 1 = densité normale, 0,6 = points espacés (environ 40 % de points en moins sur les surfaces) */
-  densite?: number };
+  densite?: number;
+  /** Formes déjà sans chevauchement (pièces de bibliothèque) : les couleurs peuvent être regroupées librement */
+  sansChevauchement?: boolean };
 
 const FILL_ANGLES = [45, 135, 0, 90, 30, 120];
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -101,6 +103,7 @@ export function buildDesign(plan: Plan, widthMm: number, name = "BrodIA", tissu?
   const t = dens === 1 ? t0 : { ...t0, espacement: Math.min(0.9, t0.espacement / dens), densiteSatin: Math.min(0.9, t0.densiteSatin / dens) };
   const d = new Design(name, plan.fabric ?? "#eeeeee", t);
   d.allege = dens;
+  d.sansChevauchement = !!plan.sansChevauchement;
   d.ordreAtelier = plan.moteur === "atelier";
   const fil = fusionnerFils(plan.elements.map((e) => e.color.toLowerCase()));
   let fi = 0;

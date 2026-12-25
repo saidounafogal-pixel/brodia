@@ -18,6 +18,8 @@ export class Design {
   ordreAtelier = false;
   /** Alléger : 1 = densité normale, < 1 = passages plus espacés (le plancher de densité s'écarte aussi) */
   allege = 1;
+  /** formes sans recouvrement : aucun ordre imposé entre couleurs, une seule passe par fil */
+  sansChevauchement = false;
   constructor(public name: string, public fabric: string, public tissu: Tissu = tissuPar(TISSU_DEFAUT)) {}
 
   private add(op: Op) {
@@ -78,6 +80,7 @@ export class Design {
     for (let j = 0; j < n; j++)
       for (let i = 0; i < j; i++) {
         if (this.ops[i]!.color === this.ops[j]!.color) continue;
+        if (this.sansChevauchement) continue;
         // Deux traits fins qui se croisent (échelons, maillons) : l'ordre ne se voit qu'au croisement, il ne justifie pas un changement de fil.
         if (!this.ops[i]!.poly && !this.ops[j]!.poly) continue;
         const [a, b] = cells[i]!.size < cells[j]!.size ? [cells[i]!, cells[j]!] : [cells[j]!, cells[i]!];
