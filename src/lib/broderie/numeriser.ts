@@ -644,7 +644,10 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
 async function numeriserAtelier(designId: string, emplacements: Emplacement[], largeurCm: number, mmParPx: number, titre: string, onEtape: (e: Etape) => void, valider: Validation, tissu?: string): Promise<Resultat> {
   const fichiers: AutreEmplacement[] = [];
   let controle: Controle | null = null;
+  const ignores:string[]=[];
   for (const [i, e] of emplacements.entries()) {
+   // Une zone secondaire (poche, manche…) qui échoue ne fait jamais perdre la zone principale déjà validée.
+   try {
     const W = e.cv.width, H = e.cv.height;
     const progression = 0.24 + 0.58 * i / emplacements.length;
     const largeurMm = i === 0 ? largeurCm * 10 : mmParPx * e.largeurPx;
@@ -715,7 +718,13 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
       controle=v?{...v,passes:1,corrige:[],reconstitue:true,methode:"ia"}:null;
     }
     fichiers.push({nom:e.nom,largeurMm,plan,pattern:f.pattern,stats:stats(f.pattern),dst:new Blob([writeDST(f.pattern) as BlobPart],{type:"application/octet-stream"}),exp:new Blob([writeEXP(f.pattern) as BlobPart],{type:"application/octet-stream"}),apercu:await blob(f.cv)});
+   } catch (err) {
+    if (i === 0 || /refusé/i.test(err instanceof Error ? err.message : "")) throw err;
+    ignores.push(e.nom);
+    console.warn("Zone secondaire ignorée", e.nom, err);
+   }
   }
+  if (ignores.length) onEtape({ message: `Zone(s) secondaire(s) non reconstruites, ignorées : ${ignores.join(", ")}.`, progression: 0.92 });
   const premier=fichiers[0]!, autres=fichiers.slice(1);
   const fd=new FormData();
   fd.append("designId",designId);

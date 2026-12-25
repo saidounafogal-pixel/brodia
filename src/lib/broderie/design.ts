@@ -209,7 +209,7 @@ export class Design {
           const hidden = d > 0.2 && d < 25 && (sousRemplissage || surBrode);
           const chemin = !hidden && d > 2 && op.poly && bi > 0 && d < 80 ? cheminDans(op.poly, last, p0) : null;
           // Wilcom : un raccord de moins de 3 mm reste généralement invisible ; on garde 2 mm, prudent pour les fils contrastés.
-          if (d <= 2) tie = false;
+          if (d <= 3) tie = false;
           else if (chemin) { for (const p of echantillonner(chemin, 3, (nVoyages++ * 0.37) % 1)) Sc(p); tie = false; }
           else if (hidden) { for (const p of resample([last, p0], 3).slice(1, -1)) Sc(p); tie = false; }
           else { lock(last, prev ?? last); st.push([last[0] * 10, last[1] * 10, TRIM]); S(p0, JUMP); }
@@ -225,8 +225,31 @@ export class Design {
     if (last && prev) { lock(last, prev); st.push([last[0] * 10, last[1] * 10, TRIM]); }
     if (this.ordreAtelier && (!st.some(s => s[2] === STITCH) || st.length > 90000)) throw Error("Motif vide ou trop dense : réduisez la zone à numériser.");
     const pattern = normalize({ stitches: st, threads, name: this.name, fabric: this.fabric });
-    return this.ordreAtelier ? sécuriserAtelier(pattern) : pattern;
+    const fini = this.ordreAtelier ? sécuriserAtelier(pattern) : pattern;
+    return { ...fini, stitches: desempiler(fini.stitches) };
   }
+}
+
+/** Jamais plus de 6 piqûres dans un même carré de 0,4 mm pour un fil : au-delà, nœud sous le tissu
+ *  et aiguille cassée (pointes de satin, petits éléments). La piqûre en trop est sautée : le point voisin
+ *  s'allonge à peine. Même grille que le contrôle machine de la visionneuse. */
+export function desempiler(st: Stitch[]): Stitch[] {
+  let cases = new Map<number, number>();
+  const out: Stitch[] = [];
+  st.forEach((s, i) => {
+    const [x, y, c] = s;
+    if (c === COLOR_CHANGE) cases = new Map();
+    if (c === STITCH) {
+      const k = (Math.floor(x / 4) * 73856093) ^ (Math.floor(y / 4) * 19349663);
+      const n = cases.get(k) ?? 0;
+      const suivant = st[i + 1];
+      // on garde toujours la dernière piqûre avant une coupe ou un saut (le point d'arrêt doit finir sur place)
+      if (n >= 6 && suivant && suivant[2] === STITCH) return;
+      cases.set(k, n + 1);
+    }
+    out.push(s);
+  });
+  return out;
 }
 
 /** Dernier contrôle sur les coordonnées réelles (0,1 mm), après arrondi machine.

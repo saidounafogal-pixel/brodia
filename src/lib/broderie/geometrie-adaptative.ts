@@ -79,8 +79,25 @@ export function developperGeometrie(raw:unknown,tol:number):Pt[]{
   if(g["type"]!=="compose")return primitive(g,tol);
   const segments=g["segments"];
   if(!Array.isArray(segments)||!segments.length||segments.length>128)throw Error("Trajet composé invalide.");
+  // Extrémité oubliée par l'IA dans un trajet enchaîné : « de » manquant = fin du morceau précédent,
+  // « a » manquant = début du morceau suivant (ou du premier si le contour est fermé). Rien n'est inventé.
+  const morceaux=segments.map(x=>(x&&typeof x==="object"&&!Array.isArray(x)?{...(x as Record<string,unknown>)}:x));
+  morceaux.forEach((m,i)=>{
+    if(!m||typeof m!=="object"||Array.isArray(m))return;
+    const r=m as Record<string,unknown>;
+    if(r["type"]==="cercle"||r["type"]==="arc"||r["type"]==="ellipse")return;
+    const suiv=morceaux[i+1]??(g["ferme"]===true?morceaux[0]:undefined), prec=morceaux[i-1];
+    const finPrec=prec&&typeof prec==="object"?(prec as Record<string,unknown>)["a"]:undefined;
+    // segment écrit avec un seul point qui ne prolonge pas le précédent : ce point est l'arrivée, le départ est la fin du précédent
+    if(r["type"]==="segment"&&r["a"]===undefined&&Array.isArray(r["de"])&&Array.isArray(finPrec)){
+      const de=r["de"] as number[], f=finPrec as number[];
+      if(Math.hypot((de[0]??0)-(f[0]??0),(de[1]??0)-(f[1]??0))>tol*RACCORD_MAX){r["a"]=de;r["de"]=finPrec;}
+    }
+    if(r["a"]===undefined&&suiv&&typeof suiv==="object"&&Array.isArray((suiv as Record<string,unknown>)["de"]))r["a"]=(suiv as Record<string,unknown>)["de"];
+    if(r["de"]===undefined&&prec&&typeof prec==="object"&&Array.isArray((prec as Record<string,unknown>)["a"]))r["de"]=(prec as Record<string,unknown>)["a"];
+  });
   const out:Pt[]=[];
-  for(const s of segments){
+  for(const s of morceaux){
     const p=primitive(s,tol);
     if(out.length){
       // Tolérance de raccord bornée à la précision de la courbe ; ne crée pas de liaison visible.

@@ -47,3 +47,13 @@ describe("couleurs tolérantes", () => {
     expect(couleurHex("rouge")).toBeNull();
   });
 });
+
+describe("extrémités oubliées", () => {
+  it("complète un segment sans « a » par le début du suivant ou du premier (contour fermé)", () => {
+    const p = developperGeometrie({ type: "compose", ferme: true, segments: [
+      { type: "segment", de: [0, 0], a: [10, 0] },
+      { type: "segment", de: [10, 0], a: [10, 10] },
+      { type: "segment", de: [10, 10] }] }, 0.2);
+    expect(p.at(-1)).toEqual([0, 0]);
+  });
+});

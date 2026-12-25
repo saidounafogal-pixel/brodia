@@ -21,6 +21,8 @@ function obj(v: unknown): Record<string,unknown> { if (!v || typeof v !== "objec
 function pt(v: unknown): Pt { if (!Array.isArray(v) || v.length !== 2 || !finite(v[0]) || !finite(v[1])) throw Error("Coordonnée atelier invalide."); return [v[0],v[1]]; }
 function pts(v: unknown,n=2): Pt[] { if (!Array.isArray(v) || v.length<n || v.length>1000) throw Error("Trajet atelier invalide."); return v.map(pt); }
 function positive(v:unknown):number {if (!finite(v)||v<=0) throw Error("Largeur atelier invalide."); return v;}
+/** Largeur oubliée ou nulle (oubli fréquent de l'IA) : épaisseur standard d'un trait, au lieu de rejeter tout le dessin. */
+function largeurOu(v:unknown,defaut:number):number {return finite(v)&&v>0?v:defaut;}
 function list(v: unknown, max: number): unknown[] { if (!Array.isArray(v)||v.length>max) throw Error("Liste atelier invalide.");return v; }
 
 export function echantillonnerAtelier(path: Pt[], pas: number): Pt[] {
@@ -112,9 +114,9 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number,mmParPixel=0.5):Pl
         const a=finite(t["angle"])?t["angle"]:45;
         elements.push({type:"polygon",points,color:fil,holes,angle:(miroir?180-a:a)+angle,...(analytique||list(t["trous"]??[],50).some(h=>!Array.isArray(h))?{analytique:true}:{}),...(repetition?{repetition:true}:{}),piece});
       }else if(type==="satin"||type==="droit"){
-        const w=positive(t["largeur"])*scale;
+        const w=largeurOu(t["largeur"],t["type"]==="droit"?1.2:2)*scale;
         if(w>Math.max(W,H)*.1)throw Error("Trait trop large : utiliser un remplissage.");
-        const profil=t["largeurs"]===undefined?undefined:list(t["largeurs"],32).map(n=>positive(n)*scale);
+        const profil=t["largeurs"]===undefined?undefined:list(t["largeurs"],32).map(n=>largeurOu(n,w/scale)*scale);
         if(profil&&(!profil.length||profil.some(n=>n>Math.max(W,H)*.1)))throw Error("Profil invalide.");
         elements.push({type:"polyline",points,color:fil,width:w,atelier:{mode:type,groupe:id,...(profil?{largeurs:profil}:{}),...(analytique?{analytique:true}:{}),...(repetition?{repetition:true}:{})},piece});
       }else throw Error("Type de point inconnu.");
@@ -127,7 +129,7 @@ export function lirePlanAtelier(raw:unknown,W:number,H:number,mmParPixel=0.5):Pl
     else if(item["type"]==="pose"){
       const nom=item["motif"],m=typeof nom==="string"?motifs.get(nom):undefined;
       if(!m)throw Error("Motif répété inconnu.");
-      const c=pt(item["centre"]), scale=positive(item["echelle"]), a=finite(item["angle"])?item["angle"]:0;
+      const c=pt(item["centre"]), scale=largeurOu(item["echelle"],1), a=finite(item["angle"])?item["angle"]:0;
       const mir=item["miroir"]===true, rad=a*Math.PI/180, ca=Math.cos(rad),sa=Math.sin(rad);
       const T=(p:Pt):Pt=>{const x=p[0]*scale*(mir?-1:1),y=p[1]*scale;return[c[0]+x*ca-y*sa,c[1]+x*sa+y*ca];};
       for(const g of m)ajouter(g,T,scale,a,mir,true);
