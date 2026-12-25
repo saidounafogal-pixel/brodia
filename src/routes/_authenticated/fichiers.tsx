@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { NOMS_EMPLACEMENTS } from "@/lib/broderie/numeriser";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Download, Store, ScanLine, Loader2, Pencil, Ruler, SlidersHorizontal } from "lucide-react";
+import { Download, Store, ScanLine, Loader2, Pencil, Ruler, SlidersHorizontal, Eye } from "lucide-react";
+import { VisionneuseFichier } from "@/components/VisionneuseFichier";
 import { Retouche } from "@/components/Retouche";
 import { tissuMemorise } from "@/components/ChoixTissu";
 import type { Plan } from "@/lib/broderie/plan";
@@ -11,7 +12,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PageTitle, Vide, nomFichier } from "@/components/ui-brodia";
 import { useSession } from "@/hooks/use-session";
-import { lienFichier, mesModelesCatalogue, renommerNumerisation } from "@/lib/catalogue.functions";
+import { lienFichier, lienMaitre, mesModelesCatalogue, renommerNumerisation } from "@/lib/catalogue.functions";
 import { apercuUrl } from "@/lib/catalogue";
 
 export const Route = createFileRoute("/_authenticated/fichiers")({ component: Fichiers });
@@ -37,8 +38,10 @@ function Achats() {
   const session=useSession();
   const [q,setQ]=useState(""),[limite,setLimite]=useState(30);
   const {data,isLoading,isError,refetch}=useQuery({queryKey:["achats-detail",session?.user.id],queryFn:()=>mesModelesCatalogue(),enabled:!!session});
+  const [vue,setVue]=useState<{id:string;titre:string;threads:string[]}|null>(null);
   const normaliser=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
   const liste=(data??[]).filter(({item})=>normaliser(item.title+" "+(item.tags??[]).join(" ")).includes(normaliser(q)));
+  if(vue)return <VisionneuseFichier titre={vue.titre} threads={vue.threads} charger={()=>lienMaitre({data:{itemId:vue.id,format:"dst"}})} onFermer={()=>setVue(null)}/>;
   if(isLoading)return <Grille/>;
   if(isError)return <div className="card-atelier p-4">Achats indisponibles. <button className="text-primary underline" onClick={()=>void refetch()}>Réessayer</button></div>;
   if(!data?.length)return <Vide icon={<Store className="h-7 w-7"/>} titre="Aucun achat pour l'instant" texte="Parcourez la collection de modèles prêts à broder." action={{to:"/catalogue",label:"Voir le catalogue"}}/>;
@@ -47,7 +50,7 @@ function Achats() {
     <input className="field" placeholder="Rechercher dans mes achats…" value={q} onChange={e=>{setQ(e.target.value);setLimite(30);}}/>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{liste.slice(0,limite).map(({item,created_at})=><div key={item.id} className="overflow-hidden rounded-xl border border-white/10 bg-card">
       <Link to="/catalogue/$slug" params={{slug:item.slug}}><img src={apercuUrl(item)} alt={item.title} loading="lazy" className="aspect-square w-full object-contain bg-[#0d0b0a] p-1"/><div className="p-2"><p className="line-clamp-2 text-sm font-bold">{item.title}</p><p className="text-[10px] text-muted-foreground">Acheté le {new Date(created_at).toLocaleDateString("fr-FR")}</p></div></Link>
-      <div className="p-2 pt-0"><Link to="/catalogue/$slug" params={{slug:item.slug}} className="btn-or w-full py-2 text-xs"><Ruler className="h-3.5 w-3.5"/> Ajuster et télécharger</Link></div>
+      <div className="p-2 pt-0"><Link to="/catalogue/$slug" params={{slug:item.slug}} className="btn-or w-full py-2 text-xs"><Ruler className="h-3.5 w-3.5"/> Ajuster et télécharger</Link><button onClick={()=>setVue({id:item.id,titre:item.title,threads:Array.isArray(item.threads)?(item.threads as unknown[]).map(String):[]})} className="btn-ligne mt-1.5 w-full py-1.5 text-xs"><Eye className="h-3.5 w-3.5"/> Visionner</button></div>
     </div>)}</div>
     {!liste.length&&<p className="text-sm text-muted-foreground">Aucun achat correspondant.</p>}
     {liste.length>limite&&<button onClick={()=>setLimite(v=>v+30)} className="btn-ligne w-full py-2">Afficher plus</button>}
@@ -58,6 +61,7 @@ function Numerisations() {
   const [busy, setBusy] = useState<string | null>(null);
   const qc = useQueryClient();
   const [aRetoucher, setARetoucher] = useState<{ id: string; titre: string; plan: Plan; largeurMm: number } | null>(null);
+  const [vue, setVue] = useState<{ id: string; titre: string; threads: string[] } | null>(null);
   const ouvrirRetouche = async (id: string, titre: string) => {
     setBusy(id + "retouche");
     try {
@@ -71,7 +75,7 @@ function Numerisations() {
   const { data, isLoading } = useQuery({
     queryKey: ["broderies"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("designs").select("id,title,status,width_mm,height_mm,preview_path,exp_path,created_at,stats").eq("status", "pret").order("created_at", { ascending: false }).limit(100);
+      const { data, error } = await supabase.from("designs").select("id,title,status,width_mm,height_mm,preview_path,exp_path,created_at,stats,threads").eq("status", "pret").order("created_at", { ascending: false }).limit(100);
       if (error) throw error;
       return Promise.all(data.map(async (d) => {
         const { data: s } = d.preview_path ? await supabase.storage.from("designs").createSignedUrl(d.preview_path, 3600) : { data: null };
@@ -87,6 +91,7 @@ function Numerisations() {
     } catch (e) { toast.error(e instanceof Error ? e.message : "Fichier indisponible."); }
     finally { setBusy(null); }
   };
+  if (vue) return <VisionneuseFichier titre={vue.titre} threads={vue.threads} charger={() => lienFichier({ data: { designId: vue.id, format: "dst" } })} onFermer={() => setVue(null)} />;
   if (aRetoucher) return <Retouche designId={aRetoucher.id} plan={aRetoucher.plan} largeurMm={aRetoucher.largeurMm} titre={aRetoucher.titre} tissu={tissuMemorise()} onAnnuler={() => setARetoucher(null)} onFin={() => { setARetoucher(null); void qc.invalidateQueries({ queryKey: ["broderies"] }); }} />;
   if (isLoading) return <Grille />;
   if (!data?.length) return <Vide icon={<ScanLine className="h-7 w-7" />} titre="Aucune numérisation" texte="Une broderie vous plaît ? Prenez-la en photo, l'IA en fait un fichier machine." action={{ to: "/numeriser", label: "Numériser une broderie" }} />;
@@ -99,6 +104,7 @@ function Numerisations() {
             <Titre id={d.id} titre={d.title} />
             <p className="text-xs text-muted-foreground">{d.width_mm ? `${(Number(d.width_mm) / 10).toFixed(1)} × ${(Number(d.height_mm) / 10).toFixed(1)} cm` : ""} · {new Date(d.created_at).toLocaleDateString("fr-FR")}</p>
             <button onClick={() => dl(d.id, "dst")} className="btn-or mt-2 w-full py-2 text-sm">{busy === d.id + "dst" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}DST</button>
+            <button onClick={() => setVue({ id: d.id, titre: d.title, threads: Array.isArray(d.threads) ? (d.threads as unknown[]).map(String) : [] })} className="btn-ligne mt-1.5 flex w-full items-center justify-center gap-1.5 py-1.5 text-xs"><Eye className="h-3.5 w-3.5" />Visionner</button>
             {d.exp_path && <button onClick={() => dl(d.id, "exp")} className="btn-ligne mt-1.5 w-full py-1.5 text-xs">EXP</button>}
             {((d.stats as { emplacements?: { nom: string; dst?: string }[] } | null)?.emplacements ?? []).slice(1).map((e, i) => e.dst && (
               <button key={i} onClick={() => dl(d.id, "dst", i + 1)} className="btn-ligne mt-1.5 w-full py-1.5 text-xs">DST {NOMS_EMPLACEMENTS[e.nom] ?? e.nom}</button>
