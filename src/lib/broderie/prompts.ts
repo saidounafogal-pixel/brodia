@@ -69,8 +69,14 @@ export function reparerCrochets(t: string): string {
   let cur = t, pos = erreurA(cur);
   for (let tour = 0; tour < 12 && pos !== Infinity; tour++) {
     const essais: string[] = [];
-    const avant = Math.max(cur.lastIndexOf("}", pos - 1), cur.lastIndexOf("]", pos - 1));
-    if (avant >= 0) essais.push(cur.slice(0, avant) + cur.slice(avant + 1));
+    // fermetures en trop juste avant l'erreur : on essaie d'en retirer 1, 2 ou 3 (ex. « ]} » doublé)
+    let fin = pos, retire = cur;
+    for (let n = 0; n < 3; n++) {
+      const avant = Math.max(retire.lastIndexOf("}", fin - 1), retire.lastIndexOf("]", fin - 1));
+      if (avant < 0) break;
+      retire = retire.slice(0, avant) + retire.slice(avant + 1); fin = avant;
+      essais.push(retire);
+    }
     if (pos < cur.length) essais.push(cur.slice(0, pos) + cur.slice(pos + 1));
     essais.push(cur.slice(0, pos) + "}" + cur.slice(pos), cur.slice(0, pos) + "]" + cur.slice(pos));
     let mieux = cur, mieuxPos = pos;

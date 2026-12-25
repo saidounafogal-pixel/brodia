@@ -16,3 +16,11 @@ describe("extractJson tolérant", () => {
     expect(reparerCrochets(t)).toBe(t);
   });
 });
+
+describe("paire de fermetures en trop", () => {
+  it("retire « ]} » doublé (cas réel BRD-011)", () => {
+    const t = '{"elements":[{"type":"groupe","trajets":[{"geometrie":{"segments":[1]},"largeur":1}]}]},{"type":"pose"}]}';
+    const j = extractJson(t) as { elements: unknown[] };
+    expect(j.elements.length).toBeGreaterThanOrEqual(1);
+  });
+});
