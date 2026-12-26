@@ -773,6 +773,13 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
       }catch(e){throw erreurEtape(e,"la reconstruction");}
       if(!j.atelier){if(!essai&&j.reprendre){indications="La première analyse n’a pas fourni de plan exploitable : utilise les contours, copies et symétries visibles.";continue;}throw Error(j.erreur || "La reconstruction n’a pas abouti.");}
       let candidat = lirePlanAtelier(j.atelier,W,H,mmParPx*e.cadrePx/W);
+      // Mode trace (banc d'essai interne, activé seulement par localStorage « brodia_trace ») :
+      // photo recadrée + dessin IA conservés pour travailler la correction hors ligne.
+      try{if(typeof localStorage!=="undefined"&&localStorage.getItem("brodia_trace")==="1"){
+        const im=e.cv.toDataURL("image/jpeg",0.95);
+        void fetch("/api/ia",{method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${await token()}`},
+          body:JSON.stringify({kind:"echec",moteur:"atelier",designId,erreur:`TRACE ${e.nom} essai ${essai}`,images:[{label:"trace",data:images[0]!.data}],plan:{W,H,mmCrop:mmParPx*e.cadrePx/W,nom:e.nom,plan:candidat,photo:im}})}).catch(()=>{});
+      }}catch{/* trace facultative */}
       let mimetisme:InfoMimetisme|undefined;
       onEtape({message:"Calque intelligent : mesure des contours sur la photo…",progression});
       await pause();

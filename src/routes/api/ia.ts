@@ -129,7 +129,7 @@ export const Route = createFileRoute("/api/ia")({
           const designId = String(body.designId ?? "");
           const { data: d } = await supabaseAdmin.from("designs").select("id,user_id").eq("id", designId).maybeSingle();
           if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });
-          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "echec", model: "client", input_tokens: 0, output_tokens: 0, ok: false, error: String(body.erreur ?? "").slice(0, 500), reponse: JSON.stringify(body.plan ?? null).slice(0, 400000) } as never);
+          await supabaseAdmin.from("ai_calls").insert({ user_id: user.userId, design_id: designId, kind: "echec", model: "client", input_tokens: 0, output_tokens: 0, ok: false, error: String(body.erreur ?? "").slice(0, 500), reponse: JSON.stringify(body.plan ?? null).slice(0, 900000) } as never);
           return Response.json({ ok: true });
         }
         const images = (Array.isArray(body.images)?body.images:[]).filter((i) => typeof i?.data === "string" && i.data.length > 100).slice(0, 4);
