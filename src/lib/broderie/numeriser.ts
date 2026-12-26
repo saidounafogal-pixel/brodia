@@ -119,12 +119,12 @@ export function aLaBonneTaille(photo: HTMLCanvasElement, largeurCm: number): HTM
 /** L'IA repère la broderie sur la photo (vêtement entier, mannequin…) et on recadre dessus. */
 /** Un emplacement du vêtement (devant, manche gauche…) : sa photo recadrée et les cadres de ses motifs. */
 export type Emplacement = { nom: string; cv: HTMLCanvasElement; zones: [number, number, number, number][]; largeurPx: number; cadrePx: number };
-const ORDRE_EMPLACEMENTS = ["devant", "devant_gauche", "devant_droit", "poitrine", "col", "manche_gauche", "manche_droite", "dos", "autre"];
-export const NOMS_EMPLACEMENTS: Record<string, string> = { methode_gpt: "Fiche GPT", methode_claude: "Fiche Claude", devant: "Devant", devant_gauche: "Devant gauche", devant_droit: "Devant droit", poitrine: "Poitrine", col: "Col", manche_gauche: "Manche gauche", manche_droite: "Manche droite", dos: "Dos", autre: "Autre" };
+const ORDRE_EMPLACEMENTS = ["devant", "devant_gauche", "devant_droit", "poche_poitrine", "poitrine", "col", "manche_gauche", "manche_droite", "dos", "poche_cote", "autre"];
+export const NOMS_EMPLACEMENTS: Record<string, string> = { methode_gpt: "Fiche GPT", methode_claude: "Fiche Claude", devant: "Devant", devant_gauche: "Devant gauche", devant_droit: "Devant droit", poche_poitrine: "Poche poitrine", poche_cote: "Poche de côté", poitrine: "Poitrine", col: "Col", manche_gauche: "Manche gauche", manche_droite: "Manche droite", dos: "Dos", autre: "Autre" };
 
 /** L'IA repère chaque broderie et son emplacement sur le vêtement ; un recadrage par emplacement
  *  (chaque emplacement se brode dans son propre cadre de machine). */
-async function reperer(photo: HTMLCanvasElement, atelier = false): Promise<Emplacement[]> {
+async function reperer(photo: HTMLCanvasElement, atelier = false, inclurePoches = false): Promise<Emplacement[]> {
   const W = photo.width, H = photo.height;
   const tout: Emplacement[] = [{ nom: "devant", cv: photo, zones: [], largeurPx: W, cadrePx: W }];
   try {
@@ -134,11 +134,18 @@ async function reperer(photo: HTMLCanvasElement, atelier = false): Promise<Empla
       body: JSON.stringify({ kind: "localiser", ...(atelier ? { moteur: "atelier" } : {}), images: [{ label: "Photo :", data: jpegBase64(photo, 0.85) }] }),
     });
     if (!r.ok) {if(atelier)throw Error((await r.json().catch(()=>({}))).error??"Repérage temporairement indisponible.");return tout;}
-    const { motifs } = (await r.json()) as { motifs?: { nom?: string; emplacement?: string; poche?: boolean; box_2d?: number[] }[] };
+    const { motifs } = (await r.json()) as { motifs?: { nom?: string; emplacement?: string; poche?: unknown; box_2d?: number[] }[] };
     const valides = (motifs ?? []).filter((m) => Array.isArray(m.box_2d) && m.box_2d.length === 4 && m.box_2d.every((v) => Number.isFinite(v)));
-    // Protocole : poches exclues par défaut (petit motif à part, brodé séparément si le client le demande).
-    const sansPoches = valides.filter((m) => m.poche !== true && !/\bpoches?\b|pocket/i.test(String(m.nom ?? "")));
-    const ok = sansPoches.length ? sansPoches : valides;
+    // Poches : pièce de tissu à part, donc toujours dans son propre cadre. Poche poitrine brodée : gardée.
+    // Poche de côté : exclue par défaut (protocole), gardée si l'utilisateur coche « Inclure les poches de côté ».
+    for (const m of valides) {
+      const p = String(m.poche ?? "").toLowerCase(), nom = String(m.nom ?? "");
+      const cote = p === "cote" || p === "côté" || p === "true" || (/\bpoches?\b|pocket/i.test(nom) && /c[oô]t[eé]|lat[eé]ral|hanche|ourlet/i.test(nom));
+      const poitrine = !cote && (p === "poitrine" || m.emplacement === "poche_poitrine" || /\bpoches?\b|pocket/i.test(nom));
+      if (cote) m.emplacement = "poche_cote"; else if (poitrine) m.emplacement = "poche_poitrine";
+    }
+    const sansCote = valides.filter((m) => inclurePoches || m.emplacement !== "poche_cote");
+    const ok = sansCote.length ? sansCote : valides;
     if (!ok.length) return tout;
     const groupes = new Map<string, typeof ok>();
     for (const m of ok) {
@@ -399,12 +406,12 @@ async function dessinValide(designId: string, cv: HTMLCanvasElement, nom: string
   return null;
 }
 
-export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string, valider?: Validation, moteur?: MoteurNumerisation): Promise<Resultat> {
+export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: number, titre: string, onEtape: (e: Etape) => void, tissu?: string, valider?: Validation, moteur?: MoteurNumerisation, inclurePoches = false): Promise<Resultat> {
   // 1. L'IA repère la broderie : on ne garde que le motif (pas le vêtement, le mannequin, le fond)
   onEtape({ message: "L'IA repère la broderie sur la photo…", progression: 0.05 });
   const atelier = moteurDepuisAdresse("") === "atelier"; // aucun choix client ne réactive le moteur archivé
   if (atelier && !valider) throw Error("La validation du dessin est obligatoire.");
-  const emplacements = await reperer(photoEntiere, atelier);
+  const emplacements = await reperer(photoEntiere, atelier, inclurePoches);
   const principal = emplacements[0]!;
   const photo0 = principal.cv;
   let zones = principal.zones;

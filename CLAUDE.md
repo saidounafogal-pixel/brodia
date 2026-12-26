@@ -176,7 +176,7 @@ La vision complète du fondateur est dans `docs/VISION_SAAS_ATELIERS.md` : SaaS 
 ## 13. Numérisation et publication (protocole du 16 décembre 2026)
 Le protocole complet est dans `docs/PROTOCOLE_NUMERISATION.md` et s'applique à chaque nouvelle image (déclencheur : « On continue avec ça »). Points permanents :
 - Références : ChatGPT prend les impaires à partir de BRD-021, Claude les paires à partir de BRD-022. Toujours vérifier dans Supabase qu'une référence est libre ; ne jamais remplacer un modèle existant sans accord, une correction garde sa référence.
-- Reconstruction géométrique (Bézier, arcs, symétries), pas de conversion pixel à pixel ; poches exclues par défaut ; encolure choisie au cas par cas (BRD-019 col circulaire complet, BRD-020 col avant semi-arrondi).
+- Reconstruction géométrique (Bézier, arcs, symétries), pas de conversion pixel à pixel ; poche poitrine brodée numérisée dans son propre cadre, poches de côté exclues par défaut (case « Broder aussi les poches de côté », décision du fondateur du 26 décembre 2026) ; encolure choisie au cas par cas (BRD-019 col circulaire complet, BRD-020 col avant semi-arrondi).
 - Satin, tatami, point de marche selon les zones ; sous-couches ; points d'arrêt avant chaque coupe ; pas de fil de liaison visible.
 - Vrais fichiers DST et EXP, décodés et comparés ; aperçu généré depuis les points décodés ; boucle d'autocorrection avant présentation.
 - Motif trop grand : fichier complet plus sections avec placement.json.

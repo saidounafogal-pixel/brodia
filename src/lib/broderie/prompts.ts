@@ -123,10 +123,15 @@ Sur les boubous, l'encolure, la patte de boutonnage et le plastron sont très so
 Ce qui N'EST PAS de la broderie : le tissu lui-même, les coutures, plis, poches et leurs passepoils, les boutons, un col en tissu uni sans fil, le mannequin, la personne, le pantalon, le fond, les accessoires, les logos et étiquettes de la marque.
 Cherche PARTOUT : devant (poitrine, ventre, plastron), manches et avant-bras, épaules, dos, bas du vêtement. Une bande brodée le long d'une manche est un motif à part entière.
 Pour chaque motif, indique son emplacement sur le vêtement (chaque emplacement se brode dans son propre cadre de machine) :
-"devant" (poitrine, ventre, plastron, bas du devant), "devant_gauche" et "devant_droit", "manche_gauche" et "manche_droite" (gauche/droite DE L'IMAGE), "dos", "col" (seulement si des motifs en fil sont brodés sur le col), "autre".
+"devant" (poitrine, ventre, plastron, patte de boutonnage, bas du devant), "devant_gauche" et "devant_droit", "poche_poitrine", "manche_gauche" et "manche_droite" (gauche/droite DE L'IMAGE), "dos", "col" (seulement si des motifs en fil sont brodés sur le col), "autre".
 Règle générale des pièces : une broderie se brode sur UNE pièce de tissu à la fois. Si des motifs sont séparés par une ouverture, une patte de boutonnage, une fermeture ou une couture qui sépare deux pièces (chemise ou veste ouverte devant, gilet, caftan ouvert), chaque pièce est un emplacement à part ("devant_gauche", "devant_droit"). Un boubou ou une tunique d'une seule pièce devant reste "devant".
 Une broderie qui descend du plastron (grappes, rosaces, médaillons, pendentifs, pointes, chaînettes accrochés en dessous) fait partie du MÊME motif que le plastron : son cadre va jusqu'au dernier élément brodé, même loin vers le bas. Ne coupe jamais une composition en morceaux.
-Les broderies posées sur une POCHE (petit motif isolé sur le côté, à hauteur de la main ou de la hanche, souvent sur une poche plaquée ou à côté d'une ouverture de poche) sont marquées "poche": true.
+Poches : une poche est une pièce de tissu à part, brodée dans son propre cadre.
+- Motif brodé sur une poche de POITRINE (en haut du devant, souvent assortie à la patte de boutonnage, ou carré/rectangle de motif à côté d'une bande verticale sur une planche de modèle) : emplacement "poche_poitrine", "poche": "poitrine". C'est une vraie broderie, relève-la toujours.
+- Motif brodé sur une poche de CÔTÉ ou de hanche (à hauteur de la main, près de l'ourlet ou d'une ouverture latérale) : "poche": "cote".
+- Une poche en tissu uni sans fil brodé (seulement couture ou passepoil) n'est pas un motif.
+- Tout autre motif : "poche": false.
+Planche de modèle (motifs brodés seuls sur fond uni, sans vêtement) : la bande verticale est la patte de boutonnage (emplacement "devant"), le motif en forme de poche est "poche_poitrine". Les filets fins qui dessinent seulement le contour de la pièce, le logo et le filigrane du vendeur ne sont pas des motifs.
 Réponds uniquement en JSON : {"motifs": [{"nom": "description courte en français", "emplacement": "devant", "poche": false, "box_2d": [ymin, xmin, ymax, xmax]}]}
 Coordonnées normalisées de 0 à 1000 (0,0 = haut gauche de l'image). Un cadre par motif distinct, au plus près du motif mais sans jamais le couper. Liste vide si aucune broderie.`;
 

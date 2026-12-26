@@ -31,6 +31,7 @@ function Numeriser() {
   const [titre, setTitre] = useState("");
   const [erreur, setErreur] = useState<string | null>(null);
   const [tissu, setTissu] = useState(tissuMemorise);
+  const [pochesCote, setPochesCote] = useState(false);
   const [etape, setEtape] = useState<Etape | null>(null);
   const [res, setRes] = useState<Resultat | null>(null);
   const [aValider, setAValider] = useState<{ photo: string; dessin: string; nom: string; mimetisme?: InfoMimetisme; repondre: (r: "dessin" | "photo" | "refaire") => void } | null>(null);
@@ -56,7 +57,7 @@ function Numeriser() {
     try {
       const nomAuto = `Broderie du ${new Date().toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
       if (!titre.trim()) setTitre(nomAuto);
-      const r = await numeriser(photo, largeur, titre.trim() || nomAuto, setEtape, tissu, valider, moteur);
+      const r = await numeriser(photo, largeur, titre.trim() || nomAuto, setEtape, tissu, valider, moteur, pochesCote);
       setRes(r);
       toast.success("Votre fichier est prêt !");
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -109,6 +110,10 @@ function Numeriser() {
           <div className="mt-1 flex justify-between text-xs text-muted-foreground"><span>Poche 4 cm</span><span>Plastron 35 cm</span></div>
         </div>
         <ChoixTissu valeur={tissu} onChange={setTissu} />
+        <label className="flex items-start gap-3 rounded-2xl border border-border bg-card p-4 text-sm">
+          <input type="checkbox" checked={pochesCote} onChange={(e) => setPochesCote(e.target.checked)} className="mt-0.5 h-5 w-5 accent-[var(--gold)]" />
+          <span><span className="font-semibold">Broder aussi les poches de côté</span><span className="mt-0.5 block text-xs text-muted-foreground">La poche poitrine brodée est toujours numérisée, dans son propre fichier.</span></span>
+        </label>
       </div>
 
       {erreur && <p role="alert" className="rounded-2xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">Le fichier n'a pas pu être créé : {erreur}</p>}
