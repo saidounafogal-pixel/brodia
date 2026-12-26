@@ -15,6 +15,12 @@ export type ResultatGrille = {
   nettete: [number, number];
   /** part des pixels de fil situés dans une case retenue */
   couverture: number;
+  /** pixels couverts par les briques retenues (1 = brique) */
+  masque: Uint8Array;
+  /** écart de remplissage entre cases pleines et cases touchées mais vides (grille bien calée : grand) */
+  contraste: number;
+  /** part de cases touchées par le fil sans être pleines */
+  ambigues: number;
   fond: string;
 };
 
@@ -80,6 +86,10 @@ function periode(L: Float32Array, m: Uint8Array, w: number, h: number, axeX: boo
     if (v > bv + 1e-9) { bv = v; best = p; }
   }
   if (!best) return { p: 0, force: 0 };
+  // sous-multiple : un motif « rang de perles + rang vide » a une période double de celle des perles ;
+  // si la moitié (ou le tiers) de la période est encore nettement périodique, c'est la vraie taille des briques.
+  const scoreDe = (p: number) => { let s1 = 0, s2 = 0, k = 0; for (let j = 1; (j + 0.5) * p <= maxLag; j++) { const a = lire(j * p), c = lire((j + 0.5) * p); if (Number.isNaN(a) || Number.isNaN(c)) break; s1 += a; s2 += c; k++; } return k >= 2 ? (s1 - s2) / k : -Infinity; };
+  for (const div of [2, 3]) { const p = best / div; if (p >= 2.5 && scoreDe(p) >= 0.5 * bv) return { p, force: scoreDe(p) }; }
   return { p: best, force: Math.max(0, bv) };
 }
 
@@ -165,6 +175,8 @@ export function calquerGrille(px: Uint8ClampedArray | Uint8Array, w: number, h: 
   const ox = origine(L, m, w, h, px_.p, true, signe), oy = origine(L, m, w, h, py_.p, false, signe);
   const elements: Plan["elements"] = [];
   let couverts = 0;
+  const masqueB = new Uint8Array(N);
+  let sPlein = 0, nPlein = 0, sVide = 0, nVide = 0;
   const marge = 0.2;
   for (let y = oy - py_.p; y < h; y += py_.p) for (let x = ox - px_.p; x < w; x += px_.p) {
     const x0 = Math.max(0, Math.ceil(x + px_.p * marge)), x1 = Math.min(w - 1, Math.floor(x + px_.p * (1 - marge)));
@@ -175,6 +187,7 @@ export function calquerGrille(px: Uint8ClampedArray | Uint8Array, w: number, h: 
       const i = yy * w + xx; tot++;
       if (m[i]) { fil++; const k = i * 4; c[0] += px[k]!; c[1] += px[k + 1]!; c[2] += px[k + 2]!; }
     }
+    if (tot && fil) { const f = fil / tot; if (f >= 0.5) { sPlein += f; nPlein++; } else { sVide += f; nVide++; } }
     if (!tot || fil / tot < 0.5) continue;
     const cx = x + px_.p / 2, cy = y + py_.p / 2, demi = px_.p * 0.42;
     // brique : petite colonne satin horizontale (piqûres verticales), joints conservés entre les cases
@@ -182,18 +195,21 @@ export function calquerGrille(px: Uint8ClampedArray | Uint8Array, w: number, h: 
       atelier: { mode: "satin", groupe: "brique" } } as unknown as Plan["elements"][number]);
     // pixels de fil de la case entière, pour la couverture
     for (let yy = Math.max(0, Math.floor(y)); yy < Math.min(h, Math.ceil(y + py_.p)); yy++)
-      for (let xx = Math.max(0, Math.floor(x)); xx < Math.min(w, Math.ceil(x + px_.p)); xx++) if (m[yy * w + xx]) couverts++;
+      for (let xx = Math.max(0, Math.floor(x)); xx < Math.min(w, Math.ceil(x + px_.p)); xx++) { masqueB[yy * w + xx] = 1; if (m[yy * w + xx]) couverts++; }
   }
   if (elements.length < 30) return null;
+  // grille mal calée : beaucoup de cases à moitié pleines (le fil chevauche les joints supposés)
+  const contraste = sPlein / Math.max(1, nPlein) - sVide / Math.max(1, nVide);
+  const ambigues = nVide / Math.max(1, nPlein + nVide);
   regrouperCouleurs(elements);
   return {
     plan: { fabric: hex(fond), moteur: "atelier", elements },
     pas: [px_.p, py_.p], origine: [ox, oy], cases: elements.length,
-    nettete: [px_.force, py_.force], couverture: couverts / nFil, fond: hex(fond),
+    nettete: [px_.force, py_.force], couverture: couverts / nFil, fond: hex(fond), masque: masqueB, contraste, ambigues,
   };
 }
 
 /** Le calque par grille est fiable : grille nette sur les deux axes et presque tout le fil tombe dans des cases. */
 export function grilleFiable(r: ResultatGrille | null): r is ResultatGrille {
-  return !!r && Math.min(r.nettete[0], r.nettete[1]) >= 0.06 && Math.max(r.nettete[0], r.nettete[1]) >= 0.12 && r.couverture >= 0.8 && r.cases >= 40;
+  return !!r && Math.min(r.nettete[0], r.nettete[1]) >= 0.06 && Math.max(r.nettete[0], r.nettete[1]) >= 0.12 && r.couverture >= 0.8 && r.cases >= 40 && r.contraste >= 0.55;
 }

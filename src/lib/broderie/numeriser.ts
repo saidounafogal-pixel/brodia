@@ -9,7 +9,8 @@ import { chargerPolices } from "./fonts";
 import { lirePlanAtelier, dessinAtelier } from "./atelier";
 import { ajusterMimetisme, type InfoMimetisme } from "./mimetisme";
 import { correctionUtile } from "./politique-atelier";
-import { calquerGrille, grilleFiable } from "./calque-grille";
+import { calquerUniversel } from "./calque-universel";
+import { recouvrement } from "./mimetisme-masque";
 import { ameliorerPixels, erreurEtape } from "./photo-adaptative";
 import { moteurDepuisAdresse, type MoteurNumerisation } from "./import-test";
 import { diagnostiquer } from "./analyse";
@@ -124,6 +125,8 @@ const ORDRE_EMPLACEMENTS = ["devant", "devant_gauche", "devant_droit", "poche_po
 export const NOMS_EMPLACEMENTS: Record<string, string> = { methode_gpt: "Fiche GPT", methode_claude: "Fiche Claude", devant: "Devant", devant_gauche: "Devant gauche", devant_droit: "Devant droit", poche_poitrine: "Poche poitrine", poche_cote: "Poche de côté", poitrine: "Poitrine", col: "Col", manche_gauche: "Manche gauche", manche_droite: "Manche droite", dos: "Dos", autre: "Autre" };
 
 export const COUVERTURE_MIN = 0.55;
+/** Fidélité (Dice fil photo / dessin) à partir de laquelle le calque exact est proposé sans appel IA. */
+export const CALQUE_SUFFISANT = 0.8;
 
 /** Pièces d'un même vêtement : chaque couleur proche d'une bobine déjà utilisée (pièce précédente) prend
  *  cette bobine. L'IA voit souvent la même broderie plus grise ou plus foncée d'une pièce à l'autre (éclairage). */
@@ -725,18 +728,24 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     let plan: Plan | null = null;
     const images=vuesAtelier(e.cv);
     let indications="";
-    // Calque des briques (point de croix, motifs pixelisés) : relevé exact case par case, sans dessin IA.
-    // Utilisé seulement si la grille est nette ; sinon, ou si le dessin est refusé, l'IA dessine comme avant.
-    const grille=(()=>{try{const d=e.cv.getContext("2d")!.getImageData(0,0,W,H);return calquerGrille(d.data,W,H);}catch{return null;}})();
-    if(grilleFiable(grille)){
-      onEtape({message:"Calque des briques : relevé case par case sur la photo…",progression});
+    // Calque exact (briques, remplissages, satins, pétales) : relevé sur la photo, instantané, sans IA.
+    // Sa fidélité est mesurée contre la photo ; s'il suffit, il est proposé directement (aucun appel IA).
+    // Sinon l'IA dessine, et le plus fidèle des deux est proposé au tailleur.
+    const mmCrop=mmParPx*e.cadrePx/W;
+    const calque=(()=>{try{const d=e.cv.getContext("2d")!.getImageData(0,0,W,H);return calquerUniversel(d.data,W,H,{mmParPx:mmCrop});}catch(err){console.warn("Calque indisponible",err);return null;}})();
+    const masquePhoto=calque?Uint8Array.from(calque.etiquettes,v=>v?1:0):null;
+    const fidelite=(pl:Plan)=>{if(!masquePhoto)return 0;try{const d=dessinAtelier(pl,W,H,true).getContext("2d")!.getImageData(0,0,W,H).data;const m=new Uint8Array(W*H);for(let k=0;k<m.length;k++)m[k]=d[k*4+3]!>=96?1:0;return recouvrement(masquePhoto,m).score;}catch{return 0;}};
+    const scoreCalque=calque?fidelite(calque.plan):0;
+    let calqueRefuse=false;
+    if(calque&&scoreCalque>=CALQUE_SUFFISANT){
+      onEtape({message:"Calque exact de la broderie sur la photo…",progression});
       await pause();
       let mimetisme:InfoMimetisme|undefined;
-      try{mimetisme=ajusterMimetisme(e.cv,grille.plan).info;}catch{/* mesure facultative */}
-      const reponse=await valider(e.cv,dessinAtelier(grille.plan,W,H),e.nom,mimetisme);
-      if(reponse==="dessin")plan=grille.plan;
+      try{mimetisme=ajusterMimetisme(e.cv,calque.plan).info;}catch{/* mesure facultative */}
+      const reponse=await valider(e.cv,dessinAtelier(calque.plan,W,H),e.nom,mimetisme);
+      if(reponse==="dessin")plan=calque.plan;
       else if(reponse==="photo")throw Error("Dessin refusé. Aucun fichier fabriqué.");
-      else indications="Le client a refusé le calque automatique des briques : dessine le motif fidèlement, zones pleines en tatami suivant les marches.";
+      else{calqueRefuse=true;indications="Le client a refusé le calque automatique : dessine le motif fidèlement.";}
     }
     if(!plan){
     // Étape « comprendre avant de dessiner » : inventaire écrit des éléments, transmis ensuite au dessin.
@@ -781,9 +790,13 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
           continue;
         }
       }
+      // le plus fidèle des deux (dessin IA ou calque exact) est proposé
+      let aValider=dessin;
+      if(calque&&!calqueRefuse&&scoreCalque>fidelite(candidat)+0.03){candidat=calque.plan;aValider=dessinAtelier(candidat,W,H);try{mimetisme=ajusterMimetisme(e.cv,candidat).info;}catch{/* facultatif */}}
       onEtape({message:"Validez la reconstruction du motif…",progression});
-      const reponse = await valider(e.cv,dessin,e.nom,mimetisme);
+      const reponse = await valider(e.cv,aValider,e.nom,mimetisme);
       if(reponse === "dessin"){ plan = candidat; break; }
+      if(calque&&candidat===calque.plan)calqueRefuse=true;
       if(reponse === "photo") throw Error("Dessin refusé. Aucun fichier fabriqué.");
       indications="Le client souhaite un dessin plus fidèle. Vérifie la forme exacte, les épaisseurs, les courbures, les écarts entre contours et le nombre des détails, notamment les répétitions. Ne stylise pas le motif.";
     }
