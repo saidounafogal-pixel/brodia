@@ -7,7 +7,7 @@ import type { Pt } from "./geom";
 import { corridorPlan, coupeFil, estFil, gainSuffisant, mesureFiable, recouvrement, rgb } from "./mimetisme-masque";
 type Box=[number,number,number,number];
 type Ajustement={dx:number;dy:number;sx:number;sy:number;epaisseur:number};
-export type InfoMimetisme={calque:string;ecarts?:string;avant?:number;apres?:number;fiable:boolean;ajustements:number};
+export type InfoMimetisme={calque:string;ecarts?:string;avant?:number;apres?:number;fiable:boolean;ajustements:number;couverture?:number};
 const identite:Ajustement={dx:0,dy:0,sx:1,sy:1,epaisseur:1};
 const canvas=(w:number,h:number)=>{const c=document.createElement("canvas");c.width=w;c.height=h;return c;};
 function pixels(c:HTMLCanvasElement){return c.getContext("2d")!.getImageData(0,0,c.width,c.height).data;}
@@ -49,7 +49,8 @@ export function ajusterMimetisme(photo:HTMLCanvasElement,initial:Plan):{plan:Pla
   const original=canvas(w,h);original.getContext("2d")!.drawImage(photo,0,0,w,h);
   const p=pixels(original),m0=masque(c0),b=limites(m0,w,h);
   const calque=()=>dessinAtelier(plan,W,H,true).toDataURL("image/png");
-  const neutre=()=>({plan,info:{calque:calque(),fiable:false,ajustements:0}});
+  let couverture:number|undefined;
+  const neutre=()=>({plan,info:{calque:calque(),fiable:false,ajustements:0,...(couverture===undefined?{}:{couverture})}});
   if(!b)return neutre();
   const marge=Math.max(5,Math.round(Math.max(w,h)*.025));
   const [x0,y0,x1,y1]=[Math.max(0,b[0]-marge),Math.max(0,b[1]-marge),Math.min(w-1,b[2]+marge),Math.min(h-1,b[3]+marge)];
@@ -70,6 +71,15 @@ export function ajusterMimetisme(photo:HTMLCanvasElement,initial:Plan):{plan:Pla
   const corridor=corridorPlan(m0,w,h);
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
     const i=y*w+x,k=i*4;cible[i]=corridor[i]&&estFil([p[k]!,p[k+1]!,p[k+2]!],fond,fils)?1:0;
+  }
+  // Couverture : part du fil visible sur toute la zone du motif (pas seulement près des traits) que le dessin
+  // recouvre. Un dessin en simples contours d'un motif plein (point de croix, remplissages) tombe sous 55 %.
+  {
+    const tout=new Uint8Array(w*h);
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const i=y*w+x,k=i*4;tout[i]=estFil([p[k]!,p[k+1]!,p[k+2]!],fond,fils)?1:0;}
+    const epais=dilater(m0,w,h,Math.max(1,Math.round(Math.max(w,h)*.004)));
+    const r=recouvrement(tout,epais);
+    if(r.photo>=60)couverture=r.commun/r.photo;
   }
   const avant=recouvrement(cible,m0);
   if(!mesureFiable(avant))return neutre();
@@ -205,5 +215,12 @@ export function ajusterMimetisme(photo:HTMLCanvasElement,initial:Plan):{plan:Pla
     for(let j=0;j<3;j++)im.data[k+j]=Math.round(.25*im.data[k+j]!+.75*col[j]!);
   }
   g.putImageData(im,0,0);
-  return {plan,info:{calque:calque(),ecarts:carte.toDataURL("image/png"),avant:avant.score,apres:apres.score,fiable:true,ajustements}};
+  return {plan,info:{calque:calque(),ecarts:carte.toDataURL("image/png"),avant:avant.score,apres:apres.score,fiable:true,ajustements,...(couverture===undefined?{}:{couverture})}};
+}
+
+function dilater(m:Uint8Array,w:number,h:number,r:number):Uint8Array{
+  const a=new Uint8Array(m.length),o=new Uint8Array(m.length);
+  for(let y=0;y<h;y++){let last=-1e9;for(let x=0;x<w;x++){if(m[y*w+x])last=x;if(x-last<=r)a[y*w+x]=1;}last=1e9;for(let x=w-1;x>=0;x--){if(m[y*w+x])last=x;if(last-x<=r)a[y*w+x]=1;}}
+  for(let x=0;x<w;x++){let last=-1e9;for(let y=0;y<h;y++){if(a[y*w+x])last=y;if(y-last<=r)o[y*w+x]=1;}last=1e9;for(let y=h-1;y>=0;y--){if(a[y*w+x])last=y;if(last-y<=r)o[y*w+x]=1;}}
+  return o;
 }

@@ -122,6 +122,8 @@ export type Emplacement = { nom: string; cv: HTMLCanvasElement; zones: [number, 
 const ORDRE_EMPLACEMENTS = ["devant", "devant_gauche", "devant_droit", "poche_poitrine", "poitrine", "col", "manche_gauche", "manche_droite", "dos", "poche_cote", "autre"];
 export const NOMS_EMPLACEMENTS: Record<string, string> = { methode_gpt: "Fiche GPT", methode_claude: "Fiche Claude", devant: "Devant", devant_gauche: "Devant gauche", devant_droit: "Devant droit", poche_poitrine: "Poche poitrine", poche_cote: "Poche de côté", poitrine: "Poitrine", col: "Col", manche_gauche: "Manche gauche", manche_droite: "Manche droite", dos: "Dos", autre: "Autre" };
 
+export const COUVERTURE_MIN = 0.55;
+
 /** Pièces d'un même vêtement : chaque couleur proche d'une bobine déjà utilisée (pièce précédente) prend
  *  cette bobine. L'IA voit souvent la même broderie plus grise ou plus foncée d'une pièce à l'autre (éclairage). */
 function labFil(h: string) {
@@ -758,6 +760,11 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
         onEtape({message:"Vérification de la fidélité du dessin…",progression});
         const audit=await controler(designId,e.cv,dessin,true,true);
         if(correctionUtile(audit?.note,audit?.photo_suffisante)){indications=(audit?.defauts??[]).join("; ").slice(0,800)||"Vérifie les contours et motifs répétés dans les zones moins lisibles.";continue;}
+        // Mesure objective : trop de fil visible sur la photo n'est pas recouvert par le dessin.
+        if(typeof mimetisme?.couverture==="number"&&mimetisme.couverture<COUVERTURE_MIN){
+          indications=`Le dessin ne recouvre que ${Math.round(mimetisme.couverture*100)} % du fil visible sur la photo. Les zones PLEINES de la photo (remplissages, point de croix, motifs faits de petits carrés en escalier, bandes larges) doivent être des surfaces tatami fermées qui couvrent toute la zone, en suivant exactement ses marches, avec des trous pour les vides ; jamais un simple contour. Vérifie aussi qu'aucun motif n'a été oublié et que le cadre est à sa vraie position.`;
+          continue;
+        }
       }
       onEtape({message:"Validez la reconstruction du motif…",progression});
       const reponse = await valider(e.cv,dessin,e.nom,mimetisme);
