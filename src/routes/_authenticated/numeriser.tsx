@@ -103,11 +103,11 @@ function Numeriser() {
         </label>
         <div>
           <div className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-sm font-semibold"><Ruler className="h-4 w-4 text-primary" />Largeur sur le vêtement</span>
+            <span className="flex items-center gap-2 text-sm font-semibold"><Ruler className="h-4 w-4 text-primary" />Largeur de la plus grande pièce brodée</span>
             <span className="rounded-lg bg-primary/15 px-2.5 py-1 font-display text-lg font-bold text-primary">{largeur} cm</span>
           </div>
-          <input type="range" min={4} max={35} step={0.5} value={largeur} onChange={(e) => setLargeur(Number(e.target.value))} className="mt-3 w-full accent-[var(--gold)]" />
-          <div className="mt-1 flex justify-between text-xs text-muted-foreground"><span>Poche 4 cm</span><span>Plastron 35 cm</span></div>
+          <input type="range" min={3} max={35} step={0.5} value={largeur} onChange={(e) => setLargeur(Number(e.target.value))} className="mt-3 w-full accent-[var(--gold)]" />
+          <div className="mt-1 flex justify-between text-xs text-muted-foreground"><span>Poche ≈ 12 cm</span><span>Plastron ≈ 30 cm</span></div>
         </div>
         <ChoixTissu valeur={tissu} onChange={setTissu} />
         <label className="flex items-start gap-3 rounded-2xl border border-border bg-card p-4 text-sm">

@@ -122,6 +122,26 @@ export type Emplacement = { nom: string; cv: HTMLCanvasElement; zones: [number, 
 const ORDRE_EMPLACEMENTS = ["devant", "devant_gauche", "devant_droit", "poche_poitrine", "poitrine", "col", "manche_gauche", "manche_droite", "dos", "poche_cote", "autre"];
 export const NOMS_EMPLACEMENTS: Record<string, string> = { methode_gpt: "Fiche GPT", methode_claude: "Fiche Claude", devant: "Devant", devant_gauche: "Devant gauche", devant_droit: "Devant droit", poche_poitrine: "Poche poitrine", poche_cote: "Poche de côté", poitrine: "Poitrine", col: "Col", manche_gauche: "Manche gauche", manche_droite: "Manche droite", dos: "Dos", autre: "Autre" };
 
+/** Règle géométrique (le repérage confond souvent patte et poche) : une bande verticale étroite (patte de
+ *  boutonnage) et un bloc compact posé à côté sans la toucher sont deux pièces de tissu, donc deux cadres.
+ *  Le bloc devient la poche poitrine. */
+export function separerPattePoche(motifs: { emplacement?: string; box_2d?: number[] }[]) {
+  const devant = motifs.filter((m) => (m.emplacement ?? "devant") === "devant" && m.box_2d);
+  const bandes = devant.filter((m) => { const [a, b, c, d] = m.box_2d!; return (c! - a!) >= 4 * (d! - b!); });
+  for (const m of devant) {
+    if (bandes.includes(m)) continue;
+    const [a, b, c, d] = m.box_2d!, h = c! - a!, w = d! - b!;
+    if (!(w > 0 && h > 0 && h / w <= 2.2 && w / h <= 2.2)) continue;
+    const aCote = bandes.some((x) => {
+      const [xa, xb, xc, xd] = x.box_2d!;
+      const ecart = Math.max(b! - xd!, xb! - d!); // > 0 : séparés horizontalement
+      const recouvreV = Math.min(c!, xc!) - Math.max(a!, xa!);
+      return ecart > 0.15 * (xd! - xb!) + 5 && recouvreV > 0.5 * h && w > 1.5 * (xd! - xb!);
+    });
+    if (aCote) m.emplacement = "poche_poitrine";
+  }
+}
+
 /** L'IA repère chaque broderie et son emplacement sur le vêtement ; un recadrage par emplacement
  *  (chaque emplacement se brode dans son propre cadre de machine). */
 async function reperer(photo: HTMLCanvasElement, atelier = false, inclurePoches = false): Promise<Emplacement[]> {
@@ -144,6 +164,7 @@ async function reperer(photo: HTMLCanvasElement, atelier = false, inclurePoches 
       const poitrine = !cote && (p === "poitrine" || m.emplacement === "poche_poitrine" || /\bpoches?\b|pocket/i.test(nom));
       if (cote) m.emplacement = "poche_cote"; else if (poitrine) m.emplacement = "poche_poitrine";
     }
+    separerPattePoche(valides);
     const sansCote = valides.filter((m) => inclurePoches || m.emplacement !== "poche_cote");
     const ok = sansCote.length ? sansCote : valides;
     if (!ok.length) return tout;
@@ -417,7 +438,9 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
   let zones = principal.zones;
   // échelle commune : la largeur demandée est celle du motif principal ; les autres emplacements gardent
   // la même échelle (mm par pixel de la photo) pour être brodés à la bonne taille
-  const mmParPx = (largeurCm * 10) / Math.max(1, principal.largeurPx);
+  // La largeur saisie est celle de la plus grande pièce brodée (plastron, ou poche quand le devant n'est qu'une patte).
+  const reference = emplacements.reduce((x, e) => (e.largeurPx > x.largeurPx ? e : x), principal);
+  const mmParPx = (largeurCm * 10) / Math.max(1, reference.largeurPx);
   let cadreMm = mmParPx * principal.cadrePx; // largeur réelle du recadrage (motifs + marge)
   if(atelier&&valider){
     if(emplacements.length>6)throw Error("Plus de six emplacements : recadrez une partie du vêtement.");
@@ -660,7 +683,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
    try {
     const W = e.cv.width, H = e.cv.height;
     const progression = 0.24 + 0.58 * i / emplacements.length;
-    const largeurMm = i === 0 ? largeurCm * 10 : mmParPx * e.largeurPx;
+    const largeurMm = mmParPx * e.largeurPx; // échelle commune, calée sur la plus grande pièce
     let plan: Plan | null = null;
     const images=vuesAtelier(e.cv);
     let indications="";
