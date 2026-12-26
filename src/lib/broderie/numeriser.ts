@@ -10,6 +10,7 @@ import { lirePlanAtelier, dessinAtelier } from "./atelier";
 import { ajusterMimetisme, type InfoMimetisme } from "./mimetisme";
 import { correctionUtile } from "./politique-atelier";
 import { calquerUniversel } from "./calque-universel";
+import { recalerPlan } from "./recalage";
 import { recouvrement } from "./mimetisme-masque";
 import { ameliorerPixels, erreurEtape } from "./photo-adaptative";
 import { moteurDepuisAdresse, type MoteurNumerisation } from "./import-test";
@@ -780,6 +781,11 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
         void fetch("/api/ia",{method:"POST",headers:{"content-type":"application/json",authorization:`Bearer ${await token()}`},
           body:JSON.stringify({kind:"echec",moteur:"atelier",designId,erreur:`TRACE ${e.nom} essai ${essai}`,images:[{label:"trace",data:images[0]!.data}],plan:{W,H,mmCrop:mmParPx*e.cadrePx/W,nom:e.nom,plan:candidat,photo:im}})}).catch(()=>{});
       }}catch{/* trace facultative */}
+      // Recalage : chaque forme de l'IA est recalée sur la photo (épaisseur, longueur, position), même
+      // correction pour toutes les copies d'un motif. Aucune forme ajoutée ni retirée.
+      onEtape({message:"Recalage du dessin sur la photo…",progression});
+      await pause();
+      try{const d=e.cv.getContext("2d")!.getImageData(0,0,W,H);const rc=recalerPlan(candidat,d.data,W,H);if(rc)candidat=rc.plan;}catch(err){console.warn("Recalage indisponible",err);}
       let mimetisme:InfoMimetisme|undefined;
       onEtape({message:"Calque intelligent : mesure des contours sur la photo…",progression});
       await pause();
