@@ -125,8 +125,10 @@ const ORDRE_EMPLACEMENTS = ["devant", "devant_gauche", "devant_droit", "poche_po
 export const NOMS_EMPLACEMENTS: Record<string, string> = { methode_gpt: "Fiche GPT", methode_claude: "Fiche Claude", devant: "Devant", devant_gauche: "Devant gauche", devant_droit: "Devant droit", poche_poitrine: "Poche poitrine", poche_cote: "Poche de côté", poitrine: "Poitrine", col: "Col", manche_gauche: "Manche gauche", manche_droite: "Manche droite", dos: "Dos", autre: "Autre" };
 
 export const COUVERTURE_MIN = 0.55;
+/** Le calque ne remplace plus jamais le dessin IA tant qu'il n'est pas plus beau à l'œil. */
+const CALQUE_EN_CONCURRENCE = false;
 /** Fidélité (Dice fil photo / dessin) à partir de laquelle le calque exact est proposé sans appel IA. */
-export const CALQUE_SUFFISANT = 0.8;
+export const CALQUE_SUFFISANT = Number.POSITIVE_INFINITY; // désactivé : le dessin IA reste la base (décision du fondateur, 26/12)
 
 /** Pièces d'un même vêtement : chaque couleur proche d'une bobine déjà utilisée (pièce précédente) prend
  *  cette bobine. L'IA voit souvent la même broderie plus grise ou plus foncée d'une pièce à l'autre (éclairage). */
@@ -792,7 +794,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
       }
       // le plus fidèle des deux (dessin IA ou calque exact) est proposé
       let aValider=dessin;
-      if(calque&&!calqueRefuse&&scoreCalque>fidelite(candidat)+0.03){candidat=calque.plan;aValider=dessinAtelier(candidat,W,H);try{mimetisme=ajusterMimetisme(e.cv,candidat).info;}catch{/* facultatif */}}
+      if(CALQUE_EN_CONCURRENCE&&calque&&!calqueRefuse&&scoreCalque>fidelite(candidat)+0.03){candidat=calque.plan;aValider=dessinAtelier(candidat,W,H);try{mimetisme=ajusterMimetisme(e.cv,candidat).info;}catch{/* facultatif */}}
       onEtape({message:"Validez la reconstruction du motif…",progression});
       const reponse = await valider(e.cv,aValider,e.nom,mimetisme);
       if(reponse === "dessin"){ plan = candidat; break; }
