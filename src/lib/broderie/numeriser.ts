@@ -134,8 +134,11 @@ async function reperer(photo: HTMLCanvasElement, atelier = false): Promise<Empla
       body: JSON.stringify({ kind: "localiser", ...(atelier ? { moteur: "atelier" } : {}), images: [{ label: "Photo :", data: jpegBase64(photo, 0.85) }] }),
     });
     if (!r.ok) {if(atelier)throw Error((await r.json().catch(()=>({}))).error??"Repérage temporairement indisponible.");return tout;}
-    const { motifs } = (await r.json()) as { motifs?: { nom?: string; emplacement?: string; box_2d?: number[] }[] };
-    const ok = (motifs ?? []).filter((m) => Array.isArray(m.box_2d) && m.box_2d.length === 4 && m.box_2d.every((v) => Number.isFinite(v)));
+    const { motifs } = (await r.json()) as { motifs?: { nom?: string; emplacement?: string; poche?: boolean; box_2d?: number[] }[] };
+    const valides = (motifs ?? []).filter((m) => Array.isArray(m.box_2d) && m.box_2d.length === 4 && m.box_2d.every((v) => Number.isFinite(v)));
+    // Protocole : poches exclues par défaut (petit motif à part, brodé séparément si le client le demande).
+    const sansPoches = valides.filter((m) => m.poche !== true && !/\bpoches?\b|pocket/i.test(String(m.nom ?? "")));
+    const ok = sansPoches.length ? sansPoches : valides;
     if (!ok.length) return tout;
     const groupes = new Map<string, typeof ok>();
     for (const m of ok) {
