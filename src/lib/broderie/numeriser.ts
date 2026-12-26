@@ -9,6 +9,7 @@ import { chargerPolices } from "./fonts";
 import { lirePlanAtelier, dessinAtelier } from "./atelier";
 import { ajusterMimetisme, type InfoMimetisme } from "./mimetisme";
 import { correctionUtile } from "./politique-atelier";
+import { calquerGrille, grilleFiable } from "./calque-grille";
 import { ameliorerPixels, erreurEtape } from "./photo-adaptative";
 import { moteurDepuisAdresse, type MoteurNumerisation } from "./import-test";
 import { diagnostiquer } from "./analyse";
@@ -724,6 +725,20 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     let plan: Plan | null = null;
     const images=vuesAtelier(e.cv);
     let indications="";
+    // Calque des briques (point de croix, motifs pixelisés) : relevé exact case par case, sans dessin IA.
+    // Utilisé seulement si la grille est nette ; sinon, ou si le dessin est refusé, l'IA dessine comme avant.
+    const grille=(()=>{try{const d=e.cv.getContext("2d")!.getImageData(0,0,W,H);return calquerGrille(d.data,W,H);}catch{return null;}})();
+    if(grilleFiable(grille)){
+      onEtape({message:"Calque des briques : relevé case par case sur la photo…",progression});
+      await pause();
+      let mimetisme:InfoMimetisme|undefined;
+      try{mimetisme=ajusterMimetisme(e.cv,grille.plan).info;}catch{/* mesure facultative */}
+      const reponse=await valider(e.cv,dessinAtelier(grille.plan,W,H),e.nom,mimetisme);
+      if(reponse==="dessin")plan=grille.plan;
+      else if(reponse==="photo")throw Error("Dessin refusé. Aucun fichier fabriqué.");
+      else indications="Le client a refusé le calque automatique des briques : dessine le motif fidèlement, zones pleines en tatami suivant les marches.";
+    }
+    if(!plan){
     // Étape « comprendre avant de dessiner » : inventaire écrit des éléments, transmis ensuite au dessin.
     // Facultatif : en cas d'échec, le dessin se fait sans inventaire, comme avant.
     onEtape({message:"L'IA fait l'inventaire des éléments du motif…",progression});
@@ -771,6 +786,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
       if(reponse === "dessin"){ plan = candidat; break; }
       if(reponse === "photo") throw Error("Dessin refusé. Aucun fichier fabriqué.");
       indications="Le client souhaite un dessin plus fidèle. Vérifie la forme exacte, les épaisseurs, les courbures, les écarts entre contours et le nombre des détails, notamment les répétitions. Ne stylise pas le motif.";
+    }
     }
     if(!plan) throw Error("Le dessin n'a pas été validé. Aucun fichier fabriqué.");
     onEtape({message:"Calcul du satin, des remplissages et des points d'arrêt…",progression:progression+0.03});
