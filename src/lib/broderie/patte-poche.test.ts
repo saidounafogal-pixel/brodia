@@ -18,3 +18,18 @@ describe("separerPattePoche", () => {
     expect(m.map((x) => x.emplacement)).toEqual(["devant", "devant"]);
   });
 });
+
+import { assortirFils, ecartBobine } from "./numeriser";
+import type { Plan } from "./plan";
+describe("assortirFils (cas réel HD-16 : patte vue grise et foncée, poche vue blanche et claire)", () => {
+  it("le gris va au blanc, l'or foncé à l'or, pas de mélange or/blanc", () => {
+    expect(ecartBobine("#9d9c96", "#f1f0e9")).toBeLessThan(ecartBobine("#9d9c96", "#e69a3e"));
+    const plan = { elements: [{ type: "circle", color: "#9d9c96" }, { type: "circle", color: "#d58b35" }, { type: "circle", color: "#a9652b" }] } as unknown as Plan;
+    const r = assortirFils(plan, ["#e69a3e", "#f1f0e9"]).elements.map((e) => e.color);
+    expect(r).toEqual(["#f1f0e9", "#e69a3e", "#e69a3e"]);
+  });
+  it("une vraie couleur différente reste à part", () => {
+    const plan = { elements: [{ type: "circle", color: "#b01822" }] } as unknown as Plan;
+    expect(assortirFils(plan, ["#e69a3e", "#f1f0e9"]).elements[0]!.color).toBe("#b01822");
+  });
+});

@@ -122,6 +122,40 @@ export type Emplacement = { nom: string; cv: HTMLCanvasElement; zones: [number, 
 const ORDRE_EMPLACEMENTS = ["devant", "devant_gauche", "devant_droit", "poche_poitrine", "poitrine", "col", "manche_gauche", "manche_droite", "dos", "poche_cote", "autre"];
 export const NOMS_EMPLACEMENTS: Record<string, string> = { methode_gpt: "Fiche GPT", methode_claude: "Fiche Claude", devant: "Devant", devant_gauche: "Devant gauche", devant_droit: "Devant droit", poche_poitrine: "Poche poitrine", poche_cote: "Poche de côté", poitrine: "Poitrine", col: "Col", manche_gauche: "Manche gauche", manche_droite: "Manche droite", dos: "Dos", autre: "Autre" };
 
+/** Pièces d'un même vêtement : chaque couleur proche d'une bobine déjà utilisée (pièce précédente) prend
+ *  cette bobine. L'IA voit souvent la même broderie plus grise ou plus foncée d'une pièce à l'autre (éclairage). */
+function labFil(h: string) {
+  const c = [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  const X = (0.4124 * c[0]! + 0.3576 * c[1]! + 0.1805 * c[2]!) / 0.95047, Y = 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!, Z = (0.0193 * c[0]! + 0.1192 * c[1]! + 0.9505 * c[2]!) / 1.08883;
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))] as const;
+}
+/** Écart de teinte « même bobine sous un autre éclairage » : la luminosité compte peu, la teinte beaucoup. */
+export function ecartBobine(a: string, b: string) {
+  const x = labFil(a), y = labFil(b);
+  return Math.hypot(0.35 * (x[0] - y[0]), x[1] - y[1], x[2] - y[2]);
+}
+export function assortirFils(plan: Plan, palette: string[], seuil = 22): Plan {
+  // 1. dans la pièce : variantes d'éclairage d'une même bobine (seuil prudent, un vrai bicolore reste)
+  const compte = new Map<string, number>();
+  for (const el of plan.elements) { const c = el.color.toLowerCase(); compte.set(c, (compte.get(c) ?? 0) + 1); }
+  const refs: string[] = [], rep = new Map<string, string>();
+  for (const c of [...compte.keys()].sort((a, b) => compte.get(b)! - compte.get(a)!)) {
+    const r = /^#[0-9a-f]{6}$/.test(c) ? refs.find((x) => ecartBobine(x, c) < 12) : undefined;
+    if (r) rep.set(c, r); else { refs.push(c); rep.set(c, c); }
+  }
+  plan = { ...plan, elements: plan.elements.map((el) => ({ ...el, color: rep.get(el.color.toLowerCase()) ?? el.color })) as Plan["elements"] };
+  // 2. entre pièces : la bobine déjà utilisée sur une pièce précédente
+  if (!palette.length) return plan;
+  return { ...plan, elements: plan.elements.map((el) => {
+    const c = el.color.toLowerCase();
+    if (!/^#[0-9a-f]{6}$/.test(c) || palette.includes(c)) return el;
+    let best = "", d = Infinity;
+    for (const p of palette) { const x = ecartBobine(p, c); if (x < d) { d = x; best = p; } }
+    return d < seuil ? { ...el, color: best } : el;
+  }) as Plan["elements"] };
+}
+
 /** Règle géométrique (le repérage confond souvent patte et poche) : une bande verticale étroite (patte de
  *  boutonnage) et un bloc compact posé à côté sans la toucher sont deux pièces de tissu, donc deux cadres.
  *  Le bloc devient la poche poitrine. */
@@ -678,6 +712,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
   const fichiers: AutreEmplacement[] = [];
   let controle: Controle | null = null;
   const ignores:string[]=[];
+  const palette:string[]=[];
   for (const [i, e] of emplacements.entries()) {
    // Une zone secondaire (poche, manche…) qui échoue ne fait jamais perdre la zone principale déjà validée.
    try {
@@ -733,7 +768,9 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     if(!plan) throw Error("Le dessin n'a pas été validé. Aucun fichier fabriqué.");
     onEtape({message:"Calcul du satin, des remplissages et des points d'arrêt…",progression:progression+0.03});
     await pause();
-    const valide=plan;
+    // Mêmes bobines pour toutes les pièces d'un vêtement : la patte et la poche doivent être assorties.
+    const valide=assortirFils(plan,palette);
+    for(const el of valide.elements){const c=el.color.toLowerCase();if(!palette.includes(c))palette.push(c);}
     let f:Awaited<ReturnType<typeof fabriquer>>;
     try{
       f = await fabriquer(valide,largeurMm/10,titre,tissu);

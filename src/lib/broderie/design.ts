@@ -95,6 +95,7 @@ export class Design {
     const seq: number[] = [];
     let cur: string | null = null;
     let fin: Pt | null = null;
+    let traces: { path: Pt[]; r: number }[] = [];
     while (seq.length < n) {
       const avail: number[] = [];
       for (let k = 0; k < n; k++) if (!done.has(k) && [...preds[k]!].every((p) => done.has(p))) avail.push(k);
@@ -110,11 +111,22 @@ export class Design {
       if (memes.length && fin) {
         let bd = Infinity;
         let inv = false;
+        // Coût d'un raccord : sa longueur, presque nulle s'il repasse sur un trait de ce fil déjà brodé
+        // (invisible, sans coupe). Au-delà de 3 mm à découvert, le raccord coûte une coupe.
+        const recents = traces.slice(-40);
+        const cache = (a: Pt, b: Pt) => recents.length > 0 && resample([a, b], 0.5).every((p) => recents.some((t) => procheTrait(p, t)));
+        const cout = (p: Pt) => { const d = dist(fin!, p); return d <= 3 ? d : d < 25 && cache(fin!, p) ? d * 0.1 : d + 20; };
+        const options: [number, boolean, number][] = [];
         for (const a of memes) {
           const o = this.ops[a]!, b0 = o.blocks[0], i0 = o.inverse?.[0];
-          const d = b0 && b0[0] ? dist(fin, b0[0]) : Infinity, di = i0 && i0[0] ? dist(fin, i0[0]) : Infinity;
-          if (d < bd) { bd = d; k = a; inv = false; }
-          if (di < bd) { bd = di; k = a; inv = true; }
+          if (b0 && b0[0]) options.push([a, false, dist(fin, b0[0])]);
+          if (i0 && i0[0]) options.push([a, true, dist(fin, i0[0])]);
+        }
+        options.sort((x, y) => x[2] - y[2]);
+        for (const [a, iv] of options.slice(0, 12)) {
+          const o = this.ops[a]!, p0 = (iv ? o.inverse![0]! : o.blocks[0]!)[0]!;
+          const c = cout(p0);
+          if (c < bd) { bd = c; k = a; inv = iv; }
         }
         if (k !== undefined && inv) { const o = this.ops[k]!; [o.blocks, o.inverse] = [o.inverse!, o.blocks]; }
       } else k = memes[0];
@@ -139,7 +151,9 @@ export class Design {
         }
         k = avail.find((a) => this.ops[a]!.color === bestC)!;
       }
+      if (this.ops[k]!.color !== cur) traces = [];
       seq.push(k); done.add(k); cur = this.ops[k]!.color;
+      { const tr = this.ops[k]!.trait; if (tr) traces.push(tr); }
       const bl = this.ops[k]!.blocks; const lb = bl[bl.length - 1]; fin = lb && lb.length ? lb[lb.length - 1]! : fin;
     }
     this.ops = seq.map((k) => this.ops[k]!);
@@ -163,7 +177,25 @@ export class Design {
     let nVoyages = 0;
     let traits: { path: Pt[]; r: number }[] = []; // traits déjà brodés de la couleur en cours (on peut voyager le long)
     let couverts: Poly[] = []; // zones remplies de la couleur en cours (on peut voyager dessus sans que ça se voie)
-    for (const op of this.ops) {
+    // Wilcom : un déplacement peut aussi passer sous ce qui sera brodé PLUS TARD par-dessus (remplissage ou satin
+    // d'un fil quelconque) ; il est alors recouvert et invisible, sans coupe ni point d'arrêt.
+    const caches = this.ops.map((o) => {
+      const plein = o.poly && o.blocks.length > o.ulCount ? o.poly : null;
+      const tr = o.trait && o.trait.r >= 0.5 ? o.trait : null;
+      if (!plein && !tr) return null;
+      const pts = plein ? plein.outer : tr!.path, m = plein ? 0 : tr!.r;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const q of pts) { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); }
+      return { plein, tr, b: [x0 - m, y0 - m, x1 + m, y1 + m] as const };
+    });
+    const sousFutur = (oi: number, a: Pt, b: Pt) => {
+      const bx0 = Math.min(a[0], b[0]), bx1 = Math.max(a[0], b[0]), by0 = Math.min(a[1], b[1]), by1 = Math.max(a[1], b[1]);
+      const cand: NonNullable<(typeof caches)[number]>[] = [];
+      for (let j = oi + 1; j < caches.length; j++) { const c = caches[j]; if (c && c.b[0] <= bx1 && c.b[2] >= bx0 && c.b[1] <= by1 && c.b[3] >= by0) cand.push(c); }
+      if (!cand.length) return false;
+      return resample([a, b], 0.5).every((p) => cand.some((c) => (c.plein ? inPoly(p, c.plein) : procheTrait(p, c.tr!))));
+    };
+    for (const [oi, op] of this.ops.entries()) {
       if (op.color !== cur) {
         piqures = new Map(); couverts = []; traits = [];
         if (cur !== null && last && prev) { lock(last, prev); st.push([last[0] * 10, last[1] * 10, TRIM]); st.push([last[0] * 10, last[1] * 10, COLOR_CHANGE]); last = null; }
@@ -206,7 +238,8 @@ export class Design {
           const sousRemplissage = op.poly && bi > 0 && resample([last, p0], 0.5).every((p) => inPoly(p, op.poly!));
           const surBrode = !sousRemplissage && d < 25 && (couverts.length > 0 || traits.length > 0) &&
             resample([last, p0], 0.5).every((p) => couverts.some((q) => inPoly(p, q)) || traits.some((t) => procheTrait(p, t)));
-          const hidden = d > 0.2 && d < 25 && (sousRemplissage || surBrode);
+          const futur = !sousRemplissage && !surBrode && d > 3 && d < 15 && sousFutur(oi, last, p0);
+          const hidden = d > 0.2 && d < 25 && (sousRemplissage || surBrode || futur);
           const chemin = !hidden && d > 2 && op.poly && bi > 0 && d < 80 ? cheminDans(op.poly, last, p0) : null;
           // Wilcom : un raccord de moins de 3 mm reste généralement invisible ; on garde 2 mm, prudent pour les fils contrastés.
           if (d <= 3) tie = false;
