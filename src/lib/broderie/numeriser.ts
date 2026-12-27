@@ -6,6 +6,8 @@ import { sanitize, buildDesign, policesDuPlan, retirerTissu, planBounds, type Pl
 import { numeriserPerles, perlesFiables, type InfoPerles } from "./perles-grille";
 import { consoliderCadres, type Cadre } from "./consolider-emplacements";
 import { diagnostiquerDessin, type Diagnostic } from "./diagnostic-zones";
+import { mesurerRendu, type Mesure } from "./metrique-rendu";
+const pixelsCrop = (cv: HTMLCanvasElement) => cv.getContext("2d")!.getImageData(0, 0, cv.width, cv.height).data;
 import { lireFiche, appliquerFiche, type FicheEl } from "./fiche";
 import { lireFormes, ajuster, dessiner, traitsEnVecteurs, surfaces, deplier, type Forme } from "./geometrie";
 import { chargerPolices } from "./fonts";
@@ -32,7 +34,7 @@ export type Resultat = {
 /** Fichier d'un autre emplacement du vêtement (manche, dos…), brodé dans son propre cadre. */
 export type AutreEmplacement = { nom: string; plan: Plan; pattern: Pattern; stats: ReturnType<typeof stats>; dst: Blob; exp: Blob; apercu: Blob; largeurMm: number };
 /** Verdict du contrôle qualité par l'IA (elle règle le logiciel, elle ne dessine pas). */
-export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; photo_suffisante?: boolean; reconstitue?: boolean; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" | "perles"; perles?: { pas: [number, number]; perles: number; lignes: number; formes: number; score: number } };
+export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; photo_suffisante?: boolean; reconstitue?: boolean; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" | "perles"; mesure?: Mesure; perles?: { pas: [number, number]; perles: number; lignes: number; formes: number; score: number } };
 
 async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTMLCanvasElement, atelier = false, auditDessin = false): Promise<Omit<Controle, "passes" | "corrige"> | null> {
   try {
@@ -903,9 +905,12 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
       throw err;
     }
     // Ne jamais confondre l'audit du dessin avec le contrôle du fichier machine.
+    // Contrôle qualité par l'IA retiré (décision du fondateur du 27/12/2026 : notes peu fiables) ;
+    // on garde une mesure objective du fichier comparé à la photo, sans appel IA.
     if(i===0){
-      const v=await controler(designId,e.cv,f.cv,true);
-      controle=v?{...v,passes:1,corrige:[],reconstitue:true,methode:methodePerles?"perles":"ia",...(methodePerles?{perles:{pas:methodePerles.pas,perles:methodePerles.perles,lignes:methodePerles.lignes,formes:methodePerles.formes,score:methodePerles.score}}:{})}:null;
+      let mesure:Mesure|undefined;
+      try{mesure=mesurerRendu(pixelsCrop(e.cv),W,H,f.pattern);}catch{/* mesure facultative */}
+      controle={note:null,defauts:[],finesse:"ok",symetrie:true,passes:1,corrige:[],reconstitue:true,methode:methodePerles?"perles":"ia",...(mesure?{mesure}:{}),...(methodePerles?{perles:{pas:methodePerles.pas,perles:methodePerles.perles,lignes:methodePerles.lignes,formes:methodePerles.formes,score:methodePerles.score}}:{})};
     }
     fichiers.push({nom:e.nom,largeurMm,plan,pattern:f.pattern,stats:stats(f.pattern),dst:new Blob([writeDST(f.pattern) as BlobPart],{type:"application/octet-stream"}),exp:new Blob([writeEXP(f.pattern) as BlobPart],{type:"application/octet-stream"}),apercu:await blob(apercuLeger(f.cv))});
    } catch (err) {
