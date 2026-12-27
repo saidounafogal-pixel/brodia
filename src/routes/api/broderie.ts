@@ -10,7 +10,10 @@ export const Route = createFileRoute("/api/broderie")({
         const user = await getUserFromRequest(request);
         if (!user) return Response.json({ error: "Non connecté." }, { status: 401 });
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const form = await request.formData();
+        // corps compressé par le navigateur (connexions lentes) : on le décompresse avant de lire le formulaire
+        const form = request.headers.get("x-brodia-gzip") === "1" && request.body
+          ? await new Request(request.url, { method: "POST", headers: { "content-type": request.headers.get("x-brodia-type") ?? "" }, body: request.body.pipeThrough(new DecompressionStream("gzip")), duplex: "half" } as RequestInit).formData()
+          : await request.formData();
         const id = String(form.get("designId") ?? "");
         const { data: d } = await supabaseAdmin.from("designs").select("id,user_id,status").eq("id", id).maybeSingle();
         if (!d || d.user_id !== user.userId) return Response.json({ error: "Broderie introuvable." }, { status: 404 });

@@ -87,6 +87,17 @@ export async function fabriquer(plan: Plan, largeurCm: number, titre: string, ti
   return { pattern, cv };
 }
 
+/** Envoi des fichiers compressé (gzip) : les connexions lentes (≈ 25 Ko/s) ne coupent plus l'envoi.
+ *  Le serveur décompresse ; sans CompressionStream, envoi normal. */
+export async function envoyerBroderie(fd: FormData): Promise<Response> {
+  const auth = `Bearer ${await token()}`;
+  if (typeof CompressionStream === "undefined") return fetch("/api/broderie", { method: "POST", headers: { authorization: auth }, body: fd });
+  const brut = new Response(fd);
+  const type = brut.headers.get("content-type") ?? "";
+  const gz = await new Response(brut.body!.pipeThrough(new CompressionStream("gzip"))).blob();
+  return fetch("/api/broderie", { method: "POST", headers: { authorization: auth, "content-type": "application/octet-stream", "x-brodia-gzip": "1", "x-brodia-type": type }, body: gz });
+}
+
 /** Aperçu enregistré : 1000 px au plus sur le grand côté (connexions lentes : l'envoi doit rester léger). */
 export function apercuLeger(cv: HTMLCanvasElement, max = 1000): HTMLCanvasElement {
   const k = Math.min(1, max / Math.max(cv.width, cv.height));
@@ -736,7 +747,7 @@ export async function numeriser(photoEntiere: HTMLCanvasElement, largeurCm: numb
     fd.append(`exp_${i + 1}`, a.exp, `${a.nom}.exp`);
     fd.append(`preview_${i + 1}`, a.apercu, `${a.nom}.png`);
   });
-  const res = await fetch("/api/broderie", { method: "POST", headers: { authorization: `Bearer ${await token()}` }, body: fd });
+  const res = await envoyerBroderie(fd);
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Enregistrement impossible.");
 
   onEtape({ message: "Terminé", progression: 1 });
@@ -914,7 +925,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
   fd.append("emplacements",JSON.stringify([{nom:premier.nom},...autres.map(a=>({nom:a.nom,stats:a.stats}))]));
   autres.forEach((a,i)=>{fd.append(`dst_${i+1}`,a.dst,`${a.nom}.dst`);fd.append(`exp_${i+1}`,a.exp,`${a.nom}.exp`);fd.append(`preview_${i+1}`,a.apercu,`${a.nom}.png`);});
   onEtape({message:"Enregistrement des fichiers machine…",progression:0.94});
-  const res=await fetch("/api/broderie",{method:"POST",headers:{authorization:`Bearer ${await token()}`},body:fd});
+  const res=await envoyerBroderie(fd);
   if(!res.ok)throw Error((await res.json().catch(()=>({}))).error??"Enregistrement impossible.");
   onEtape({message:"Terminé",progression:1});
   return {designId,plan:premier.plan,pattern:premier.pattern,stats:premier.stats,dst:premier.dst,exp:premier.exp,apercu:premier.apercu,apercuUrl:URL.createObjectURL(premier.apercu),controle,emplacement:premier.nom,autres,largeurMm:premier.largeurMm};
@@ -960,7 +971,7 @@ export async function enregistrerRetouche(designId: string, plan: Plan, largeurM
   fd.append("designId", designId); fd.append("retouche", "1");
   fd.append("dst", dst, "broderie.dst"); fd.append("exp", exp, "broderie.exp"); fd.append("preview", apercu, "apercu.png");
   fd.append("stats", JSON.stringify(st)); fd.append("plan", JSON.stringify(plan));
-  const res = await fetch("/api/broderie", { method: "POST", headers: { authorization: `Bearer ${await token()}` }, body: fd });
+  const res = await envoyerBroderie(fd);
   if (!res.ok) throw Error((await res.json().catch(() => ({}))).error ?? "Enregistrement impossible.");
   return { plan, pattern: f.pattern, stats: st, dst, exp, apercu, apercuUrl: URL.createObjectURL(apercu), largeurMm };
 }

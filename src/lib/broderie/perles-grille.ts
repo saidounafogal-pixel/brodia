@@ -833,7 +833,7 @@ export function numeriserPerles(
       nLignes++;
       elements.push({
         type: "polyline",
-        points: seg.map((p) => [p.x, p.y] as Pt),
+        points: seg.map((p) => [Math.round(p.x * 100) / 100, Math.round(p.y * 100) / 100] as Pt),
         color: palette[k]!.hex,
         width: largeurPx,
         style: "perles",
