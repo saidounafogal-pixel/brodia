@@ -100,3 +100,19 @@ export function consoliderCadres(px: ArrayLike<number>, W: number, H: number, ca
   }
   return out;
 }
+
+/** Sans repérage par l'IA (service indisponible) : cadre englobant tout le fil significatif de la photo. */
+export function cadreDuFil(px: ArrayLike<number>, W: number, H: number): Cadre["box"] | null {
+  if (W < 20 || H < 20) return null;
+  const k = Math.max(1, Math.max(W, H) / 500);
+  const { m, w, h } = masqueFil(px, W, H, k);
+  const { boites } = composantes(m, w, h, 2);
+  const total = m.reduce((s, v) => s + v, 0);
+  let y0 = h, x0 = w, y1 = -1, x1 = -1;
+  for (const b of boites) {
+    if (b.n < Math.max(15, 0.01 * total) || (b.x1 - b.x0 + 1) * (b.y1 - b.y0 + 1) >= 0.6 * w * h) continue;
+    y0 = Math.min(y0, b.y0); x0 = Math.min(x0, b.x0); y1 = Math.max(y1, b.y1); x1 = Math.max(x1, b.x1);
+  }
+  if (y1 < 0) return null;
+  return [(y0 / h) * 1000, (x0 / w) * 1000, ((y1 + 1) / h) * 1000, ((x1 + 1) / w) * 1000];
+}

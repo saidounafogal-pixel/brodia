@@ -4,7 +4,7 @@ import { extractJson } from "./prompts";
 import { regrouper, choixAuto, choixDepuisFils, tracer, carteFils, palette, BIAIS_FIL, type Img, type Choix, type Reglages } from "./tracer";
 import { sanitize, buildDesign, policesDuPlan, retirerTissu, planBounds, type Plan } from "./plan";
 import { numeriserPerles, perlesFiables, type InfoPerles } from "./perles-grille";
-import { consoliderCadres, type Cadre } from "./consolider-emplacements";
+import { consoliderCadres, cadreDuFil, type Cadre } from "./consolider-emplacements";
 import { diagnostiquerDessin, type Diagnostic } from "./diagnostic-zones";
 import { mesurerRendu, type Mesure } from "./metrique-rendu";
 const pixelsCrop = (cv: HTMLCanvasElement) => cv.getContext("2d")!.getImageData(0, 0, cv.width, cv.height).data;
@@ -212,6 +212,23 @@ export function separerPattePoche(motifs: { emplacement?: string; box_2d?: numbe
 
 /** L'IA repère chaque broderie et son emplacement sur le vêtement ; un recadrage par emplacement
  *  (chaque emplacement se brode dans son propre cadre de machine). */
+/** Repérage de secours, sans IA : un seul cadre, ajusté sur le fil de la photo. */
+function cadrerSansIA(photo: HTMLCanvasElement, atelier: boolean): Emplacement[] | null {
+  try {
+    const W = photo.width, H = photo.height, k = Math.min(1, 800 / Math.max(W, H));
+    const pv = document.createElement("canvas"); pv.width = Math.max(1, Math.round(W * k)); pv.height = Math.max(1, Math.round(H * k));
+    const g = pv.getContext("2d")!; g.drawImage(photo, 0, 0, pv.width, pv.height);
+    const b = cadreDuFil(g.getImageData(0, 0, pv.width, pv.height).data, pv.width, pv.height);
+    if (!b) return null;
+    const mx = (b[3] - b[1]) * 0.04 + 8, my = (b[2] - b[0]) * 0.04 + 8;
+    const X0 = Math.max(0, Math.floor(((b[1] - mx) / 1000) * W)), X1 = Math.min(W, Math.ceil(((b[3] + mx) / 1000) * W));
+    const Y0 = Math.max(0, Math.floor(((b[0] - my) / 1000) * H)), Y1 = Math.min(H, Math.ceil(((b[2] + my) / 1000) * H));
+    const cw = X1 - X0, ch = Y1 - Y0; if (cw < 12 || ch < 12) return null;
+    const cv = document.createElement("canvas"); cv.width = cw; cv.height = ch; cv.getContext("2d")!.drawImage(photo, X0, Y0, cw, ch, 0, 0, cw, ch);
+    return [{ nom: "devant", cv: toCanvas(cv, atelier ? 1600 : 1000), zones: [], largeurPx: ((b[3] - b[1]) / 1000) * W, cadrePx: cw }];
+  } catch { return null; }
+}
+
 async function reperer(photo: HTMLCanvasElement, atelier = false, inclurePoches = false): Promise<Emplacement[]> {
   const W = photo.width, H = photo.height;
   const tout: Emplacement[] = [{ nom: "devant", cv: photo, zones: [], largeurPx: W, cadrePx: W }];
@@ -221,7 +238,12 @@ async function reperer(photo: HTMLCanvasElement, atelier = false, inclurePoches 
       headers: { "content-type": "application/json", authorization: `Bearer ${await token()}` },
       body: JSON.stringify({ kind: "localiser", ...(atelier ? { moteur: "atelier" } : {}), images: [{ label: "Photo :", data: jpegBase64(photo, 0.85) }] }),
     });
-    if (!r.ok) {if(atelier)throw Error((await r.json().catch(()=>({}))).error??"Repérage temporairement indisponible.");return tout;}
+    if (!r.ok) {
+      // IA de repérage indisponible : on cadre sur le fil de la photo (sans IA) plutôt que d'échouer
+      const secours = cadrerSansIA(photo, atelier);
+      if (secours) return secours;
+      if(atelier)throw Error((await r.json().catch(()=>({}))).error??"Repérage temporairement indisponible.");return tout;
+    }
     const { motifs } = (await r.json()) as { motifs?: { nom?: string; emplacement?: string; poche?: unknown; box_2d?: number[] }[] };
     const valides = (motifs ?? []).filter((m) => Array.isArray(m.box_2d) && m.box_2d.length === 4 && m.box_2d.every((v) => Number.isFinite(v)));
     // Poches : pièce de tissu à part, donc toujours dans son propre cadre. Poche poitrine brodée : gardée.
@@ -279,7 +301,7 @@ async function reperer(photo: HTMLCanvasElement, atelier = false, inclurePoches 
       res.push({ nom, cv: toCanvas(cv, atelier?1600:1000), zones, largeurPx: ((x1 - x0) / 1000) * W, cadrePx: cw });
     }
     return res.length ? res : tout;
-  } catch(e) {if(atelier)throw erreurEtape(e,"le repérage des motifs");return tout;}
+  } catch(e) {const secours=cadrerSansIA(photo,atelier);if(secours)return secours;if(atelier)throw erreurEtape(e,"le repérage des motifs");return tout;}
 }
 
 const MISE_AU_PROPRE_IA = false;
