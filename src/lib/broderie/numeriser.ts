@@ -5,6 +5,7 @@ import { regrouper, choixAuto, choixDepuisFils, tracer, carteFils, palette, BIAI
 import { sanitize, buildDesign, policesDuPlan, retirerTissu, planBounds, type Plan } from "./plan";
 import { numeriserPerles, perlesFiables, type InfoPerles } from "./perles-grille";
 import { consoliderCadres, type Cadre } from "./consolider-emplacements";
+import { diagnostiquerDessin, type Diagnostic } from "./diagnostic-zones";
 import { lireFiche, appliquerFiche, type FicheEl } from "./fiche";
 import { lireFormes, ajuster, dessiner, traitsEnVecteurs, surfaces, deplier, type Forme } from "./geometrie";
 import { chargerPolices } from "./fonts";
@@ -801,8 +802,12 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
         body:JSON.stringify({kind:"inventaire",moteur:"atelier",designId,W,H,widthCm:mmParPx*e.cadrePx/10,images})});
       if(ri.ok){const x=JSON.parse((await ri.text()).trim()) as {inventaire?:unknown};if(x.inventaire)inventaire=JSON.stringify(x.inventaire).slice(0,6000);}
     }catch{/* inventaire facultatif */}
-    for (let essai = 0; essai < 2; essai++) {
-      onEtape({message: essai?"L'IA affine les détails de la broderie…":"L'IA analyse et redessine chaque motif…", progression: progression + (essai ? 0.25 : 0.06) * 0.58 / emplacements.length});
+    // Autocorrection : jusqu'à 2 passes automatiques (contrôle IA, mesure zone par zone), le meilleur dessin
+    // mesuré est gardé ; le client ne voit que le résultat.
+    let meilleur:{candidat:Plan;dessin:HTMLCanvasElement;mimetisme:InfoMimetisme|undefined;f1:number}|null=null;
+    const pixelsPhoto=e.cv.getContext("2d")!.getImageData(0,0,W,H).data;
+    for (let essai = 0; essai < 3; essai++) {
+      onEtape({message: essai?"L'IA corrige les zones où le dessin s'écarte de la photo…":"L'IA analyse et redessine chaque motif…", progression: progression + (essai ? 0.25 : 0.06) * 0.58 / emplacements.length});
       let j:{atelier?:unknown;erreur?:string;reprendre?:boolean};
       try{
         const r=await fetch("/api/ia",{
@@ -834,7 +839,11 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
         const ajuste=ajusterMimetisme(e.cv,candidat);
         candidat=ajuste.plan;mimetisme=ajuste.info;
       } catch(e) { console.warn("Mesure du calque indisponible",e); }
-      const dessin=dessinAtelier(candidat,W,H);
+      let dessin=dessinAtelier(candidat,W,H);
+      // Mesure objective zone par zone (grille 3 × 3) : où il manque du fil, où il y a des traits en trop
+      let diag:Diagnostic|null=null;
+      try{const d=dessinAtelier(candidat,W,H,true).getContext("2d")!.getImageData(0,0,W,H).data;const m=new Uint8Array(W*H);for(let k=0;k<m.length;k++)m[k]=d[k*4+3]!>=96?1:0;diag=diagnostiquerDessin(pixelsPhoto,W,H,m);}catch(err){console.warn("Diagnostic indisponible",err);}
+      if(diag&&(!meilleur||diag.f1>meilleur.f1))meilleur={candidat,dessin,mimetisme,f1:diag.f1};
       // Audit de fidélité du premier plan, avant validation humaine.
       if(!essai){
         onEtape({message:"Vérification de la fidélité du dessin…",progression});
@@ -846,6 +855,12 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
           continue;
         }
       }
+      if(essai<2&&diag&&diag.f1<0.7&&diag.consignes.length){
+        indications=("Mesure objective du dessin comparé au fil de la photo, zone par zone : "+diag.consignes.join(" ; ")+". Corrige uniquement ces zones, garde le reste à l'identique.").slice(0,1200);
+        continue;
+      }
+      // le meilleur dessin mesuré des passes est proposé
+      if(meilleur&&meilleur.candidat!==candidat){candidat=meilleur.candidat;dessin=meilleur.dessin;mimetisme=meilleur.mimetisme;}
       // le plus fidèle des deux (dessin IA ou calque exact) est proposé
       let aValider=dessin;
       if(CALQUE_EN_CONCURRENCE&&calque&&!calqueRefuse&&scoreCalque>fidelite(candidat)+0.03){candidat=calque.plan;aValider=dessinAtelier(candidat,W,H);try{mimetisme=ajusterMimetisme(e.cv,candidat).info;}catch{/* facultatif */}}
