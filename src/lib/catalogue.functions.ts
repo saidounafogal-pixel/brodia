@@ -169,3 +169,43 @@ async function prixServeur(db: DbServeur, designId: string, userId: string) {
   await db.from("designs").update({ prix_credits: detail.prix, stats: { ...(d.stats ?? {}), complexite: detail } }).eq("id", designId);
   return { prix: detail.prix, paye: !!d.paye, detail };
 }
+
+/** Visionneuse d'un modèle du catalogue, réservée aux ateliers et à l'admin (jamais au client final).
+ *  Acheteur ou admin : points exacts du fichier maître. Avant achat : simulation de démonstration, mêmes
+ *  points, mêmes fils, mêmes coupes, mais chaque piqûre est décalée de quelques dixièmes de millimètre
+ *  (invisible à l'écran, inutilisable pour broder proprement). Le vrai fichier reste privé. */
+export const visionneuseModele = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ itemId: z.string().uuid() }).parse(i))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const espace = await (supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (n: string, p: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>)("espace_utilisateur", { p_user: context.userId });
+    if (espace.error || (espace.data !== "atelier" && espace.data !== "admin")) throw Error("Visionneuse réservée aux ateliers.");
+    const [{ data: item }, { data: src }, { data: achat }, { data: admin }] = await Promise.all([
+      supabaseAdmin.from("catalogue_items").select("id,title,threads,published").eq("id", data.itemId).maybeSingle(),
+      supabaseAdmin.from("catalogue_sources").select("plan").eq("item_id", data.itemId).maybeSingle(),
+      supabaseAdmin.from("purchases").select("id").eq("user_id", context.userId).eq("item_id", data.itemId).maybeSingle(),
+      supabaseAdmin.rpc("has_role", { _user_id: context.userId, _role: "admin" }),
+    ]);
+    if (!item || (!item.published && admin !== true)) throw Error("Modèle introuvable.");
+    const f = manifeste(src?.plan)?.fichiers.dst;
+    if (!f) throw Error("Visionneuse indisponible pour ce modèle.");
+    const { data: blob } = await supabaseAdmin.storage.from(BUCKET_MAITRES).download(f.path);
+    if (!blob) throw Error("Fichier indisponible.");
+    const { lireDST } = await import("./broderie/analyse");
+    const p = lireDST(await blob.arrayBuffer(), item.title);
+    const exact = !!achat || admin === true;
+    // codage compact : écarts successifs (0,1 mm) et commande, en entiers 16 bits
+    const out = new Int16Array(p.stitches.length * 3);
+    let px = 0, py = 0, graine = 1234567;
+    const bruit = () => { graine = (graine * 1103515245 + 12345) & 0x7fffffff; return (graine % 7) - 3; }; // -3..+3 (±0,3 mm)
+    p.stitches.forEach(([x, y, c], i) => {
+      let X = Math.round(x), Y = Math.round(y);
+      if (!exact && c === 0) { X = Math.round(X / 5) * 5 + bruit(); Y = Math.round(Y / 5) * 5 + bruit(); }
+      out[i * 3] = Math.max(-32767, Math.min(32767, X - px)); out[i * 3 + 1] = Math.max(-32767, Math.min(32767, Y - py)); out[i * 3 + 2] = c;
+      px += out[i * 3]!; py += out[i * 3 + 1]!;
+    });
+    const bytes = new Uint8Array(out.buffer);
+    let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return { titre: item.title, threads: Array.isArray(item.threads) ? (item.threads as unknown[]).map(String) : [], exact, points: btoa(bin) };
+  });

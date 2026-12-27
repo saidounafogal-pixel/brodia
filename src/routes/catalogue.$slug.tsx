@@ -7,7 +7,8 @@ import { redimensionnerDST } from "@/lib/broderie/redimensionner-dst";
 import { ChoixTissu, tissuMemorise } from "@/components/ChoixTissu";
 import { tissuPar } from "@/lib/broderie/tissus";
 import { toast } from "sonner";
-import { ArrowLeft, Download, ShieldCheck, Clock, Layers, Check, Loader2, Maximize2, ImageOff } from "lucide-react";
+import { ArrowLeft, Download, ShieldCheck, Clock, Layers, Check, Loader2, Maximize2, ImageOff, Eye } from "lucide-react";
+import { VisionneuseFichier, decoderPoints } from "@/components/VisionneuseFichier";
 import { CoutureAssociee, useTenues } from "@/components/catalogue-tenues";
 import { CarteModele } from "@/components/carte-modele";
 import { AppShell } from "@/components/AppShell";
@@ -17,7 +18,7 @@ import { useCatalogue, useAchats, apercuUrl, dureeMin, type Modele } from "@/lib
 import { useProfile } from "@/lib/profile";
 import { useSession } from "@/hooks/use-session";
 import { estMaitre, formatsModele, MARQUES, type FormatMaitre } from "@/lib/catalogue-maitres";
-import { acheterModele, planModele, lienMaitre, ficheAchetee } from "@/lib/catalogue.functions";
+import { acheterModele, planModele, lienMaitre, ficheAchetee, visionneuseModele } from "@/lib/catalogue.functions";
 import { sanitize, buildDesign, policesDuPlan } from "@/lib/broderie/plan";
 import { chargerPolices } from "@/lib/broderie/fonts";
 import { writeDST, writeEXP } from "@/lib/broderie/formats";
@@ -50,6 +51,8 @@ function Fiche() {
   });
   const [zoom,setZoom]=useState(1);
   const [pleinEcran,setPleinEcran]=useState(false);
+  const [vue,setVue]=useState(false);
+  const [exacte,setExacte]=useState(true);
   const [imageErreur,setImageErreur]=useState(false);
   const [echelle, setEchelle] = useState(1);
   const [visuel,setVisuel]=useState<"tenue"|"broderie">("tenue");
@@ -68,6 +71,7 @@ function Fiche() {
   if(!profile)return <p>Chargement…</p>;
   const base = Number(m.width_mm ?? 100) / 10;
   const fixe=estMaitre(m.stats),formats=formatsModele(m.stats);
+  if(vue&&m)return <VisionneuseFichier titre={m.title} note={exacte?undefined:"Simulation de démonstration : mêmes points, fils et coupes que le fichier réel, piqûres légèrement décalées. Le fichier exact s'obtient à l'achat."} chargerPattern={async()=>{const r=await visionneuseModele({data:{itemId:m.id}});setExacte(r.exact);return decoderPoints(r.points,r.titre,r.threads);}} onFermer={()=>setVue(false)}/>;
   const ajustable = !fixe || formats.includes("dst");
   const ratio = ajustable ? echelle : 1;
   const L = base * ratio;
@@ -131,7 +135,9 @@ function Fiche() {
           <button type="button" aria-label="Afficher l’aperçu en grand" onClick={()=>setPleinEcran(true)} className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-black/60 text-white"><Maximize2 className="h-4 w-4"/></button></>:<div className="grid min-h-52 place-items-center text-center text-sm text-muted-foreground"><div><ImageOff className="mx-auto mb-2 h-7 w-7"/>Aperçu indisponible</div></div>}
         </div>
         <div className="mt-2 flex items-center gap-3 px-2 py-1"><span className="text-xs text-muted-foreground">Zoom</span><input aria-label="Zoom de l'aperçu" disabled={!m.preview_path||imageErreur} type="range" min={1} max={3} step={.25} value={zoom} onChange={e=>setZoom(Number(e.target.value))} className="min-w-0 flex-1 accent-[var(--gold)]"/><button className="chip text-xs" onClick={()=>setZoom(1)}>Réinitialiser</button></div>
-      </div>}</div>
+      </div>}
+      {fixe&&<button onClick={()=>setVue(true)} className="btn-ligne flex w-full items-center justify-center gap-2 py-3"><Eye className="h-4 w-4"/>Ouvrir dans la visionneuse</button>}
+      </div>
       <div className="space-y-5">
       <div>
         <p className="eyebrow">{CAT[m.category] ?? "Modèle"}{m.featured ? " · Coup de cœur" : ""}</p>
