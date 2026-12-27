@@ -4,6 +4,7 @@ import { extractJson } from "./prompts";
 import { regrouper, choixAuto, choixDepuisFils, tracer, carteFils, palette, BIAIS_FIL, type Img, type Choix, type Reglages } from "./tracer";
 import { sanitize, buildDesign, policesDuPlan, retirerTissu, planBounds, type Plan } from "./plan";
 import { numeriserPerles, perlesFiables, type InfoPerles } from "./perles-grille";
+import { consoliderCadres, type Cadre } from "./consolider-emplacements";
 import { lireFiche, appliquerFiche, type FicheEl } from "./fiche";
 import { lireFormes, ajuster, dessiner, traitsEnVecteurs, surfaces, deplier, type Forme } from "./geometrie";
 import { chargerPolices } from "./fonts";
@@ -226,6 +227,21 @@ async function reperer(photo: HTMLCanvasElement, atelier = false, inclurePoches 
       const e = ORDRE_EMPLACEMENTS.includes(String(m.emplacement)) ? String(m.emplacement) : "devant";
       groupes.set(e, [...(groupes.get(e) ?? []), m]);
     }
+    // Vérification mesurée : le fil de la photo dit si deux cadres sont la même broderie (fusion) et
+    // jusqu'où va vraiment le motif (cadre agrandi, jamais tronqué). Poches, manches, dos restent à part.
+    try {
+      const k = Math.min(1, 800 / Math.max(W, H));
+      const pv = document.createElement("canvas"); pv.width = Math.max(1, Math.round(W * k)); pv.height = Math.max(1, Math.round(H * k));
+      const g = pv.getContext("2d")!; g.drawImage(photo, 0, 0, pv.width, pv.height);
+      const cadres: Cadre[] = [...groupes.entries()].map(([nom, gm]) => {
+        let y0 = 1000, x0 = 1000, y1 = 0, x1 = 0;
+        for (const m of gm) { const [a, b, c, d] = m.box_2d!; y0 = Math.min(y0, a!); x0 = Math.min(x0, b!); y1 = Math.max(y1, c!); x1 = Math.max(x1, d!); }
+        return { nom, box: [y0, x0, y1, x1] };
+      });
+      const verifies = consoliderCadres(g.getImageData(0, 0, pv.width, pv.height).data, pv.width, pv.height, cadres);
+      groupes.clear();
+      for (const c of verifies) groupes.set(c.nom, [...(groupes.get(c.nom) ?? []), { nom: c.nom, emplacement: c.nom, box_2d: [...c.box] }]);
+    } catch (err) { console.warn("Vérification du repérage indisponible", err); }
     const res: Emplacement[] = [];
     for (const nom of ORDRE_EMPLACEMENTS) {
       const g = groupes.get(nom);
