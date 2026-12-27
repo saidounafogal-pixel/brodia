@@ -85,6 +85,15 @@ export async function fabriquer(plan: Plan, largeurCm: number, titre: string, ti
   return { pattern, cv };
 }
 
+/** Aperçu enregistré : 1000 px au plus sur le grand côté (connexions lentes : l'envoi doit rester léger). */
+export function apercuLeger(cv: HTMLCanvasElement, max = 1000): HTMLCanvasElement {
+  const k = Math.min(1, max / Math.max(cv.width, cv.height));
+  if (k >= 1) return cv;
+  const o = document.createElement("canvas"); o.width = Math.max(1, Math.round(cv.width * k)); o.height = Math.max(1, Math.round(cv.height * k));
+  const g = o.getContext("2d")!; g.imageSmoothingQuality = "high"; g.drawImage(cv, 0, 0, o.width, o.height);
+  return o;
+}
+
 export const blob = (cv: HTMLCanvasElement, type = "image/png", q?: number) =>
   new Promise<Blob>((r) => cv.toBlob((b) => r(b!), type, q));
 
@@ -856,7 +865,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
       const v=await controler(designId,e.cv,f.cv,true);
       controle=v?{...v,passes:1,corrige:[],reconstitue:true,methode:methodePerles?"perles":"ia",...(methodePerles?{perles:{pas:methodePerles.pas,perles:methodePerles.perles,lignes:methodePerles.lignes,formes:methodePerles.formes,score:methodePerles.score}}:{})}:null;
     }
-    fichiers.push({nom:e.nom,largeurMm,plan,pattern:f.pattern,stats:stats(f.pattern),dst:new Blob([writeDST(f.pattern) as BlobPart],{type:"application/octet-stream"}),exp:new Blob([writeEXP(f.pattern) as BlobPart],{type:"application/octet-stream"}),apercu:await blob(f.cv)});
+    fichiers.push({nom:e.nom,largeurMm,plan,pattern:f.pattern,stats:stats(f.pattern),dst:new Blob([writeDST(f.pattern) as BlobPart],{type:"application/octet-stream"}),exp:new Blob([writeEXP(f.pattern) as BlobPart],{type:"application/octet-stream"}),apercu:await blob(apercuLeger(f.cv))});
    } catch (err) {
     if (i === 0 || /refusé/i.test(err instanceof Error ? err.message : "")) throw err;
     ignores.push(e.nom);
@@ -868,7 +877,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
   const fd=new FormData();
   fd.append("designId",designId);
   fd.append("dst",premier.dst,"broderie.dst");fd.append("exp",premier.exp,"broderie.exp");
-  fd.append("preview",premier.apercu,"apercu.png");fd.append("source",await blob(emplacements[0]!.cv,"image/jpeg",0.85),"photo.jpg");
+  fd.append("preview",premier.apercu,"apercu.png");fd.append("source",await blob(apercuLeger(emplacements[0]!.cv,1600),"image/jpeg",0.85),"photo.jpg");
   fd.append("stats",JSON.stringify(premier.stats));fd.append("plan",JSON.stringify(premier.plan));
   if(controle)fd.append("controle",JSON.stringify(controle));
   fd.append("emplacements",JSON.stringify([{nom:premier.nom},...autres.map(a=>({nom:a.nom,stats:a.stats}))]));
