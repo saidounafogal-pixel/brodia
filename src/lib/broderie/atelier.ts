@@ -152,6 +152,10 @@ export function dessinAtelier(plan:Plan,W:number,H:number,transparent=false,eche
       g.fillStyle=e.color;g.beginPath();
       for(const ring of [e.points,...(e.holes??[])]){g.moveTo(...ring[0]!);for(const p of ring.slice(1))g.lineTo(...p);g.closePath();}
       g.fill("evenodd");
+    }else if(e.type==="polyline"&&e.style==="perles"&&e.grille){
+      // perles sur grille : une petite perle par case (les croisements sont déjà dessinés par l'autre ligne)
+      g.fillStyle=e.color;const r=Math.max(.5,(e.width??1)/2),ry=Math.max(.5,Math.min(e.grille.pas[0],e.grille.pas[1])*.36);
+      e.points.forEach((q,i)=>{if(e.grille!.deja[i])return;g.beginPath();g.ellipse(q[0],q[1],r,ry,0,0,Math.PI*2);g.fill();});
     }else if(e.type==="polyline"){
       const profile=e.atelier?.largeurs??[e.width??1];
       const p=e.points;

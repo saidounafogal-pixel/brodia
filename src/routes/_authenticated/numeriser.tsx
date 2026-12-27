@@ -16,6 +16,7 @@ import { CADRES, tenue, decouper, fabriquerMorceaux } from "@/lib/broderie/decou
 import { writeDST, writeEXP } from "@/lib/broderie/formats";
 import { stats as statsPattern } from "@/lib/broderie/design";
 import { PageTitle, Stat, Fils, nomFichier } from "@/components/ui-brodia";
+import { ReglementNumerisation } from "@/components/ReglementNumerisation";
 
 export const Route = createFileRoute("/_authenticated/numeriser")({ component: Numeriser });
 
@@ -118,12 +119,12 @@ function Numeriser() {
 
       {erreur && <p role="alert" className="rounded-2xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">Le fichier n'a pas pu être créé : {erreur}</p>}
       <button disabled={!src} onClick={lancer} className="btn-or w-full py-4 text-lg">
-        <Wand2 className="h-5 w-5" /> Numériser · {profile?.admin ? "illimité (admin)" : profile?.test ? `gratuit (${profile.test.numerisations_restantes} restante${(profile.test.numerisations_restantes??0)>1?"s":""} aujourd'hui)` : "1 crédit"}
+        <Wand2 className="h-5 w-5" /> Numériser · {profile?.admin ? "illimité (admin)" : profile?.test ? `gratuit (${profile.test.numerisations_restantes} restante${(profile.test.numerisations_restantes??0)>1?"s":""} aujourd'hui)` : "1 crédit d'acompte"}
       </button>
       {profile && !profile.illimite && profile.credits < 1 && (
         <p className="text-center text-sm text-destructive">Plus de crédits. <Link to="/compte" className="font-bold underline">Recharger</Link></p>
       )}
-      <p className="text-center text-xs text-muted-foreground">Vérifiez le dessin avant de créer votre fichier.</p>
+      <p className="text-center text-xs text-muted-foreground">Vérifiez le dessin avant de créer votre fichier. Le prix final dépend de la complexité du fichier obtenu (points, fils, coupes) ; il est affiché avant le téléchargement et l'acompte est déduit.</p>
       </>}
       {!src && (
         <div className="card-atelier p-5">
@@ -227,7 +228,7 @@ function ResultatVue({ res, titre, tissu, onAutre, onRetouche }: { res: Resultat
             <span className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="h-4 w-4 text-primary" />Contrôle qualité IA</span>
             <span className="rounded-lg bg-primary/15 px-2.5 py-1 font-display text-lg font-bold text-primary">{res.controle.note}/10</span>
           </div>
-          <p className="mt-1 text-xs text-muted-foreground">{res.controle.reconstitue ? "Tracé du dessin reconstitué que vous avez validé" : res.controle.methode === "ia" ? "Version retenue : mise au propre par l'IA (formes nettes)" : "Version retenue : tracé direct de la photo"}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{res.controle.reconstitue ? "Tracé du dessin reconstitué que vous avez validé" : res.controle.methode === "perles" ? "Broderie perlée relevée case par case sur la grille de la photo" : res.controle.methode === "ia" ? "Version retenue : mise au propre par l'IA (formes nettes)" : "Version retenue : tracé direct de la photo"}</p>
           {res.controle.corrige.length > 0 && <p className="mt-2 text-sm text-emerald-400">Corrigé automatiquement : {res.controle.corrige.join(", ")}.</p>}
           {res.controle.defauts.length > 0 && (
             <ul className="mt-2 space-y-1 text-sm text-muted-foreground">
@@ -245,11 +246,13 @@ function ResultatVue({ res, titre, tissu, onAutre, onRetouche }: { res: Resultat
           <span><span className="block font-semibold">Retoucher le fichier</span><span className="block text-xs text-muted-foreground">Supprimer un élément, alléger les points, changer la taille. Gratuit.</span></span>
         </button>
       )}
-      <CadreMachine f={f} titre={titre} tissu={tissu} nom={nom} />
-      <button onClick={() => telecharger(f.dst, `${nom}.dst`)} className="btn-or w-full py-4 text-lg">
-        <Download className="h-5 w-5" /> Télécharger le .DST
-      </button>
-      <button onClick={() => telecharger(f.exp, `${nom}.exp`)} className="btn-ligne w-full py-3">Format .EXP (Melco)</button>
+      <ReglementNumerisation designId={res.designId} version={res.stats.points}>
+        <CadreMachine f={f} titre={titre} tissu={tissu} nom={nom} />
+        <button onClick={() => telecharger(f.dst, `${nom}.dst`)} className="btn-or w-full py-4 text-lg">
+          <Download className="h-5 w-5" /> Télécharger le .DST
+        </button>
+        <button onClick={() => telecharger(f.exp, `${nom}.exp`)} className="btn-ligne w-full py-3">Format .EXP (Melco)</button>
+      </ReglementNumerisation>
       <p className="text-center text-xs leading-relaxed text-muted-foreground">Faites toujours un essai sur une chute du même tissu, avec un entoilage adapté.</p>
       <button onClick={onAutre} className="w-full rounded-2xl py-3 font-semibold text-primary">Numériser une autre broderie</button>
     </div>

@@ -49,8 +49,13 @@ export const lienFichier = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const espace=await (supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (n:string,p:Record<string,unknown>)=>Promise<{data:unknown;error:unknown}>)("espace_utilisateur",{p_user:context.userId});if(espace.error||(espace.data!=="atelier"&&espace.data!=="admin"))throw Error("Fichiers machine réservés aux ateliers.");
-    const { data: d } = await supabaseAdmin.from("designs").select("user_id,title,dst_path,exp_path,preview_path,source_path,stats").eq("id", data.designId).maybeSingle();
+    const { data: d } = await supabaseAdmin.from("designs").select("user_id,title,dst_path,exp_path,preview_path,source_path,stats,paye").eq("id", data.designId).maybeSingle();
     if (!d || d.user_id !== context.userId) throw new Error("Fichier introuvable.");
+    // Fichiers machine : seulement après paiement du prix calculé (l'aperçu et la photo restent libres)
+    if ((data.format === "dst" || data.format === "exp") && !d.paye) {
+      const { data: admin } = await supabaseAdmin.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+      if (admin !== true) throw new Error("Fichier à régler avant téléchargement.");
+    }
     const emp = data.emplacement ? ((d.stats as { emplacements?: Record<string, string>[] } | null)?.emplacements?.[data.emplacement] ?? null) : null;
     const path = emp ? emp[data.format] : { dst: d.dst_path, exp: d.exp_path, preview: d.preview_path, source: d.source_path }[data.format];
     if (!path) throw new Error("Fichier indisponible.");
@@ -119,3 +124,48 @@ export const renommerNumerisation = createServerFn({ method: "POST" })
     if (error) throw new Error("Renommage impossible.");
     return { ok: true };
   });
+
+/** Prix d'une de mes numérisations (calculé par le serveur sur le DST enregistré) et état du paiement. */
+export const prixMaNumerisation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ designId: z.string().uuid() }).parse(i))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const d = await prixServeur(supabaseAdmin, data.designId, context.userId);
+    const { data: p } = await supabaseAdmin.from("profiles").select("credits").eq("id", context.userId).maybeSingle();
+    return { prix: d.prix, paye: d.paye, detail: d.detail, solde: Number(p?.credits ?? 0) };
+  });
+
+/** Règlement d'une numérisation : le prix est relu en base (fixé par le serveur), jamais envoyé par le client. */
+export const payerMaNumerisation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ designId: z.string().uuid() }).parse(i))
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const espace = await (supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (n: string, p: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>)("espace_utilisateur", { p_user: context.userId });
+    if (espace.error || (espace.data !== "atelier" && espace.data !== "admin")) throw Error("Fichiers machine réservés aux ateliers.");
+    const d = await prixServeur(supabaseAdmin, data.designId, context.userId);
+    if (d.paye) return { ok: true as const, paye: true, prix: d.prix };
+    const { data: r, error } = await (supabaseAdmin.rpc.bind(supabaseAdmin) as unknown as (n: string, p: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>)("facturer_design", { _design_id: data.designId, _prix: d.prix, _cout_usd: d.detail?.coutIaUsd ?? 0 });
+    if (error) throw Error("Paiement impossible. Réessayez.");
+    const res = r as { paye: boolean; reste?: number; solde?: number };
+    if (!res.paye) return { ok: false as const, paye: false, prix: d.prix, manque: Math.max(0, (res.reste ?? d.prix) - (res.solde ?? 0)) };
+    return { ok: true as const, paye: true, prix: d.prix };
+  });
+
+type DbServeur = { from: (t: string) => any; storage: { from: (b: string) => { download: (p: string) => Promise<{ data: Blob | null; error: unknown }> } } };
+async function prixServeur(db: DbServeur, designId: string, userId: string) {
+  const { data: d } = await db.from("designs").select("user_id,status,paye,prix_credits,dst_path,stats").eq("id", designId).maybeSingle();
+  if (!d || d.user_id !== userId || d.status !== "pret") throw Error("Fichier introuvable.");
+  const stats = (d.stats ?? {}) as { complexite?: import("./tarif-numerisation").DetailPrix; emplacements?: { dst?: string }[] };
+  if (d.prix_credits && stats.complexite) return { prix: Number(d.prix_credits), paye: !!d.paye, detail: stats.complexite };
+  // prix absent (ancien fichier, calcul interrompu) : recalculé sur les DST stockés
+  const chemins = [d.dst_path, ...(stats.emplacements ?? []).slice(1).map((e) => e.dst)].filter((x): x is string => !!x);
+  const dsts: Uint8Array[] = [];
+  for (const c of chemins) { const { data: f } = await db.storage.from("designs").download(c); if (f) dsts.push(new Uint8Array(await f.arrayBuffer())); }
+  if (!dsts.length) throw Error("Fichier indisponible.");
+  const { calculerPrix } = await import("./prix-numerisation.server");
+  const detail = await calculerPrix(db, designId, dsts);
+  await db.from("designs").update({ prix_credits: detail.prix, stats: { ...(d.stats ?? {}), complexite: detail } }).eq("id", designId);
+  return { prix: detail.prix, paye: !!d.paye, detail };
+}

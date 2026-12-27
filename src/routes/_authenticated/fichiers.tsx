@@ -14,6 +14,7 @@ import { PageTitle, Vide, nomFichier } from "@/components/ui-brodia";
 import { useSession } from "@/hooks/use-session";
 import { lienFichier, lienMaitre, mesModelesCatalogue, renommerNumerisation } from "@/lib/catalogue.functions";
 import { apercuUrl } from "@/lib/catalogue";
+import { BoutonReglement } from "@/components/ReglementNumerisation";
 
 export const Route = createFileRoute("/_authenticated/fichiers")({ component: Fichiers });
 
@@ -103,12 +104,14 @@ function Numerisations() {
           <div className="p-3">
             <Titre id={d.id} titre={d.title} />
             <p className="text-xs text-muted-foreground">{d.width_mm ? `${(Number(d.width_mm) / 10).toFixed(1)} × ${(Number(d.height_mm) / 10).toFixed(1)} cm` : ""} · {new Date(d.created_at).toLocaleDateString("fr-FR")}</p>
+            <BoutonReglement designId={d.id}>
             <button onClick={() => dl(d.id, "dst")} className="btn-or mt-2 w-full py-2 text-sm">{busy === d.id + "dst" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}DST</button>
             <button onClick={() => setVue({ id: d.id, titre: d.title, threads: Array.isArray(d.threads) ? (d.threads as unknown[]).map(String) : [] })} className="btn-ligne mt-1.5 flex w-full items-center justify-center gap-1.5 py-1.5 text-xs"><Eye className="h-3.5 w-3.5" />Visionner</button>
             {d.exp_path && <button onClick={() => dl(d.id, "exp")} className="btn-ligne mt-1.5 w-full py-1.5 text-xs">EXP</button>}
             {((d.stats as { emplacements?: { nom: string; dst?: string }[] } | null)?.emplacements ?? []).slice(1).map((e, i) => e.dst && (
               <button key={i} onClick={() => dl(d.id, "dst", i + 1)} className="btn-ligne mt-1.5 w-full py-1.5 text-xs">DST {NOMS_EMPLACEMENTS[e.nom] ?? e.nom}</button>
             ))}
+            </BoutonReglement>
             {!((d.stats as { emplacements?: unknown[] } | null)?.emplacements?.length) && (
               <button onClick={() => ouvrirRetouche(d.id, d.title)} className="btn-ligne mt-1.5 flex w-full items-center justify-center gap-1.5 py-1.5 text-xs">{busy === d.id + "retouche" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <SlidersHorizontal className="h-3.5 w-3.5" />}Retoucher</button>
             )}

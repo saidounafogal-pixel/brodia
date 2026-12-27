@@ -35,10 +35,23 @@ export const Route = createFileRoute("/api/broderie")({
           if (ancien["controle"]) stats.controle = ancien["controle"];
           if (ancien["emplacements"]) stats.emplacements = ancien["emplacements"];
           stats.retouche = new Date().toISOString();
+          delete stats.complexite;
+          // prix recalculé par le serveur sur le fichier retouché (tant qu'il n'est pas payé)
+          let prixRetouche: number | null = null;
+          const { data: etat } = await supabaseAdmin.from("designs").select("paye").eq("id", id).maybeSingle();
+          if (!etat?.paye) {
+            try {
+              const { calculerPrix } = await import("@/lib/prix-numerisation.server");
+              const dst = form.get("dst") as File;
+              const detail = await calculerPrix(supabaseAdmin as never, id, [new Uint8Array(await dst.arrayBuffer())]);
+              stats.complexite = detail; prixRetouche = detail.prix;
+            } catch { /* prix recalculé au paiement */ }
+          }
           await supabaseAdmin.from("designs").update({
             dst_path: maj["dst"] ?? null, exp_path: maj["exp"] ?? null, preview_path: maj["preview"] ?? null,
             width_mm: Number(stats.largeur_mm) || null, height_mm: Number(stats.hauteur_mm) || null,
             points: Number(stats.points) || null, threads: stats.ordre_aiguilles ?? null, stats, ...(plan ? { plan } : {}),
+            ...(prixRetouche ? { prix_credits: prixRetouche } : {}),
             updated_at: new Date().toISOString(),
           }).eq("id", id).eq("user_id", user.userId);
           return Response.json({ ok: true });
@@ -80,12 +93,23 @@ export const Route = createFileRoute("/api/broderie")({
         try { plan = JSON.parse(String(form.get("plan") ?? "null")); } catch { /* ignoré */ }
         try { const c = JSON.parse(String(form.get("controle") ?? "null")); if (c && typeof c === "object") stats.controle = c; } catch { /* ignoré */ }
         if (emplacements.length > 1) stats.emplacements = emplacements;
+        // Prix calculé ici, par le serveur, sur les DST reçus (jamais sur un chiffre du navigateur)
+        delete stats.complexite;
+        let prix: number | null = null;
+        try {
+          const { calculerPrix } = await import("@/lib/prix-numerisation.server");
+          const dsts: Uint8Array[] = [new Uint8Array(await (form.get("dst") as File).arrayBuffer())];
+          for (let n = 1; n < emplacements.length; n++) { const f = form.get(`dst_${n}`); if (f instanceof File && f.size) dsts.push(new Uint8Array(await f.arrayBuffer())); }
+          const detail = await calculerPrix(supabaseAdmin as never, id, dsts);
+          stats.complexite = detail; prix = detail.prix;
+        } catch { /* recalculé au moment du paiement */ }
         await supabaseAdmin.from("designs").update({
           status: "pret",
           dst_path: paths["dst"] ?? null, exp_path: paths["exp"] ?? null,
           preview_path: paths["preview"] ?? null, source_path: paths["source"] ?? null,
           width_mm: Number(stats.largeur_mm) || null, height_mm: Number(stats.hauteur_mm) || null,
           points: Number(stats.points) || null, threads: stats.ordre_aiguilles ?? null, stats, plan,
+          ...(prix ? { prix_credits: prix } : {}),
           updated_at: new Date().toISOString(),
         }).eq("id", id);
         return Response.json({ ok: true });

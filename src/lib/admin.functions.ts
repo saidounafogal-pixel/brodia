@@ -196,6 +196,19 @@ export const adminMajReglage = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/** Coefficients du prix automatique des numérisations (complexité du fichier produit). */
+export const adminTarifNumerisation = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((i: unknown) => z.object({ base: z.number().min(0).max(100), par10kPoints: z.number().min(0).max(100), parCouleurSup: z.number().min(0).max(100), par100Coupes: z.number().min(0).max(100), parEmplacementSup: z.number().min(0).max(100), parDollarIA: z.number().min(0).max(1000), min: z.number().int().min(1).max(100), max: z.number().int().min(1).max(100) }).parse(i))
+  .handler(async ({ data, context }) => {
+    const db = await adminClient(context.userId);
+    const value = { ...data, max: Math.max(data.min, data.max) };
+    const { error } = await db.from("app_settings").upsert({ key: "tarif_numerisation", value, updated_at: new Date().toISOString() });
+    if (error) throw new Error("Tarif non enregistré.");
+    await journal(db, context.userId, "reglage", "tarif_numerisation", value);
+    return { ok: true };
+  });
+
 export const estAdmin = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {

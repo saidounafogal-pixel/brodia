@@ -9,7 +9,10 @@ export type El =
   | { type: "circle"; cx: number; cy: number; r: number; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
   | { type: "ellipse"; cx: number; cy: number; rx: number; ry: number; angle?: number; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number }
   | { type: "polygon"; points: Pt[]; holes?: Pt[][]; smooth?: boolean; color: string; style?: "fill" | "line"; width?: number; outline?: string; outline_width?: number; angle?: number; analytique?: boolean; repetition?: boolean; piece?: number }
-  | { type: "polyline"; points: Pt[]; smooth?: boolean; color: string; width?: number; style?: "perles"; ferme?: boolean; atelier?: AtelierTrait; piece?: number }
+  | { type: "polyline"; points: Pt[]; smooth?: boolean; color: string; width?: number; style?: "perles"; ferme?: boolean; atelier?: AtelierTrait; piece?: number;
+      /** rang de perles relevé sur grille : chaque point est le centre d'une perle ; deja[i] = perle déjà
+       *  brodée par une ligne croisée (on passe dessus d'un point droit) ; pas = taille d'une case */
+      grille?: { deja: boolean[]; pas: [number, number] } }
   | { type: "text"; text: string; box: [number, number, number, number]; font?: Police; color: string; outline?: string; outline_width?: number }
   | { type: "arc"; cx: number; cy: number; r: number; start: number; end: number; color: string; width?: number }
   | { type: "cross"; points: Pt[]; color: string; cell?: number };
@@ -127,6 +130,8 @@ export function buildDesign(plan: Plan, widthMm: number, name = "BrodIA", tissu?
       const p = path(el).map(T);
       const profil = (el.atelier.largeurs ?? [el.width ?? 1]).map(v => v * k);
       if (pathLen(p) >= 0.4) d.ligneAtelier(color, p, profil, el.atelier.mode, el.atelier.groupe);
+    } else if (el.type === "polyline" && el.style === "perles" && el.grille) {
+      d.perlesGrille(color, el.points.map(T), el.grille.deja, (el.width ?? 1) * k, Math.min(el.grille.pas[0], el.grille.pas[1]) * k);
     } else if (el.type === "polyline" && el.style === "perles") {
       d.perles(color, path(el).map(T), (el.width ?? 1.1 / k) * k, !!el.ferme);
     } else {

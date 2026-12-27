@@ -187,3 +187,24 @@ export function perles(path: Pt[], taille = 1.1, pas = 1.7, ferme = false): Pt[]
   }
   return out;
 }
+
+/** Perles relevées sur une grille (méthode BRD-030) : entrée au centre de la perle (le fil qui vient de
+ *  la perle précédente arrive sous la perle), 5 passages en zigzag sur 62 % de l'espacement, largeur
+ *  « taille ». Une perle déjà brodée par une ligne qui croise est traversée par un point droit.
+ *  Une perle isolée est verticale, sa longueur vaut celle d'une case. */
+export function perlesGrille(centres: Pt[], deja: boolean[], taille: number, caseMm: number): Pt[] {
+  const out: Pt[] = [];
+  const n = centres.length;
+  for (let k = 0; k < n; k++) {
+    const q = centres[k]!;
+    if (deja[k]) { out.push(q); continue; }
+    const nb = centres[k + 1], pv = centres[k - 1];
+    let ux = 0, uy = 1, L = caseMm;
+    if (nb || pv) { const r = nb ?? pv!; const dx = nb ? r[0] - q[0] : q[0] - r[0], dy = nb ? r[1] - q[1] : q[1] - r[1]; L = Math.hypot(dx, dy) || caseMm; ux = dx / L; uy = dy / L; }
+    const nx = -uy, ny = ux, h = 0.31 * L, half = taille / 2;
+    const s0: Pt = [q[0] - ux * h, q[1] - uy * h];
+    out.push(q);
+    [0.1, 0.3, 0.5, 0.7, 0.9].forEach((t, i) => { const sg = i % 2 === 0 ? 1 : -1; out.push([s0[0] + ux * 2 * h * t + nx * half * sg, s0[1] + uy * 2 * h * t + ny * half * sg]); });
+  }
+  return out;
+}

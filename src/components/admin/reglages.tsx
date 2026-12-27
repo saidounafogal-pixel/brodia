@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { adminPacks, adminMajPack, adminMajReglage, adminPhaseTest } from "@/lib/admin.functions";
+import { adminPacks, adminMajPack, adminMajReglage, adminPhaseTest, adminTarifNumerisation } from "@/lib/admin.functions";
+import { lireTarif, prixNumerisation, type TarifNumerisation } from "@/lib/tarif-numerisation";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export function Reglages() {
@@ -20,6 +21,7 @@ export function Reglages() {
   return (
     <div className="space-y-4">
       <PhaseTest init={S["phase_test"] as any} onSaved={() => void qc.invalidateQueries({ queryKey: ["admin-packs"] })} />
+      <TarifNum init={lireTarif(S["tarif_numerisation"])} onSaved={() => void qc.invalidateQueries({ queryKey: ["admin-packs"] })} />
       <p className="font-display text-lg font-semibold">Packs de crédits</p>
       <p className="text-sm text-muted-foreground">Prix, crédits et identifiant produit Chariow de chaque pack. Un pack inactif disparaît de la page de paiement.</p>
       <div className="grid gap-3 lg:grid-cols-3">{data.packs.map((p) => <PackForm key={p.code} pack={p} onSave={savePack} />)}</div>
@@ -78,6 +80,23 @@ function PhaseTest({ init, onSaved }: { init: any; onSaved: () => void }) {
         <label className="text-sm">Numérisations IA par jour<input className="field mt-1" type="number" min={0} max={50} value={v.numerisations_par_jour} onChange={(e) => setV({ ...v, numerisations_par_jour: Number(e.target.value) })} /></label>
       </div>
       <button className="btn-or w-full py-2.5 text-sm" disabled={busy} onClick={() => void save()}>Enregistrer</button>
+    </div>
+  );
+}
+
+/** Prix automatique des numérisations : coefficients et exemples calculés en direct. */
+function TarifNum({ init, onSaved }: { init: TarifNumerisation; onSaved: () => void }) {
+  const [t, setT] = useState(init), [busy, setBusy] = useState(false);
+  const champs: [keyof TarifNumerisation, string][] = [["base", "Part fixe (crédits)"], ["par10kPoints", "Par tranche de 10 000 points"], ["parCouleurSup", "Par fil supplémentaire"], ["par100Coupes", "Par 100 coupes"], ["parEmplacementSup", "Par emplacement supplémentaire"], ["parDollarIA", "Par dollar de coût IA"], ["min", "Prix minimum"], ["max", "Prix maximum"]];
+  const ex = (points: number, couleurs: number, coupes: number) => prixNumerisation([{ points, couleurs, coupes, largeurMm: 0, hauteurMm: 0 }], 0.05, t).prix;
+  async function save() { setBusy(true); try { await adminTarifNumerisation({ data: t }); toast.success("Tarif enregistré"); onSaved(); } catch (e) { toast.error(e instanceof Error ? e.message : "Erreur"); } finally { setBusy(false); } }
+  return (
+    <div className="card-atelier space-y-3 p-4 text-sm">
+      <p className="font-display text-lg font-semibold">Prix automatique des numérisations</p>
+      <p className="text-muted-foreground">Le serveur calcule le prix sur le fichier produit (points, fils, coupes, emplacements, coût IA). 1 crédit d'acompte est pris au lancement et déduit du prix.</p>
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">{champs.map(([k, l]) => <label key={k}>{l}<input className="field mt-1" type="number" step="0.1" min={0} value={t[k]} onChange={(e) => setT({ ...t, [k]: Number(e.target.value) })} /></label>)}</div>
+      <p className="text-xs text-muted-foreground">Exemples : petit motif 8 000 pts, 2 fils, 20 coupes = {ex(8000, 2, 20)} cr. · plastron 40 000 pts, 3 fils, 150 coupes = {ex(40000, 3, 150)} cr. · encolure perlée 80 000 pts, 2 fils, 300 coupes = {ex(80000, 2, 300)} cr.</p>
+      <button onClick={() => void save()} disabled={busy} className="btn-or w-full py-2.5">Enregistrer le tarif</button>
     </div>
   );
 }

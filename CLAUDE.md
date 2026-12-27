@@ -183,3 +183,8 @@ Le protocole complet est dans `docs/PROTOCOLE_NUMERISATION.md` et s'applique à 
 - Pack : BRD-XXX.dst, .exp, miniature, aperçu des points, comparaison, original, source, caracteristiques.json, import_catalogue.json, instructions, puis mockup_porte.png (prompt de mockup fourni au fondateur).
 - États : numérisation en cours, contrôle technique, prête, attente du mockup, attente de validation, publication, publication vérifiée. Publication seulement après « Je valide BRD-XXX, mets-le en ligne ».
 - Ne commercialiser que des modèles dont BrodIA a les droits ; signaler les références incertaines.
+
+## 14. Reconstruction géométrique des perles et prix automatique (27 décembre 2026)
+Méthode complète dans `docs/WORKFLOW_RECONSTRUCTION_PERLES.md`, implémentée dans `src/lib/broderie/perles-grille.ts` et appelée en premier par `numeriserAtelier`. Points permanents :
+- Broderies sur grille (perles, point de croix, pixelisées) : grille mesurée sur la photo (pas X et Y séparés, Fourier, calage par contraste), lecture des cases par vote des copies symétriques, lignes droites qui se croisent (la 2e ligne traverse la perle déjà brodée), gabarits pour les petites croix, formes pleines en tatami, filets en satin, autocorrection par comparaison à la photo. Sans IA. Si ce n'est pas une grille sûre ou si le tailleur refuse, le parcours IA reprend.
+- Prix des numérisations calculé par le serveur sur le DST enregistré (points, fils, coupes, emplacements, coût IA), 1 crédit d'acompte au lancement, le reste réglé avant téléchargement ; coefficients dans Admin → Tarifs et réglages. Ne jamais faire confiance à un chiffre envoyé par le navigateur pour le prix.

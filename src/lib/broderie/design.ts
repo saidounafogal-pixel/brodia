@@ -1,7 +1,7 @@
 /** Assemblage : éléments -> ordre de couture (regroupement des couleurs) -> points machine (0,1 mm). */
 import { tissuPar, TISSU_DEFAUT, type Tissu } from "./tissus";
 import { type Pt, type Poly, inPoly, resample, pathLen, dist, simplify } from "./geom";
-import { tatami, satin, running, crossChain, perles } from "./stitches";
+import { tatami, satin, running, crossChain, perles, perlesGrille } from "./stitches";
 import { satinAtelier, echantillonnerAtelier } from "./atelier";
 
 export const STITCH = 0, JUMP = 1, TRIM = 2, COLOR_CHANGE = 3, END = 4;
@@ -58,6 +58,14 @@ export class Design {
     if (path.length < 2) return;
     const t = Math.max(0.8, Math.min(1.8, taille));
     this.add({ color, label: "perles", blocks: [perles(path, t, t * 1.0, ferme)], ulCount: 0, trait: { path, r: t / 2 + 0.3 } });
+  }
+
+  /** Rang de perles sur grille (centres exacts) : chaque perle est une petite colonne satin ;
+   *  une perle déjà brodée par une ligne croisée est traversée d'un simple point. */
+  perlesGrille(color: string, centres: Pt[], deja: boolean[], taille: number, caseMm: number) {
+    if (!centres.length) return;
+    const t = Math.max(0.6, Math.min(1.8, taille));
+    this.add({ color, label: "perles-grille", blocks: [perlesGrille(centres, deja, t, caseMm)], ulCount: 0, trait: { path: centres.length > 1 ? centres : [centres[0]!, centres[0]!], r: t / 2 } });
   }
 
   cross(color: string, path: Pt[], cell = 3.2, label = "croix") {

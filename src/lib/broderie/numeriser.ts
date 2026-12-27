@@ -2,7 +2,8 @@
 import { supabase } from "@/integrations/supabase/client";
 import { extractJson } from "./prompts";
 import { regrouper, choixAuto, choixDepuisFils, tracer, carteFils, palette, BIAIS_FIL, type Img, type Choix, type Reglages } from "./tracer";
-import { sanitize, buildDesign, policesDuPlan, retirerTissu, type Plan } from "./plan";
+import { sanitize, buildDesign, policesDuPlan, retirerTissu, planBounds, type Plan } from "./plan";
+import { numeriserPerles, perlesFiables, type InfoPerles } from "./perles-grille";
 import { lireFiche, appliquerFiche, type FicheEl } from "./fiche";
 import { lireFormes, ajuster, dessiner, traitsEnVecteurs, surfaces, deplier, type Forme } from "./geometrie";
 import { chargerPolices } from "./fonts";
@@ -29,7 +30,7 @@ export type Resultat = {
 /** Fichier d'un autre emplacement du vêtement (manche, dos…), brodé dans son propre cadre. */
 export type AutreEmplacement = { nom: string; plan: Plan; pattern: Pattern; stats: ReturnType<typeof stats>; dst: Blob; exp: Blob; apercu: Blob; largeurMm: number };
 /** Verdict du contrôle qualité par l'IA (elle règle le logiciel, elle ne dessine pas). */
-export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; photo_suffisante?: boolean; reconstitue?: boolean; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" };
+export type Controle = { note: number | null; defauts: string[]; finesse: "plus_fin" | "plus_plein" | "ok"; symetrie: boolean; rendu?: "perles" | "plein"; photo_suffisante?: boolean; reconstitue?: boolean; passes: number; corrige: string[]; reglages?: Reglages; methode?: "ia" | "trace" | "perles"; perles?: { pas: [number, number]; perles: number; lignes: number; formes: number; score: number } };
 
 async function controler(designId: string, photo: HTMLCanvasElement, rendu: HTMLCanvasElement, atelier = false, auditDessin = false): Promise<Omit<Controle, "passes" | "corrige"> | null> {
   try {
@@ -729,13 +730,28 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     const progression = 0.24 + 0.58 * i / emplacements.length;
     const largeurMm = mmParPx * e.largeurPx; // échelle commune, calée sur la plus grande pièce
     let plan: Plan | null = null;
+    let methodePerles: InfoPerles | null = null;
     const images=vuesAtelier(e.cv);
     let indications="";
+    // 0. Broderie sur grille (perles, point de croix) : reconstruction géométrique case par case,
+    //    méthode BRD-030 (voir docs/WORKFLOW_RECONSTRUCTION_PERLES.md). Sans IA, contrôlée contre la photo.
+    //    Si le client la refuse, on repasse par le dessin de l'IA.
+    if(!plan){
+      const rp=(()=>{try{const d=e.cv.getContext("2d")!.getImageData(0,0,W,H);return numeriserPerles(d.data,W,H);}catch(err){console.warn("Relevé sur grille indisponible",err);return null;}})();
+      if(rp&&perlesFiables(rp.info)){
+        onEtape({message:`Broderie perlée : ${rp.info.perles.toLocaleString("fr-FR")} perles relevées case par case…`,progression});
+        await pause();
+        const reponse=await valider(e.cv,dessinAtelier(rp.plan,W,H),e.nom);
+        if(reponse==="dessin"){plan=rp.plan;methodePerles=rp.info;}
+        else if(reponse==="photo")throw Error("Dessin refusé. Aucun fichier fabriqué.");
+        else indications="Le client a refusé le relevé automatique des perles : dessine le motif fidèlement.";
+      }
+    }
     // Calque exact (briques, remplissages, satins, pétales) : relevé sur la photo, instantané, sans IA.
     // Sa fidélité est mesurée contre la photo ; s'il suffit, il est proposé directement (aucun appel IA).
     // Sinon l'IA dessine, et le plus fidèle des deux est proposé au tailleur.
     const mmCrop=mmParPx*e.cadrePx/W;
-    const calque=(()=>{try{const d=e.cv.getContext("2d")!.getImageData(0,0,W,H);return calquerUniversel(d.data,W,H,{mmParPx:mmCrop});}catch(err){console.warn("Calque indisponible",err);return null;}})();
+    const calque=plan?null:(()=>{try{const d=e.cv.getContext("2d")!.getImageData(0,0,W,H);return calquerUniversel(d.data,W,H,{mmParPx:mmCrop});}catch(err){console.warn("Calque indisponible",err);return null;}})();
     const masquePhoto=calque?Uint8Array.from(calque.etiquettes,v=>v?1:0):null;
     const fidelite=(pl:Plan)=>{if(!masquePhoto)return 0;try{const d=dessinAtelier(pl,W,H,true).getContext("2d")!.getImageData(0,0,W,H).data;const m=new Uint8Array(W*H);for(let k=0;k<m.length;k++)m[k]=d[k*4+3]!>=96?1:0;return recouvrement(masquePhoto,m).score;}catch{return 0;}};
     const scoreCalque=calque?fidelite(calque.plan):0;
@@ -824,7 +840,9 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     for(const el of valide.elements){const c=el.color.toLowerCase();if(!palette.includes(c))palette.push(c);}
     let f:Awaited<ReturnType<typeof fabriquer>>;
     try{
-      f = await fabriquer(valide,largeurMm/10,titre,tissu);
+      // perles : l'échelle vient de la photo (mm par pixel), le plan va de centre à centre des perles
+      const largeurPlan=methodePerles?(()=>{const [x0,,x1]=planBounds(valide);return (x1-x0)*mmCrop;})():largeurMm;
+      f = await fabriquer(valide,largeurPlan/10,titre,tissu);
       const d = diagnostiquer(f.pattern);
       if(!d.points || d.pointMaxMm > 7.5 || d.pointsTropLongs || d.pointsFlottants || d.empilements > 20) throw Error(`Contrôle machine : motif trop dense ou points trop longs (point max ${d.pointMaxMm} mm, ${d.pointsTropLongs} trop longs, ${d.pointsFlottants} flottants, ${d.empilements} empilements). Recadrez ou changez la taille.`);
     }catch(err){
@@ -836,7 +854,7 @@ async function numeriserAtelier(designId: string, emplacements: Emplacement[], l
     // Ne jamais confondre l'audit du dessin avec le contrôle du fichier machine.
     if(i===0){
       const v=await controler(designId,e.cv,f.cv,true);
-      controle=v?{...v,passes:1,corrige:[],reconstitue:true,methode:"ia"}:null;
+      controle=v?{...v,passes:1,corrige:[],reconstitue:true,methode:methodePerles?"perles":"ia",...(methodePerles?{perles:{pas:methodePerles.pas,perles:methodePerles.perles,lignes:methodePerles.lignes,formes:methodePerles.formes,score:methodePerles.score}}:{})}:null;
     }
     fichiers.push({nom:e.nom,largeurMm,plan,pattern:f.pattern,stats:stats(f.pattern),dst:new Blob([writeDST(f.pattern) as BlobPart],{type:"application/octet-stream"}),exp:new Blob([writeEXP(f.pattern) as BlobPart],{type:"application/octet-stream"}),apercu:await blob(f.cv)});
    } catch (err) {
