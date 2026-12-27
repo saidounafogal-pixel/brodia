@@ -757,6 +757,26 @@ export function numeriserPerles(
       } else formes.push({ color: palette[k]!.hex, m, fine: false });
     }
 
+  // filet jumeau : si un filet est reconnu d'un côté et que la photo montre le même fil en miroir, le jumeau
+  // est un filet lui aussi (sinon il sortirait en pointillés de perles)
+  if (axeGlobal !== null) {
+    const kDe = (hexc: string) => palette.findIndex((p) => p.hex === hexc);
+    for (const f of [...formes]) {
+      if (!f.fine || !f.axe) continue;
+      const a: Pt = [2 * axeGlobal - f.axe[0][0], f.axe[0][1]], b: Pt = [2 * axeGlobal - f.axe[1][0], f.axe[1][1]];
+      const mil: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (formes.some((g) => g.fine && g.axe && Math.hypot((g.axe[0][0] + g.axe[1][0]) / 2 - mil[0], (g.axe[0][1] + g.axe[1][1]) / 2 - mil[1]) < 2 * AX)) continue;
+      const k = kDe(f.color); if (k < 0) continue;
+      const mc = masqueCouleur[k]!; const Lg = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      let oui = 0, n = 0;
+      for (let t = 0; t <= Lg; t += 1) { const x = Math.round(a[0] + ((b[0] - a[0]) * t) / Lg), y = Math.round(a[1] + ((b[1] - a[1]) * t) / Lg); let v = 0; for (let dy = -1; dy <= 1 && !v; dy++) for (let dx = -1; dx <= 1; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < h && mc[yy * w + xx]) { v = 1; break; } } oui += v; n++; }
+      if (!n || oui / n < 0.5) continue;
+      const m = new Uint8Array(N), r = (f.largeur ?? 2) / 2 + 1;
+      for (let t = 0; t <= Lg; t += 0.5) { const cx = a[0] + ((b[0] - a[0]) * t) / Lg, cy = a[1] + ((b[1] - a[1]) * t) / Lg; for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) if (x >= 0 && y >= 0 && x < w && y < h && (x - cx) ** 2 + (y - cy) ** 2 <= r * r) { m[y * w + x] = 1; sousFormes[y * w + x] = 1; } }
+      formes.push({ color: f.color, m, fine: true, axe: [a, b], ...(f.largeur !== undefined ? { largeur: f.largeur } : {}) });
+    }
+  }
+
   // ---------- 7. lecture des perles (avec autocorrection des réglages) ----------
   const essais: InfoPerles["essais"] = [];
   let meilleur: { perles: Perle[]; score: number; reglage: ReglagePerles } | null = null;
@@ -842,7 +862,8 @@ export function numeriserPerles(
             angle: 0,
           } as El);
   }
-  const plan: Plan = { fabric: hex(fondRGB), moteur: "atelier", elements };
+  // perles et formes ne se chevauchent pas : les fils peuvent être regroupés librement (pas de retour au même fil)
+  const plan: Plan = { fabric: hex(fondRGB), moteur: "atelier", elements, sansChevauchement: true };
   return {
     plan,
     info: {
@@ -1350,10 +1371,14 @@ function lirePerles(L: Lecture): Perle[] {
           pousser(ic + di, jc + dj);
         continue;
       }
+      // symétrie propre seulement si le motif est vraiment symétrique (une croix oui, un croissant non)
+      let smin = 0, smax = 0;
+      for (const [key, v] of occ) { const [i, j] = key.split(",").map(Number) as [number, number]; const vm = occ.get(2 * ic - i + "," + j) ?? 0; smin += Math.min(v, vm); smax += Math.max(v, vm); }
+      const symetrique = smax > 0 && smin / smax >= 0.7;
       for (const [key, v] of occ) {
         const [i, j] = key.split(",").map(Number) as [number, number];
         const vm = occ.get(2 * ic - i + "," + j) ?? 0;
-        if ((v + vm) / 2 >= 0.55) pousser(i, j);
+        if (symetrique ? (v + vm) / 2 >= 0.55 : v >= 0.5) pousser(i, j);
       }
     }
     // miroir global : une perle sans jumelle reçoit son miroir si la photo y montre ce fil
